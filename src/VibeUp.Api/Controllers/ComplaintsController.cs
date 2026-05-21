@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace VibeUp.Api.Controllers;
 
 [Authorize]
+[Route("api/complaints")]
 public sealed class ComplaintsController : BaseApiController
 {
     private readonly IComplaintService _complaintService;

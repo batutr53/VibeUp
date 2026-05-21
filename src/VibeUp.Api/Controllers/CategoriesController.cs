@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace VibeUp.Api.Controllers;
 
+[Route("api/categories")]
 public sealed class CategoriesController : BaseApiController
 {
     private readonly ICategoryService _categoryService;

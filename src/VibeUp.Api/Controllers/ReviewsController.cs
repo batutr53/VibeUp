@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace VibeUp.Api.Controllers;
 
+[Route("api/reviews")]
 public sealed class ReviewsController : BaseApiController
 {
     private readonly IReviewService _reviewService;

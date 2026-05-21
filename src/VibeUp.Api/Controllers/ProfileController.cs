@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace VibeUp.Api.Controllers;
 
 [Authorize]
+[Route("api/profile")]
 public sealed class ProfileController : BaseApiController
 {
     private readonly IProfileService _profileService;

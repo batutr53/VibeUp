@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace VibeUp.Api.Controllers;
 
+[Route("api/events")]
 public sealed class EventsController : BaseApiController
 {
     private readonly IEventService _eventService;

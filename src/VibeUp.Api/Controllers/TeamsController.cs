@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace VibeUp.Api.Controllers;
 
+[Route("api/teams")]
 public sealed class TeamsController : BaseApiController
 {
     private readonly ITeamService _teamService;

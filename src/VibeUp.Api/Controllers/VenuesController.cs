@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace VibeUp.Api.Controllers;
 
+[Route("api/venues")]
 public sealed class VenuesController : BaseApiController
 {
     private readonly IVenueService _venueService;

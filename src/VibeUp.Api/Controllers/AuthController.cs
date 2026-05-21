@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace VibeUp.Api.Controllers;
 
+[Route("api/auth")]
 public sealed class AuthController : BaseApiController
 {
     private readonly IAuthService _authService;

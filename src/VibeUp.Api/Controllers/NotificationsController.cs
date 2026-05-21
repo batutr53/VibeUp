@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace VibeUp.Api.Controllers;
 
 [Authorize]
+[Route("api/notifications")]
 public sealed class NotificationsController : BaseApiController
 {
     private readonly INotificationService _notificationService;

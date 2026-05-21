@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace VibeUp.Api.Controllers;
 
 [Authorize(Roles = "Admin")]
+[Route("api/admin")]
 public sealed class AdminController : BaseApiController
 {
     private readonly IAdminService _adminService;

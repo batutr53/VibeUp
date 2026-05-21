@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace VibeUp.Api.Controllers;
 
 [Authorize]
+[Route("api/reservations")]
 public sealed class ReservationsController : BaseApiController
 {
     private readonly IReservationService _reservationService;
