@@ -1,0 +1,102 @@
+using VibeUp.Application.Abstractions;
+using VibeUp.Domain.Common;
+using VibeUp.Domain.Entities;
+using Microsoft.EntityFrameworkCore;
+
+namespace VibeUp.Persistence;
+
+public sealed class VibeUpDbContext : DbContext, IUnitOfWork
+{
+    private readonly ICurrentUserService? _currentUserService;
+    private readonly IDateTimeProvider? _dateTimeProvider;
+
+    public VibeUpDbContext(
+        DbContextOptions<VibeUpDbContext> options,
+        ICurrentUserService? currentUserService = null,
+        IDateTimeProvider? dateTimeProvider = null) : base(options)
+    {
+        _currentUserService = currentUserService;
+        _dateTimeProvider = dateTimeProvider;
+    }
+
+    public DbSet<User> Users => Set<User>();
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<Category> Categories => Set<Category>();
+    public DbSet<Event> Events => Set<Event>();
+    public DbSet<EventSportDetail> EventSportDetails => Set<EventSportDetail>();
+    public DbSet<EventParticipant> EventParticipants => Set<EventParticipant>();
+    public DbSet<Team> Teams => Set<Team>();
+    public DbSet<TeamMember> TeamMembers => Set<TeamMember>();
+    public DbSet<TeamJoinRequest> TeamJoinRequests => Set<TeamJoinRequest>();
+    public DbSet<Venue> Venues => Set<Venue>();
+    public DbSet<VenueSlot> VenueSlots => Set<VenueSlot>();
+    public DbSet<Reservation> Reservations => Set<Reservation>();
+    public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
+    public DbSet<Review> Reviews => Set<Review>();
+    public DbSet<Complaint> Complaints => Set<Complaint>();
+    public DbSet<Notification> Notifications => Set<Notification>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(VibeUpDbContext).Assembly);
+        ApplySoftDeleteFilters(modelBuilder);
+        base.OnModelCreating(modelBuilder);
+    }
+
+    public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        ApplyAuditFields();
+        return base.SaveChangesAsync(cancellationToken);
+    }
+
+    private void ApplyAuditFields()
+    {
+        var utcNow = _dateTimeProvider?.UtcNow ?? DateTime.UtcNow;
+        var currentUserId = _currentUserService?.UserId;
+
+        foreach (var entry in ChangeTracker.Entries<AuditableEntity>())
+        {
+            if (entry.State == EntityState.Added)
+            {
+                entry.Entity.CreatedAt = utcNow;
+                entry.Entity.CreatedByUserId ??= currentUserId;
+                continue;
+            }
+
+            if (entry.State == EntityState.Modified)
+            {
+                entry.Entity.UpdatedAt = utcNow;
+                entry.Entity.UpdatedByUserId = currentUserId;
+                continue;
+            }
+
+            if (entry.State == EntityState.Deleted)
+            {
+                entry.State = EntityState.Modified;
+                entry.Entity.IsDeleted = true;
+                entry.Entity.DeletedAt = utcNow;
+                entry.Entity.UpdatedAt = utcNow;
+                entry.Entity.UpdatedByUserId = currentUserId;
+            }
+        }
+    }
+
+    private static void ApplySoftDeleteFilters(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<User>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<Category>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<Event>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<EventSportDetail>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<EventParticipant>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<Team>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<TeamMember>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<TeamJoinRequest>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<Venue>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<VenueSlot>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<Reservation>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<PaymentTransaction>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<Review>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<Complaint>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<Notification>().HasQueryFilter(x => !x.IsDeleted);
+    }
+}

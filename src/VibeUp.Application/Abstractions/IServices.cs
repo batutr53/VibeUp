@@ -1,0 +1,96 @@
+using VibeUp.Application.Common.Models;
+using VibeUp.Contracts.Requests;
+using VibeUp.Contracts.Responses;
+
+namespace VibeUp.Application.Abstractions;
+
+public interface IAuthService
+{
+    Task<AuthResponse> RegisterAsync(RegisterRequest request, CancellationToken cancellationToken = default);
+    Task<AuthResponse> LoginAsync(LoginRequest request, CancellationToken cancellationToken = default);
+    Task<AuthResponse> RefreshTokenAsync(RefreshTokenRequest request, CancellationToken cancellationToken = default);
+    Task LogoutAsync(RefreshTokenRequest request, CancellationToken cancellationToken = default);
+    Task<UserResponse> GetMeAsync(CancellationToken cancellationToken = default);
+}
+
+public interface IProfileService
+{
+    Task<UserResponse> GetMyProfileAsync(CancellationToken cancellationToken = default);
+    Task<UserResponse> UpdateMyProfileAsync(UpdateProfileRequest request, CancellationToken cancellationToken = default);
+    Task<UserResponse> GetByIdAsync(Guid userId, CancellationToken cancellationToken = default);
+}
+
+public interface ICategoryService
+{
+    Task<IReadOnlyCollection<CategoryResponse>> GetAllAsync(CancellationToken cancellationToken = default);
+}
+
+public interface IEventService
+{
+    Task<PagedResult<EventListItemResponse>> GetEventsAsync(EventQueryRequest request, CancellationToken cancellationToken = default);
+    Task<EventDetailResponse> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<EventDetailResponse> CreateAsync(CreateEventRequest request, CancellationToken cancellationToken = default);
+    Task<EventDetailResponse> UpdateAsync(Guid id, UpdateEventRequest request, CancellationToken cancellationToken = default);
+    Task DeleteAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<EventParticipantResponse> JoinAsync(Guid id, CancellationToken cancellationToken = default);
+    Task CancelJoinAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<EventParticipantResponse> ApproveParticipantAsync(Guid id, Guid participantId, CancellationToken cancellationToken = default);
+    Task<EventParticipantResponse> RejectParticipantAsync(Guid id, Guid participantId, CancellationToken cancellationToken = default);
+}
+
+public interface ITeamService
+{
+    Task<PagedResult<TeamListItemResponse>> GetTeamsAsync(TeamQueryRequest request, CancellationToken cancellationToken = default);
+    Task<TeamDetailResponse> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<TeamDetailResponse> CreateAsync(CreateTeamRequest request, CancellationToken cancellationToken = default);
+    Task JoinRequestAsync(Guid id, CreateTeamJoinRequest request, CancellationToken cancellationToken = default);
+    Task ApproveMemberAsync(Guid id, Guid requestId, CancellationToken cancellationToken = default);
+    Task RejectMemberAsync(Guid id, Guid requestId, CancellationToken cancellationToken = default);
+}
+
+public interface IVenueService
+{
+    Task<PagedResult<VenueListItemResponse>> GetVenuesAsync(VenueQueryRequest request, CancellationToken cancellationToken = default);
+    Task<VenueDetailResponse> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<VenueDetailResponse> CreateAsync(CreateVenueRequest request, CancellationToken cancellationToken = default);
+    Task<VenueDetailResponse> UpdateAsync(Guid id, CreateVenueRequest request, CancellationToken cancellationToken = default);
+    Task<IReadOnlyCollection<VenueSlotResponse>> GetAvailabilityAsync(Guid id, VenueAvailabilityQueryRequest request, CancellationToken cancellationToken = default);
+    Task<IReadOnlyCollection<VenueSlotResponse>> CreateSlotAsync(Guid id, CreateVenueSlotRequest request, CancellationToken cancellationToken = default);
+}
+
+public interface IReservationService
+{
+    Task<PagedResult<ReservationResponse>> GetMyReservationsAsync(int page, int pageSize, CancellationToken cancellationToken = default);
+    Task<ReservationResponse> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<ReservationResponse> CreateAsync(CreateReservationRequest request, CancellationToken cancellationToken = default);
+    Task<ReservationResponse> CancelAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<ReservationResponse> ConfirmFakePaymentAsync(Guid id, CancellationToken cancellationToken = default);
+}
+
+public interface IReviewService
+{
+    Task<ReviewResponse> CreateAsync(CreateReviewRequest request, CancellationToken cancellationToken = default);
+    Task<IReadOnlyCollection<ReviewResponse>> GetUserReviewsAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyCollection<ReviewResponse>> GetVenueReviewsAsync(Guid venueId, CancellationToken cancellationToken = default);
+}
+
+public interface IComplaintService
+{
+    Task<ComplaintResponse> CreateAsync(CreateComplaintRequest request, CancellationToken cancellationToken = default);
+}
+
+public interface INotificationService
+{
+    Task<PagedResult<NotificationResponse>> GetMineAsync(int page, int pageSize, CancellationToken cancellationToken = default);
+    Task MarkAsReadAsync(Guid id, CancellationToken cancellationToken = default);
+}
+
+public interface IAdminService
+{
+    Task<PagedResult<UserResponse>> GetUsersAsync(int page, int pageSize, CancellationToken cancellationToken = default);
+    Task<PagedResult<EventListItemResponse>> GetEventsAsync(int page, int pageSize, CancellationToken cancellationToken = default);
+    Task<PagedResult<VenueListItemResponse>> GetVenuesAsync(int page, int pageSize, CancellationToken cancellationToken = default);
+    Task<PagedResult<ReservationResponse>> GetReservationsAsync(int page, int pageSize, CancellationToken cancellationToken = default);
+    Task ApproveVenueAsync(Guid id, CancellationToken cancellationToken = default);
+    Task BlockUserAsync(Guid id, CancellationToken cancellationToken = default);
+}

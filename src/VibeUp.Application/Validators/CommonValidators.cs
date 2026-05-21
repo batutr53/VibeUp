@@ -1,0 +1,151 @@
+using VibeUp.Contracts.Requests;
+using FluentValidation;
+
+namespace VibeUp.Application.Validators;
+
+public sealed class RegisterRequestValidator : AbstractValidator<RegisterRequest>
+{
+    public RegisterRequestValidator()
+    {
+        RuleFor(x => x.FullName).NotEmpty().MaximumLength(150);
+        RuleFor(x => x.Email).NotEmpty().EmailAddress();
+        RuleFor(x => x.Phone).NotEmpty().MaximumLength(20);
+        RuleFor(x => x.Password).NotEmpty().MinimumLength(8);
+    }
+}
+
+public sealed class LoginRequestValidator : AbstractValidator<LoginRequest>
+{
+    public LoginRequestValidator()
+    {
+        RuleFor(x => x.EmailOrPhone).NotEmpty();
+        RuleFor(x => x.Password).NotEmpty();
+    }
+}
+
+public sealed class RefreshTokenRequestValidator : AbstractValidator<RefreshTokenRequest>
+{
+    public RefreshTokenRequestValidator()
+    {
+        RuleFor(x => x.RefreshToken).NotEmpty();
+    }
+}
+
+public sealed class UpdateProfileRequestValidator : AbstractValidator<UpdateProfileRequest>
+{
+    public UpdateProfileRequestValidator()
+    {
+        RuleFor(x => x.FullName).NotEmpty();
+        RuleFor(x => x.Phone).NotEmpty();
+    }
+}
+
+public sealed class CreateEventSportDetailsRequestValidator : AbstractValidator<CreateEventSportDetailsRequest>
+{
+    public CreateEventSportDetailsRequestValidator()
+    {
+        RuleFor(x => x.MatchType).NotEmpty();
+        RuleFor(x => x.MissingPlayerCount).GreaterThanOrEqualTo(0);
+        RuleFor(x => x.SkillLevel).NotEmpty();
+    }
+}
+
+public sealed class CreateEventRequestValidator : AbstractValidator<CreateEventRequest>
+{
+    public CreateEventRequestValidator()
+    {
+        RuleFor(x => x.CategoryId).NotEmpty();
+        RuleFor(x => x.Title).NotEmpty();
+        RuleFor(x => x.StartDate).Must(x => x > DateTime.UtcNow);
+        RuleFor(x => x.EndDate).GreaterThan(x => x.StartDate);
+        RuleFor(x => x.MaxParticipants).GreaterThanOrEqualTo(2);
+        RuleFor(x => x.PricePerPerson).GreaterThanOrEqualTo(0);
+        RuleFor(x => x.Level).NotEmpty();
+        When(x => x.SportDetails is not null, () => RuleFor(x => x.SportDetails!).SetValidator(new CreateEventSportDetailsRequestValidator()));
+    }
+}
+
+public sealed class UpdateEventRequestValidator : AbstractValidator<UpdateEventRequest>
+{
+    public UpdateEventRequestValidator()
+    {
+        RuleFor(x => x.Title).NotEmpty();
+        RuleFor(x => x.StartDate).Must(x => x > DateTime.UtcNow);
+        RuleFor(x => x.EndDate).GreaterThan(x => x.StartDate);
+        RuleFor(x => x.MaxParticipants).GreaterThanOrEqualTo(2);
+        RuleFor(x => x.PricePerPerson).GreaterThanOrEqualTo(0);
+        RuleFor(x => x.Level).NotEmpty();
+    }
+}
+
+public sealed class CreateTeamRequestValidator : AbstractValidator<CreateTeamRequest>
+{
+    public CreateTeamRequestValidator()
+    {
+        RuleFor(x => x.Name).NotEmpty();
+        RuleFor(x => x.SportType).NotEmpty();
+        RuleFor(x => x.Level).NotEmpty();
+        RuleFor(x => x.MaxPlayerCount).GreaterThanOrEqualTo(1);
+    }
+}
+
+public sealed class CreateTeamJoinRequestValidator : AbstractValidator<CreateTeamJoinRequest>
+{
+    public CreateTeamJoinRequestValidator()
+    {
+        RuleFor(x => x.Message).MaximumLength(500);
+        RuleFor(x => x.PreferredPosition).MaximumLength(100);
+    }
+}
+
+public sealed class CreateVenueRequestValidator : AbstractValidator<CreateVenueRequest>
+{
+    public CreateVenueRequestValidator()
+    {
+        RuleFor(x => x.Name).NotEmpty();
+        RuleFor(x => x.Type).NotEmpty();
+        RuleFor(x => x.City).NotEmpty();
+        RuleFor(x => x.District).NotEmpty();
+        RuleFor(x => x.Address).NotEmpty();
+        RuleFor(x => x.PricePerHour).GreaterThanOrEqualTo(0);
+    }
+}
+
+public sealed class CreateVenueSlotRequestValidator : AbstractValidator<CreateVenueSlotRequest>
+{
+    public CreateVenueSlotRequestValidator()
+    {
+        RuleFor(x => x.StartTime).Must(x => x > DateTime.UtcNow);
+        RuleFor(x => x.EndTime).GreaterThan(x => x.StartTime);
+        RuleFor(x => x.Price).GreaterThanOrEqualTo(0);
+    }
+}
+
+public sealed class CreateReservationRequestValidator : AbstractValidator<CreateReservationRequest>
+{
+    public CreateReservationRequestValidator()
+    {
+        RuleFor(x => x.VenueId).NotEmpty();
+        RuleFor(x => x.SlotId).NotEmpty();
+    }
+}
+
+public sealed class CreateReviewRequestValidator : AbstractValidator<CreateReviewRequest>
+{
+    public CreateReviewRequestValidator()
+    {
+        RuleFor(x => x.Rating).InclusiveBetween(1, 5);
+        RuleFor(x => x.Comment).NotEmpty().MaximumLength(1000);
+        RuleFor(x => x).Must(x => x.ReviewedUserId.HasValue || x.VenueId.HasValue || x.EventId.HasValue)
+            .WithMessage("En az bir hedef secilmelidir.");
+    }
+}
+
+public sealed class CreateComplaintRequestValidator : AbstractValidator<CreateComplaintRequest>
+{
+    public CreateComplaintRequestValidator()
+    {
+        RuleFor(x => x.Reason).NotEmpty();
+        RuleFor(x => x.Description).NotEmpty();
+    }
+}

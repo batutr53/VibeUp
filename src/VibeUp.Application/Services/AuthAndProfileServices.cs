@@ -1,0 +1,239 @@
+using VibeUp.Application.Abstractions;
+using VibeUp.Application.Common.Exceptions;
+using VibeUp.Contracts.Requests;
+using VibeUp.Contracts.Responses;
+using VibeUp.Domain.Entities;
+using FluentValidation;
+using Mapster;
+using Microsoft.EntityFrameworkCore;
+
+namespace VibeUp.Application.Services;
+
+public sealed class AuthService : ServiceBase, IAuthService
+{
+    private readonly IRepository<User> _users;
+    private readonly IRepository<RefreshToken> _refreshTokens;
+    private readonly IUnitOfWork _unitOfWork;
+    private readonly IPasswordHasher _passwordHasher;
+    private readonly IJwtTokenService _jwtTokenService;
+    private readonly IDateTimeProvider _dateTimeProvider;
+    private readonly ICurrentUserService _currentUserService;
+    private readonly IValidator<RegisterRequest> _registerValidator;
+    private readonly IValidator<LoginRequest> _loginValidator;
+    private readonly IValidator<RefreshTokenRequest> _refreshValidator;
+
+    public AuthService(
+        IRepository<User> users,
+        IRepository<RefreshToken> refreshTokens,
+        IUnitOfWork unitOfWork,
+        IPasswordHasher passwordHasher,
+        IJwtTokenService jwtTokenService,
+        IDateTimeProvider dateTimeProvider,
+        ICurrentUserService currentUserService,
+        IValidator<RegisterRequest> registerValidator,
+        IValidator<LoginRequest> loginValidator,
+        IValidator<RefreshTokenRequest> refreshValidator)
+    {
+        _users = users;
+        _refreshTokens = refreshTokens;
+        _unitOfWork = unitOfWork;
+        _passwordHasher = passwordHasher;
+        _jwtTokenService = jwtTokenService;
+        _dateTimeProvider = dateTimeProvider;
+        _currentUserService = currentUserService;
+        _registerValidator = registerValidator;
+        _loginValidator = loginValidator;
+        _refreshValidator = refreshValidator;
+    }
+
+    public async Task<AuthResponse> RegisterAsync(RegisterRequest request, CancellationToken cancellationToken = default)
+    {
+        await ValidateAsync(_registerValidator, request, cancellationToken);
+
+        if (await _users.Query().AnyAsync(x => x.Email == request.Email, cancellationToken))
+        {
+            throw new BusinessException("Email zaten kayitli.");
+        }
+
+        if (await _users.Query().AnyAsync(x => x.Phone == request.Phone, cancellationToken))
+        {
+            throw new BusinessException("Telefon zaten kayitli.");
+        }
+
+        var user = new User
+        {
+            FullName = request.FullName,
+            Email = request.Email.Trim().ToLowerInvariant(),
+            Phone = request.Phone.Trim(),
+            PasswordHash = _passwordHasher.Hash(request.Password),
+            Role = Domain.Enums.UserRole.User,
+            IsActive = true
+        };
+
+        await _users.AddAsync(user, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return await CreateAuthResponseAsync(user, cancellationToken);
+    }
+
+    public async Task<AuthResponse> LoginAsync(LoginRequest request, CancellationToken cancellationToken = default)
+    {
+        await ValidateAsync(_loginValidator, request, cancellationToken);
+
+        var normalized = request.EmailOrPhone.Trim().ToLowerInvariant();
+        var user = await _users.Query()
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Email.ToLower() == normalized || x.Phone == request.EmailOrPhone.Trim(), cancellationToken)
+            ?? throw new UnauthorizedException("Kullanici bilgileri gecersiz.");
+
+        if (!user.IsActive)
+        {
+            throw new ForbiddenException("Kullanici pasif durumda.");
+        }
+
+        if (!_passwordHasher.Verify(request.Password, user.PasswordHash))
+        {
+            throw new UnauthorizedException("Kullanici bilgileri gecersiz.");
+        }
+
+        return await CreateAuthResponseAsync(user, cancellationToken);
+    }
+
+    public async Task<AuthResponse> RefreshTokenAsync(RefreshTokenRequest request, CancellationToken cancellationToken = default)
+    {
+        await ValidateAsync(_refreshValidator, request, cancellationToken);
+
+        var refreshToken = await _refreshTokens.Query()
+            .Include(x => x.User)
+            .FirstOrDefaultAsync(x => x.Token == request.RefreshToken, cancellationToken)
+            ?? throw new UnauthorizedException("Refresh token gecersiz.");
+
+        if (refreshToken.RevokedAt.HasValue || refreshToken.IsUsed || refreshToken.ExpiresAt <= _dateTimeProvider.UtcNow)
+        {
+            throw new UnauthorizedException("Refresh token kullanilamaz.");
+        }
+
+        refreshToken.IsUsed = true;
+        _refreshTokens.Update(refreshToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return await CreateAuthResponseAsync(refreshToken.User, cancellationToken);
+    }
+
+    public async Task LogoutAsync(RefreshTokenRequest request, CancellationToken cancellationToken = default)
+    {
+        await ValidateAsync(_refreshValidator, request, cancellationToken);
+
+        var refreshToken = await _refreshTokens.Query()
+            .FirstOrDefaultAsync(x => x.Token == request.RefreshToken, cancellationToken)
+            ?? throw new NotFoundException("Refresh token bulunamadi.");
+
+        refreshToken.RevokedAt = _dateTimeProvider.UtcNow;
+        _refreshTokens.Update(refreshToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<UserResponse> GetMeAsync(CancellationToken cancellationToken = default)
+    {
+        var userId = RequireUserId(_currentUserService);
+        var user = await _users.Query().AsNoTracking().FirstOrDefaultAsync(x => x.Id == userId, cancellationToken)
+            ?? throw new NotFoundException("Kullanici bulunamadi.");
+
+        return user.Adapt<UserResponse>();
+    }
+
+    private async Task<AuthResponse> CreateAuthResponseAsync(User user, CancellationToken cancellationToken)
+    {
+        var tokenPair = _jwtTokenService.GenerateAccessToken(user);
+        var refreshToken = new RefreshToken
+        {
+            UserId = user.Id,
+            Token = _jwtTokenService.GenerateRefreshToken(),
+            ExpiresAt = _dateTimeProvider.UtcNow.AddDays(14),
+            CreatedAt = _dateTimeProvider.UtcNow
+        };
+
+        await _refreshTokens.AddAsync(refreshToken, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return new AuthResponse
+        {
+            AccessToken = tokenPair.AccessToken,
+            RefreshToken = refreshToken.Token,
+            ExpiresAt = tokenPair.ExpiresAt,
+            User = user.Adapt<UserResponse>()
+        };
+    }
+}
+
+public sealed class ProfileService : ServiceBase, IProfileService
+{
+    private readonly IRepository<User> _users;
+    private readonly IUnitOfWork _unitOfWork;
+    private readonly ICurrentUserService _currentUserService;
+    private readonly IValidator<UpdateProfileRequest> _validator;
+
+    public ProfileService(
+        IRepository<User> users,
+        IUnitOfWork unitOfWork,
+        ICurrentUserService currentUserService,
+        IValidator<UpdateProfileRequest> validator)
+    {
+        _users = users;
+        _unitOfWork = unitOfWork;
+        _currentUserService = currentUserService;
+        _validator = validator;
+    }
+
+    public async Task<UserResponse> GetMyProfileAsync(CancellationToken cancellationToken = default)
+        => await GetByIdAsync(RequireUserId(_currentUserService), cancellationToken);
+
+    public async Task<UserResponse> UpdateMyProfileAsync(UpdateProfileRequest request, CancellationToken cancellationToken = default)
+    {
+        await ValidateAsync(_validator, request, cancellationToken);
+
+        var userId = RequireUserId(_currentUserService);
+        var user = await _users.GetByIdAsync(userId, cancellationToken) ?? throw new NotFoundException("Kullanici bulunamadi.");
+
+        if (await _users.Query().AnyAsync(x => x.Phone == request.Phone && x.Id != userId, cancellationToken))
+        {
+            throw new BusinessException("Telefon zaten kullanimda.");
+        }
+
+        user.FullName = request.FullName;
+        user.Phone = request.Phone;
+        user.AvatarUrl = request.AvatarUrl;
+        _users.Update(user);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return user.Adapt<UserResponse>();
+    }
+
+    public async Task<UserResponse> GetByIdAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        var user = await _users.Query().AsNoTracking().FirstOrDefaultAsync(x => x.Id == userId, cancellationToken)
+            ?? throw new NotFoundException("Kullanici bulunamadi.");
+
+        return user.Adapt<UserResponse>();
+    }
+}
+
+public sealed class CategoryService : ICategoryService
+{
+    private readonly IRepository<Category> _categories;
+    public CategoryService(IRepository<Category> categories)
+    {
+        _categories = categories;
+    }
+
+    public async Task<IReadOnlyCollection<CategoryResponse>> GetAllAsync(CancellationToken cancellationToken = default)
+    {
+        var items = await _categories.Query()
+            .AsNoTracking()
+            .Where(x => x.IsActive)
+            .OrderBy(x => x.DisplayOrder)
+            .ToListAsync(cancellationToken);
+
+        return items.Adapt<IReadOnlyCollection<CategoryResponse>>();
+    }
+}

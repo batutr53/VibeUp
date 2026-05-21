@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/VibeUp.Api/VibeUp.Api.csproj" />
+    <Project Path="src/VibeUp.Application/VibeUp.Application.csproj" />
+    <Project Path="src/VibeUp.Contracts/VibeUp.Contracts.csproj" />
+    <Project Path="src/VibeUp.Domain/VibeUp.Domain.csproj" />
+    <Project Path="src/VibeUp.Infrastructure/VibeUp.Infrastructure.csproj" />
+    <Project Path="src/VibeUp.Persistence/VibeUp.Persistence.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/VibeUp.Tests/VibeUp.Tests.csproj" />
+  </Folder>
+</Solution>

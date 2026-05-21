@@ -1,0 +1,32 @@
+using VibeUp.Application.Abstractions;
+using VibeUp.Contracts.Common;
+using VibeUp.Contracts.Requests;
+using VibeUp.Contracts.Responses;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace VibeUp.Api.Controllers;
+
+[Authorize]
+public sealed class ProfileController : BaseApiController
+{
+    private readonly IProfileService _profileService;
+
+    public ProfileController(IProfileService profileService)
+    {
+        _profileService = profileService;
+    }
+
+    [HttpGet("me")]
+    public async Task<ActionResult<ApiResponse<UserResponse>>> GetMe(CancellationToken cancellationToken)
+        => OkResponse(await _profileService.GetMyProfileAsync(cancellationToken), "Profil getirildi");
+
+    [HttpPut("me")]
+    public async Task<ActionResult<ApiResponse<UserResponse>>> UpdateMe([FromBody] UpdateProfileRequest request, CancellationToken cancellationToken)
+        => OkResponse(await _profileService.UpdateMyProfileAsync(request, cancellationToken), "Profil guncellendi");
+
+    [HttpGet("{userId:guid}")]
+    [AllowAnonymous]
+    public async Task<ActionResult<ApiResponse<UserResponse>>> GetById(Guid userId, CancellationToken cancellationToken)
+        => OkResponse(await _profileService.GetByIdAsync(userId, cancellationToken), "Profil getirildi");
+}

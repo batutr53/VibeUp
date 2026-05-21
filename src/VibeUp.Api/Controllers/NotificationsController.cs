@@ -1,0 +1,29 @@
+using VibeUp.Application.Abstractions;
+using VibeUp.Contracts.Common;
+using VibeUp.Contracts.Responses;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace VibeUp.Api.Controllers;
+
+[Authorize]
+public sealed class NotificationsController : BaseApiController
+{
+    private readonly INotificationService _notificationService;
+
+    public NotificationsController(INotificationService notificationService)
+    {
+        _notificationService = notificationService;
+    }
+
+    [HttpGet("my")]
+    public async Task<ActionResult<ApiResponse<PagedResponse<NotificationResponse>>>> My([FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken cancellationToken = default)
+        => OkResponse((await _notificationService.GetMineAsync(page, pageSize, cancellationToken)).ToResponse(), "Liste getirildi");
+
+    [HttpPost("{id:guid}/mark-as-read")]
+    public async Task<ActionResult<ApiResponse<object?>>> MarkAsRead(Guid id, CancellationToken cancellationToken)
+    {
+        await _notificationService.MarkAsReadAsync(id, cancellationToken);
+        return OkResponse<object?>(null, "Bildirim okundu olarak isaretlendi");
+    }
+}
