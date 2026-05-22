@@ -24,13 +24,14 @@ public sealed class EventService : ServiceBase, IEventService
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUserService _currentUserService;
     private readonly IDateTimeProvider _dateTimeProvider;
+    private readonly IChatAutomationService _chatAutomationService;
     private readonly IValidator<CreateEventRequest> _createValidator;
     private readonly IValidator<UpdateEventRequest> _updateValidator;
 
     public EventService(IRepository<Event> events, IRepository<Category> categories, IRepository<EventParticipant> participants,
         IRepository<EventSportDetail> sportDetails, IRepository<Notification> notifications, IRepository<Venue> venues,
         IRepository<User> users, IUnitOfWork unitOfWork, ICurrentUserService currentUserService, IDateTimeProvider dateTimeProvider,
-        IValidator<CreateEventRequest> createValidator, IValidator<UpdateEventRequest> updateValidator)
+        IChatAutomationService chatAutomationService, IValidator<CreateEventRequest> createValidator, IValidator<UpdateEventRequest> updateValidator)
     {
         _events = events;
         _categories = categories;
@@ -42,6 +43,7 @@ public sealed class EventService : ServiceBase, IEventService
         _unitOfWork = unitOfWork;
         _currentUserService = currentUserService;
         _dateTimeProvider = dateTimeProvider;
+        _chatAutomationService = chatAutomationService;
         _createValidator = createValidator;
         _updateValidator = updateValidator;
     }
@@ -162,6 +164,7 @@ public sealed class EventService : ServiceBase, IEventService
         _users.Update(organizer);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _chatAutomationService.CreateEventChatRoomAsync(evt.Id, userId, evt.Title, cancellationToken);
         return await GetByIdAsync(evt.Id, cancellationToken);
     }
 
@@ -204,6 +207,7 @@ public sealed class EventService : ServiceBase, IEventService
 
         _events.Delete(evt);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _chatAutomationService.SetEventChatReadOnlyAsync(id, "Etkinlik iptal edildi. Sohbet kapatıldı.", cancellationToken);
     }
 
     public async Task<EventParticipantResponse> JoinAsync(Guid id, CancellationToken cancellationToken = default)
@@ -251,6 +255,10 @@ public sealed class EventService : ServiceBase, IEventService
         }, cancellationToken);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        if (status == EventParticipantStatus.Approved)
+        {
+            await _chatAutomationService.AddUserToEventChatAsync(id, userId, cancellationToken);
+        }
 
         var refreshed = await _participants.Query().AsNoTracking().Include(x => x.User).FirstAsync(x => x.Id == participant.Id, cancellationToken);
         return MapParticipant(refreshed);
@@ -277,6 +285,7 @@ public sealed class EventService : ServiceBase, IEventService
         participant.Status = EventParticipantStatus.Cancelled;
         _participants.Update(participant);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _chatAutomationService.RemoveUserFromEventChatAsync(id, userId, cancellationToken);
     }
 
     public Task<EventParticipantResponse> ApproveParticipantAsync(Guid id, Guid participantId, CancellationToken cancellationToken = default)
@@ -317,6 +326,10 @@ public sealed class EventService : ServiceBase, IEventService
 
         _participants.Update(participant);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        if (approve)
+        {
+            await _chatAutomationService.AddUserToEventChatAsync(id, participant.UserId, cancellationToken);
+        }
         return MapParticipant(participant);
     }
 
@@ -376,17 +389,19 @@ public sealed class TeamService : ServiceBase, ITeamService
     private readonly IRepository<TeamJoinRequest> _requests;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUserService _currentUserService;
+    private readonly IChatAutomationService _chatAutomationService;
     private readonly IValidator<CreateTeamRequest> _createValidator;
     private readonly IValidator<CreateTeamJoinRequest> _joinValidator;
 
     public TeamService(IRepository<Team> teams, IRepository<TeamMember> members, IRepository<TeamJoinRequest> requests, IUnitOfWork unitOfWork,
-        ICurrentUserService currentUserService, IValidator<CreateTeamRequest> createValidator, IValidator<CreateTeamJoinRequest> joinValidator)
+        ICurrentUserService currentUserService, IChatAutomationService chatAutomationService, IValidator<CreateTeamRequest> createValidator, IValidator<CreateTeamJoinRequest> joinValidator)
     {
         _teams = teams;
         _members = members;
         _requests = requests;
         _unitOfWork = unitOfWork;
         _currentUserService = currentUserService;
+        _chatAutomationService = chatAutomationService;
         _createValidator = createValidator;
         _joinValidator = joinValidator;
     }
@@ -492,6 +507,7 @@ public sealed class TeamService : ServiceBase, ITeamService
             JoinedAt = DateTime.UtcNow
         }, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _chatAutomationService.CreateTeamChatRoomAsync(team.Id, userId, team.Name, cancellationToken);
         return await GetByIdAsync(team.Id, cancellationToken);
     }
 
@@ -571,6 +587,10 @@ public sealed class TeamService : ServiceBase, ITeamService
         request.RespondedAt = DateTime.UtcNow;
         _requests.Update(request);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        if (approve)
+        {
+            await _chatAutomationService.AddUserToTeamChatAsync(teamId, request.UserId, cancellationToken);
+        }
     }
 }
 

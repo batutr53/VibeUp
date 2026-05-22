@@ -1,0 +1,20 @@
+using VibeUp.Contracts.Common;
+
+namespace VibeUp.Contracts.Requests;
+
+public sealed class ChatMessagesQuery : PagedRequest
+{
+    public Guid? BeforeMessageId { get; set; }
+    public DateTime? BeforeDate { get; set; }
+}
+
+public sealed class SendChatMessageRequest
+{
+    public string Text { get; set; } = string.Empty;
+    public Guid? ReplyToMessageId { get; set; }
+}
+
+public sealed class MarkChatAsReadRequest
+{
+    public Guid LastReadMessageId { get; set; }
+}

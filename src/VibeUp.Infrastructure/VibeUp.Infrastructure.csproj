@@ -18,6 +18,7 @@
   <ItemGroup>
     <ProjectReference Include="..\VibeUp.Application\VibeUp.Application.csproj" />
     <ProjectReference Include="..\VibeUp.Domain\VibeUp.Domain.csproj" />
+    <ProjectReference Include="..\VibeUp.Persistence\VibeUp.Persistence.csproj" />
   </ItemGroup>
 
 </Project>

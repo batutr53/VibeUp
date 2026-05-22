@@ -76,6 +76,118 @@ Seed edilen veriler:
 
 - `http://localhost:8080/swagger`
 
+## Chat Modülü
+
+VibeUp chat sistemi REST API + SignalR birlikte çalışacak şekilde tasarlanmıştır.
+
+- Event oluşturulunca otomatik event chat room açılır.
+- Organizatör otomatik olarak `Owner` rolüyle chat üyesi olur.
+- Event `requiresApproval = false` ise kullanıcı join anında event chat'e eklenir.
+- Event `requiresApproval = true` ise kullanıcı approve edildikten sonra event chat'e eklenir.
+- Event'ten ayrılan kullanıcı için `LeftAt` set edilir ve `CanSendMessage = false` olur.
+- Team oluşturulunca otomatik team chat room açılır.
+- Takıma kabul edilen kullanıcı team chat'e otomatik eklenir.
+- Yeni mesajlar REST API ile gönderilir, realtime dağıtım SignalR ile yapılır.
+
+### Chat REST Endpointleri
+
+- `GET /api/chats/my`
+- `GET /api/chats/{chatRoomId}`
+- `GET /api/chats/{chatRoomId}/messages`
+- `POST /api/chats/{chatRoomId}/messages`
+- `POST /api/chats/{chatRoomId}/mark-as-read`
+- `POST /api/chats/{chatRoomId}/mute`
+- `POST /api/chats/{chatRoomId}/unmute`
+- `DELETE /api/chats/{chatRoomId}/messages/{messageId}`
+
+### SignalR
+
+- Hub URL: `/hubs/chat`
+- Event adları:
+- `ReceiveMessage`
+- `MessageDeleted`
+- `ChatRead`
+- `UserTyping`
+- `UserStoppedTyping`
+
+### Chat Akışı
+
+Event chat:
+
+- Event create sonrası chat room oluşur.
+- Join approved olursa kullanıcı room member olur.
+- Cancel join sonrası kullanıcı read geçmişini korur ama mesaj gönderemez.
+
+Team chat:
+
+- Team create sonrası chat room oluşur.
+- Approve member sonrası kullanıcı team room member olur.
+
+Android entegrasyonu:
+
+- SignalR bağlantısında `access_token` query string ile JWT gönderilir.
+- Mesaj gönderme REST endpoint üzerinden yapılır.
+- Yeni mesaj, silme ve typing olayları realtime olarak hub üzerinden dinlenir.
+
+### Örnek Chat Liste Response
+
+```json
+{
+  "success": true,
+  "message": "Sohbetler listelendi",
+  "data": [
+    {
+      "id": "7f9b5e71-2f5b-4e3d-98f1-111111111111",
+      "type": "Event",
+      "title": "Kadikoy Voleybol - Bugun 20:00",
+      "eventId": "5a5b5c5d-1111-2222-3333-444444444444",
+      "teamId": null,
+      "reservationId": null,
+      "lastMessageText": "Topu ben getiriyorum.",
+      "lastMessageAt": "2026-05-22T18:20:00Z",
+      "unreadCount": 3,
+      "isMuted": false,
+      "isReadOnly": false,
+      "isActive": true
+    }
+  ]
+}
+```
+
+### Örnek Mesaj Gönderme
+
+Request:
+
+```json
+{
+  "text": "Herkese selam, ben de geliyorum.",
+  "replyToMessageId": null
+}
+```
+
+Response:
+
+```json
+{
+  "success": true,
+  "message": "Mesaj gönderildi",
+  "data": {
+    "id": "9d9b5e71-2f5b-4e3d-98f1-222222222222",
+    "chatRoomId": "7f9b5e71-2f5b-4e3d-98f1-111111111111",
+    "senderUserId": "1a2b3c4d-1111-2222-3333-555555555555",
+    "senderFullName": "Batuhan Turk",
+    "senderAvatarUrl": null,
+    "type": "Text",
+    "text": "Herkese selam, ben de geliyorum.",
+    "attachmentUrl": null,
+    "replyToMessageId": null,
+    "isMine": true,
+    "isDeleted": false,
+    "createdAt": "2026-05-22T18:25:00Z"
+  }
+}
+```
+
 ## Test Kullanıcıları
 
 - Admin: `admin@vibeup.local` / `Password123!`

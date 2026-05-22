@@ -1,0 +1,75 @@
+package com.example.data.mapper
+
+import com.example.data.api.*
+import com.example.domain.model.*
+
+fun ChatRoomListItemDto.toDomain() = ChatRoom(
+    id = id,
+    type = type,
+    title = title,
+    eventId = eventId,
+    teamId = teamId,
+    reservationId = reservationId,
+    lastMessageText = lastMessageText,
+    lastMessageAt = lastMessageAt,
+    unreadCount = unreadCount,
+    isMuted = isMuted,
+    isReadOnly = isReadOnly,
+    isActive = isActive
+)
+
+fun ChatRoomDetailDto.toDomain() = ChatRoomDetail(
+    id = id,
+    type = type,
+    title = title,
+    eventId = eventId,
+    teamId = teamId,
+    reservationId = reservationId,
+    isActive = isActive,
+    isReadOnly = isReadOnly,
+    canSendMessage = canSendMessage,
+    members = members?.map { it.toDomain() } ?: emptyList(),
+    lastMessageText = lastMessageText,
+    lastMessageAt = lastMessageAt
+)
+
+fun ChatMemberDto.toDomain() = ChatMember(
+    id = id,
+    userId = userId,
+    fullName = fullName,
+    avatarUrl = avatarUrl,
+    role = role,
+    joinedAt = joinedAt,
+    leftAt = leftAt,
+    canSendMessage = canSendMessage
+)
+
+fun ChatMessageDto.toDomain(currentUserId: String) = ChatMessage(
+    id = id,
+    chatRoomId = chatRoomId,
+    senderUserId = senderUserId.orEmpty(),
+    senderFullName = senderFullName.orEmpty(),
+    senderAvatarUrl = senderAvatarUrl,
+    type = type,
+    text = if (isDeleted) "Bu mesaj silindi." else text,
+    attachmentUrl = attachmentUrl,
+    replyToMessageId = replyToMessageId,
+    isMine = isMine || (senderUserId == currentUserId),
+    isDeleted = isDeleted,
+    createdAt = createdAt
+)
+
+fun ChatSignalRMessagePayloadDto.toDomain(currentUserId: String) = ChatMessage(
+    id = message.id,
+    chatRoomId = chatRoomId,
+    senderUserId = message.senderUserId.orEmpty(),
+    senderFullName = message.senderFullName.orEmpty(),
+    senderAvatarUrl = message.senderAvatarUrl,
+    type = message.type,
+    text = if (message.isDeleted) "Bu mesaj silindi." else message.text,
+    attachmentUrl = message.attachmentUrl,
+    replyToMessageId = message.replyToMessageId,
+    isMine = message.senderUserId == currentUserId,
+    isDeleted = message.isDeleted,
+    createdAt = message.createdAt
+)

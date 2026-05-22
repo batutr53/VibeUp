@@ -1,5 +1,7 @@
 using VibeUp.Domain.Entities;
 
+using VibeUp.Contracts.Responses;
+
 namespace VibeUp.Application.Abstractions;
 
 public interface IDateTimeProvider
@@ -27,4 +29,11 @@ public interface IFileStorageService
 public interface INotificationSender
 {
     Task SendAsync(Guid userId, string title, string body, string type, CancellationToken cancellationToken = default);
+}
+
+public interface IChatRealtimeNotifier
+{
+    Task PublishMessageAsync(Guid chatRoomId, ChatMessageResponse message, CancellationToken cancellationToken = default);
+    Task PublishMessageDeletedAsync(Guid chatRoomId, Guid messageId, DateTime deletedAt, CancellationToken cancellationToken = default);
+    Task PublishChatReadAsync(Guid chatRoomId, Guid userId, Guid lastReadMessageId, CancellationToken cancellationToken = default);
 }

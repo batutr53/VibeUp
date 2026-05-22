@@ -1,0 +1,143 @@
+package com.example.data.api
+
+import retrofit2.http.Body
+import retrofit2.http.DELETE
+import retrofit2.http.GET
+import retrofit2.http.POST
+import retrofit2.http.Path
+import retrofit2.http.Query
+
+interface ChatApi {
+    @GET("api/chats/my")
+    suspend fun getMyChats(): ApiResponse<List<ChatRoomListItemDto>>
+
+    @GET("api/chats/{chatRoomId}")
+    suspend fun getChatRoomDetail(
+        @Path("chatRoomId") chatRoomId: String
+    ): ApiResponse<ChatRoomDetailDto>
+
+    @GET("api/chats/{chatRoomId}/messages")
+    suspend fun getMessages(
+        @Path("chatRoomId") chatRoomId: String,
+        @Query("page") page: Int,
+        @Query("pageSize") pageSize: Int,
+        @Query("beforeMessageId") beforeMessageId: String? = null,
+        @Query("beforeDate") beforeDate: String? = null
+    ): ApiResponse<PagedResponseDto<ChatMessageDto>>
+
+    @POST("api/chats/{chatRoomId}/messages")
+    suspend fun sendMessage(
+        @Path("chatRoomId") chatRoomId: String,
+        @Body request: SendChatMessageRequestDto
+    ): ApiResponse<ChatMessageDto>
+
+    @POST("api/chats/{chatRoomId}/mark-as-read")
+    suspend fun markAsRead(
+        @Path("chatRoomId") chatRoomId: String,
+        @Body request: MarkChatAsReadRequestDto
+    ): ApiResponse<Unit?>
+
+    @POST("api/chats/{chatRoomId}/mute")
+    suspend fun mute(
+        @Path("chatRoomId") chatRoomId: String
+    ): ApiResponse<Unit?>
+
+    @POST("api/chats/{chatRoomId}/unmute")
+    suspend fun unmute(
+        @Path("chatRoomId") chatRoomId: String
+    ): ApiResponse<Unit?>
+
+    @DELETE("api/chats/{chatRoomId}/messages/{messageId}")
+    suspend fun deleteMessage(
+        @Path("chatRoomId") chatRoomId: String,
+        @Path("messageId") messageId: String
+    ): ApiResponse<Unit?>
+}
+
+data class ChatRoomListItemDto(
+    val id: String,
+    val type: String,
+    val title: String,
+    val eventId: String?,
+    val teamId: String?,
+    val reservationId: String?,
+    val lastMessageText: String?,
+    val lastMessageAt: String?,
+    val unreadCount: Int,
+    val isMuted: Boolean,
+    val isReadOnly: Boolean,
+    val isActive: Boolean
+)
+
+data class ChatRoomDetailDto(
+    val id: String,
+    val type: String,
+    val title: String,
+    val eventId: String?,
+    val teamId: String?,
+    val reservationId: String?,
+    val isActive: Boolean,
+    val isReadOnly: Boolean,
+    val canSendMessage: Boolean,
+    val members: List<ChatMemberDto>?,
+    val lastMessageText: String?,
+    val lastMessageAt: String?
+)
+
+data class ChatMemberDto(
+    val id: String,
+    val userId: String,
+    val fullName: String,
+    val avatarUrl: String?,
+    val role: String,
+    val joinedAt: String,
+    val leftAt: String?,
+    val canSendMessage: Boolean
+)
+
+data class ChatMessageDto(
+    val id: String,
+    val chatRoomId: String,
+    val senderUserId: String?,
+    val senderFullName: String?,
+    val senderAvatarUrl: String?,
+    val type: String,
+    val text: String,
+    val attachmentUrl: String?,
+    val replyToMessageId: String?,
+    val isMine: Boolean,
+    val isDeleted: Boolean,
+    val createdAt: String
+)
+
+data class SendChatMessageRequestDto(
+    val text: String,
+    val replyToMessageId: String? = null
+)
+
+data class MarkChatAsReadRequestDto(
+    val lastReadMessageId: String
+)
+
+data class ChatSignalRMessagePayloadDto(
+    val chatRoomId: String,
+    val message: ChatMessageDto
+)
+
+data class MessageDeletedSignalRPayloadDto(
+    val chatRoomId: String,
+    val messageId: String,
+    val deletedAt: String
+)
+
+data class ChatReadSignalRPayloadDto(
+    val chatRoomId: String,
+    val userId: String,
+    val lastReadMessageId: String
+)
+
+data class UserTypingSignalRPayloadDto(
+    val chatRoomId: String,
+    val userId: String,
+    val fullName: String
+)

@@ -1,0 +1,173 @@
+package com.example.domain.model
+
+data class User(
+    val id: String,
+    val fullName: String,
+    val email: String,
+    val phone: String,
+    val avatarUrl: String,
+    val trustScore: Int, // e.g., 98/100
+    val rating: Double,  // e.g., 4.9
+    val joinedEventCount: Int,
+    val createdEventCount: Int
+)
+
+data class SportDetails(
+    val matchType: String, // e.g., "5v5", "6v6", "7v7", "8v8"
+    val missingPlayerCount: Int,
+    val skillLevel: String, // "Başlangıç", "Orta", "İyi", "Rekabetçi"
+    val venueId: String? = null
+)
+
+data class EventParticipantSummary(
+    val userId: String,
+    val fullName: String,
+    val avatarUrl: String? = null,
+    val status: String,
+    val joinedAt: String
+)
+
+data class Event(
+    val id: String,
+    val title: String,
+    val description: String,
+    val category: String, // "Futbol", "Voleybol", "Tenis", "Masa Tenisi", "Sinema", "Kahve", "Date", "Yürüyüş"
+    val organizerId: String,
+    val organizerName: String,
+    val organizerRating: Double,
+    val city: String,
+    val district: String,
+    val locationName: String,
+    val startDate: String, // e.g., "2026-05-22 19:30"
+    val endDate: String,
+    val maxParticipants: Int,
+    val currentParticipants: Int,
+    val pricePerPerson: Double,
+    val requiresApproval: Boolean,
+    val level: String, // e.g., "Her Seviye", "Orta", "İleri"
+    val status: String, // "Açık", "Dolu", "İptal"
+    val sportDetails: SportDetails? = null,
+    val participants: List<EventParticipantSummary> = emptyList(),
+    val participantIds: List<String> = emptyList() // User tracking
+)
+
+data class TeamMemberSummary(
+    val userId: String,
+    val fullName: String,
+    val avatarUrl: String? = null,
+    val role: String,
+    val joinedAt: String
+)
+
+data class Team(
+    val id: String,
+    val name: String,
+    val sportType: String,
+    val city: String,
+    val district: String,
+    val captainName: String,
+    val playerCount: Int,
+    val maxPlayerCount: Int,
+    val level: String,
+    val openPositions: List<String>,
+    val logoUrl: String,
+    val description: String = "",
+    val weeklyMatchDay: String = "",
+    val isRecruiting: Boolean = true,
+    val members: List<TeamMemberSummary> = emptyList(),
+    val memberIds: List<String> = emptyList()
+)
+
+data class VenueSlot(
+    val id: String,
+    val startTime: String, // "18:00"
+    val endTime: String,   // "19:00"
+    val isAvailable: Boolean,
+    val price: Double
+)
+
+data class Venue(
+    val id: String,
+    val name: String,
+    val type: String, // "Halı Saha", "Tenis Kortu", "Spor Salonu", "Sosyal Mekan"
+    val description: String,
+    val city: String,
+    val district: String,
+    val address: String,
+    val imageUrl: String,
+    val rating: Double,
+    val pricePerHour: Double,
+    val hasAvailableSlotToday: Boolean = false,
+    val availableSlots: List<VenueSlot>
+)
+
+data class Reservation(
+    val id: String,
+    val venueId: String,
+    val venueName: String,
+    val eventId: String? = null,
+    val userId: String,
+    val startTime: String,
+    val endTime: String,
+    val date: String, // e.g., "2026-05-22"
+    val totalAmount: Double,
+    val depositAmount: Double,
+    val status: String, // "Onaylandı", "Tamamlandı", "İptal"
+    val paymentStatus: String // "Kapora Ödendi", "Tamamı Ödendi"
+)
+
+data class ChatRoom(
+    val id: String,
+    val type: String, // "Event", "Team"
+    val title: String,
+    val eventId: String? = null,
+    val teamId: String? = null,
+    val reservationId: String? = null,
+    val lastMessageText: String? = null,
+    val lastMessageAt: String? = null,
+    val unreadCount: Int = 0,
+    val isMuted: Boolean = false,
+    val isReadOnly: Boolean = false,
+    val isActive: Boolean = true
+)
+
+data class ChatRoomDetail(
+    val id: String,
+    val type: String,
+    val title: String,
+    val eventId: String? = null,
+    val teamId: String? = null,
+    val reservationId: String? = null,
+    val isActive: Boolean = true,
+    val isReadOnly: Boolean = false,
+    val canSendMessage: Boolean = true,
+    val members: List<ChatMember> = emptyList(),
+    val lastMessageText: String? = null,
+    val lastMessageAt: String? = null
+)
+
+data class ChatMember(
+    val id: String,
+    val userId: String,
+    val fullName: String,
+    val avatarUrl: String? = null,
+    val role: String,
+    val joinedAt: String,
+    val leftAt: String? = null,
+    val canSendMessage: Boolean = true
+)
+
+data class ChatMessage(
+    val id: String,
+    val chatRoomId: String,
+    val senderUserId: String,
+    val senderFullName: String,
+    val senderAvatarUrl: String? = null,
+    val type: String, // "Text", "System", "Announcement"
+    val text: String,
+    val attachmentUrl: String? = null,
+    val replyToMessageId: String? = null,
+    val isMine: Boolean = false,
+    val isDeleted: Boolean = false,
+    val createdAt: String
+)

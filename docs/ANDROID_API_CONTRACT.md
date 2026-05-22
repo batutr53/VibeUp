@@ -150,6 +150,14 @@ Authorization: Bearer <accessToken>
 | Complaints | POST | `/api/complaints` | Yes | `ComplaintResponse` |
 | Notifications | GET | `/api/notifications/my` | Yes | `PagedResponse<NotificationResponse>` |
 | Notifications | POST | `/api/notifications/{id}/mark-as-read` | Yes | `null` |
+| Chats | GET | `/api/chats/my` | Yes | `List<ChatRoomListItemResponse>` |
+| Chats | GET | `/api/chats/{chatRoomId}` | Yes | `ChatRoomDetailResponse` |
+| Chats | GET | `/api/chats/{chatRoomId}/messages` | Yes | `PagedResponse<ChatMessageResponse>` |
+| Chats | POST | `/api/chats/{chatRoomId}/messages` | Yes | `ChatMessageResponse` |
+| Chats | POST | `/api/chats/{chatRoomId}/mark-as-read` | Yes | `null` |
+| Chats | POST | `/api/chats/{chatRoomId}/mute` | Yes | `null` |
+| Chats | POST | `/api/chats/{chatRoomId}/unmute` | Yes | `null` |
+| Chats | DELETE | `/api/chats/{chatRoomId}/messages/{messageId}` | Yes | `null` |
 | Admin | GET | `/api/admin/users` | Admin | `PagedResponse<UserResponse>` |
 | Admin | GET | `/api/admin/events` | Admin | `PagedResponse<EventListItemResponse>` |
 | Admin | GET | `/api/admin/venues` | Admin | `PagedResponse<VenueListItemResponse>` |
@@ -187,6 +195,12 @@ date
 
 ```text
 page, pageSize
+```
+
+### Chat Messages
+
+```text
+page, pageSize, beforeMessageId, beforeDate
 ```
 
 ## 7. Request JSON Örnekleri
@@ -385,6 +399,27 @@ page, pageSize
   "venueId": null,
   "reason": "Uygunsuz davranis",
   "description": "Etkinlikte sorun yasandi"
+}
+```
+
+### Send Chat Message
+
+`POST /api/chats/{chatRoomId}/messages`
+
+```json
+{
+  "text": "Herkese selam, ben de geliyorum.",
+  "replyToMessageId": null
+}
+```
+
+### Mark Chat As Read
+
+`POST /api/chats/{chatRoomId}/mark-as-read`
+
+```json
+{
+  "lastReadMessageId": "66666666-6666-6666-6666-666666666666"
 }
 ```
 
@@ -683,6 +718,54 @@ page, pageSize
 }
 ```
 
+### Chat Room List
+
+```json
+{
+  "success": true,
+  "message": "Sohbetler listelendi",
+  "data": [
+    {
+      "id": "7f9b5e71-2f5b-4e3d-98f1-111111111111",
+      "type": "Event",
+      "title": "Kadikoy Voleybol - Bugun 20:00",
+      "eventId": "5a5b5c5d-1111-2222-3333-444444444444",
+      "teamId": null,
+      "reservationId": null,
+      "lastMessageText": "Topu ben getiriyorum.",
+      "lastMessageAt": "2026-05-22T18:20:00Z",
+      "unreadCount": 3,
+      "isMuted": false,
+      "isReadOnly": false,
+      "isActive": true
+    }
+  ]
+}
+```
+
+### Chat Message Send Response
+
+```json
+{
+  "success": true,
+  "message": "Mesaj gönderildi",
+  "data": {
+    "id": "9d9b5e71-2f5b-4e3d-98f1-222222222222",
+    "chatRoomId": "7f9b5e71-2f5b-4e3d-98f1-111111111111",
+    "senderUserId": "1a2b3c4d-1111-2222-3333-555555555555",
+    "senderFullName": "Batuhan Turk",
+    "senderAvatarUrl": null,
+    "type": "Text",
+    "text": "Herkese selam, ben de geliyorum.",
+    "attachmentUrl": null,
+    "replyToMessageId": null,
+    "isMine": true,
+    "isDeleted": false,
+    "createdAt": "2026-05-22T18:25:00Z"
+  }
+}
+```
+
 ## 9. Retrofit Service Interface Örnekleri
 
 ```kotlin
@@ -888,6 +971,47 @@ interface NotificationApiService {
     @POST("api/notifications/{id}/mark-as-read")
     suspend fun markAsRead(@Path("id") id: String): ApiResponseDto<Unit?>
 }
+
+interface ChatApiService {
+    @GET("api/chats/my")
+    suspend fun getMyChats(): ApiResponseDto<List<ChatRoomListItemResponseDto>>
+
+    @GET("api/chats/{chatRoomId}")
+    suspend fun getChatDetail(@Path("chatRoomId") chatRoomId: String): ApiResponseDto<ChatRoomDetailResponseDto>
+
+    @GET("api/chats/{chatRoomId}/messages")
+    suspend fun getMessages(
+        @Path("chatRoomId") chatRoomId: String,
+        @Query("page") page: Int = 1,
+        @Query("pageSize") pageSize: Int = 30,
+        @Query("beforeMessageId") beforeMessageId: String? = null,
+        @Query("beforeDate") beforeDate: String? = null
+    ): ApiResponseDto<PagedResponseDto<ChatMessageResponseDto>>
+
+    @POST("api/chats/{chatRoomId}/messages")
+    suspend fun sendMessage(
+        @Path("chatRoomId") chatRoomId: String,
+        @Body request: SendChatMessageRequestDto
+    ): ApiResponseDto<ChatMessageResponseDto>
+
+    @POST("api/chats/{chatRoomId}/mark-as-read")
+    suspend fun markAsRead(
+        @Path("chatRoomId") chatRoomId: String,
+        @Body request: MarkChatAsReadRequestDto
+    ): ApiResponseDto<Unit?>
+
+    @POST("api/chats/{chatRoomId}/mute")
+    suspend fun mute(@Path("chatRoomId") chatRoomId: String): ApiResponseDto<Unit?>
+
+    @POST("api/chats/{chatRoomId}/unmute")
+    suspend fun unmute(@Path("chatRoomId") chatRoomId: String): ApiResponseDto<Unit?>
+
+    @DELETE("api/chats/{chatRoomId}/messages/{messageId}")
+    suspend fun deleteMessage(
+        @Path("chatRoomId") chatRoomId: String,
+        @Path("messageId") messageId: String
+    ): ApiResponseDto<Unit?>
+}
 ```
 
 ## 10. Kotlin DTO Modelleri
@@ -1029,6 +1153,15 @@ data class CreateComplaintRequestDto(
     val venueId: String?,
     val reason: String,
     val description: String
+)
+
+data class SendChatMessageRequestDto(
+    val text: String,
+    val replyToMessageId: String?
+)
+
+data class MarkChatAsReadRequestDto(
+    val lastReadMessageId: String
 )
 
 data class AuthResponseDto(
@@ -1237,6 +1370,62 @@ data class NotificationResponseDto(
     val isRead: Boolean,
     val createdAt: String
 )
+
+data class ChatRoomListItemResponseDto(
+    val id: String,
+    val type: String,
+    val title: String,
+    val eventId: String?,
+    val teamId: String?,
+    val reservationId: String?,
+    val lastMessageText: String?,
+    val lastMessageAt: String?,
+    val unreadCount: Int,
+    val isMuted: Boolean,
+    val isReadOnly: Boolean,
+    val isActive: Boolean
+)
+
+data class ChatRoomDetailResponseDto(
+    val id: String,
+    val type: String,
+    val title: String,
+    val eventId: String?,
+    val teamId: String?,
+    val reservationId: String?,
+    val isActive: Boolean,
+    val isReadOnly: Boolean,
+    val canSendMessage: Boolean,
+    val members: List<ChatMemberResponseDto>,
+    val lastMessageText: String?,
+    val lastMessageAt: String?
+)
+
+data class ChatMemberResponseDto(
+    val id: String,
+    val userId: String,
+    val fullName: String,
+    val avatarUrl: String?,
+    val role: String,
+    val joinedAt: String,
+    val leftAt: String?,
+    val canSendMessage: Boolean
+)
+
+data class ChatMessageResponseDto(
+    val id: String,
+    val chatRoomId: String,
+    val senderUserId: String?,
+    val senderFullName: String?,
+    val senderAvatarUrl: String?,
+    val type: String,
+    val text: String,
+    val attachmentUrl: String?,
+    val replyToMessageId: String?,
+    val isMine: Boolean,
+    val isDeleted: Boolean,
+    val createdAt: String
+)
 ```
 
 ## 11. NetworkResult Sealed Class
@@ -1403,6 +1592,48 @@ class TokenStorage(private val context: Context) : TokenProvider {
 }
 ```
 
+## 15.1 SignalR Chat Bağlantı Örneği
+
+```kotlin
+val hubConnection = HubConnectionBuilder.create("${BASE_URL}hubs/chat")
+    .withAccessTokenProvider(Single.defer {
+        Single.just(tokenStorage.getAccessToken().orEmpty())
+    })
+    .build()
+
+hubConnection.on(
+    "ReceiveMessage",
+    { payload: ChatSignalRMessagePayloadDto ->
+        // yeni mesaj geldi
+    },
+    ChatSignalRMessagePayloadDto::class.java
+)
+
+hubConnection.on(
+    "MessageDeleted",
+    { payload: MessageDeletedSignalRPayloadDto ->
+        // mesaj silindi
+    },
+    MessageDeletedSignalRPayloadDto::class.java
+)
+
+hubConnection.start().blockingAwait()
+hubConnection.send("JoinRoom", chatRoomId)
+```
+
+```kotlin
+data class ChatSignalRMessagePayloadDto(
+    val chatRoomId: String,
+    val message: ChatMessageResponseDto
+)
+
+data class MessageDeletedSignalRPayloadDto(
+    val chatRoomId: String,
+    val messageId: String,
+    val deletedAt: String
+)
+```
+
 ## 16. Android Repository Kullanım Akışı
 
 Login sonrası:
@@ -1469,4 +1700,3 @@ Bu backend'e bağlanırken:
 - Token'ları DataStore'da sakla
 - Date alanlarını ISO-8601 string olarak taşı
 - Null olabilen alanları nullable yap
-

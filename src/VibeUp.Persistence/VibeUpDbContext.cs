@@ -35,6 +35,9 @@ public sealed class VibeUpDbContext : DbContext, IUnitOfWork
     public DbSet<Review> Reviews => Set<Review>();
     public DbSet<Complaint> Complaints => Set<Complaint>();
     public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<ChatRoom> ChatRooms => Set<ChatRoom>();
+    public DbSet<ChatMember> ChatMembers => Set<ChatMember>();
+    public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -98,5 +101,7 @@ public sealed class VibeUpDbContext : DbContext, IUnitOfWork
         modelBuilder.Entity<Review>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<Complaint>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<Notification>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<ChatRoom>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<ChatMember>().HasQueryFilter(x => !x.IsDeleted);
     }
 }

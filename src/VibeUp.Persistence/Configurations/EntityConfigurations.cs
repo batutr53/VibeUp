@@ -190,3 +190,49 @@ public sealed class NotificationConfiguration : IEntityTypeConfiguration<Notific
         builder.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
     }
 }
+
+public sealed class ChatRoomConfiguration : IEntityTypeConfiguration<ChatRoom>
+{
+    public void Configure(EntityTypeBuilder<ChatRoom> builder)
+    {
+        builder.Property(x => x.Title).HasMaxLength(200).IsRequired();
+        builder.Property(x => x.LastMessageText).HasMaxLength(1000);
+        builder.HasIndex(x => x.EventId).IsUnique();
+        builder.HasIndex(x => x.TeamId).IsUnique();
+        builder.HasIndex(x => x.ReservationId);
+        builder.HasIndex(x => x.LastMessageAt);
+        builder.HasIndex(x => x.Type);
+        builder.HasOne(x => x.Event).WithMany().HasForeignKey(x => x.EventId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasOne(x => x.Team).WithMany().HasForeignKey(x => x.TeamId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasOne(x => x.Reservation).WithMany().HasForeignKey(x => x.ReservationId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasOne(x => x.CreatedByUser).WithMany().HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public sealed class ChatMemberConfiguration : IEntityTypeConfiguration<ChatMember>
+{
+    public void Configure(EntityTypeBuilder<ChatMember> builder)
+    {
+        builder.HasIndex(x => new { x.ChatRoomId, x.UserId }).IsUnique();
+        builder.HasIndex(x => x.UserId);
+        builder.HasIndex(x => x.ChatRoomId);
+        builder.HasOne(x => x.ChatRoom).WithMany(x => x.Members).HasForeignKey(x => x.ChatRoomId);
+        builder.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(x => x.LastReadMessage).WithMany().HasForeignKey(x => x.LastReadMessageId).OnDelete(DeleteBehavior.SetNull);
+    }
+}
+
+public sealed class ChatMessageConfiguration : IEntityTypeConfiguration<ChatMessage>
+{
+    public void Configure(EntityTypeBuilder<ChatMessage> builder)
+    {
+        builder.Property(x => x.Text).HasMaxLength(1000).IsRequired();
+        builder.Property(x => x.AttachmentUrl).HasMaxLength(500);
+        builder.HasIndex(x => new { x.ChatRoomId, x.CreatedAt });
+        builder.HasIndex(x => x.SenderUserId);
+        builder.HasIndex(x => x.ReplyToMessageId);
+        builder.HasOne(x => x.ChatRoom).WithMany(x => x.Messages).HasForeignKey(x => x.ChatRoomId);
+        builder.HasOne(x => x.SenderUser).WithMany().HasForeignKey(x => x.SenderUserId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasOne(x => x.ReplyToMessage).WithMany(x => x.Replies).HasForeignKey(x => x.ReplyToMessageId).OnDelete(DeleteBehavior.SetNull);
+    }
+}

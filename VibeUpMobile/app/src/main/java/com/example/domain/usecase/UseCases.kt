@@ -1,0 +1,86 @@
+package com.example.domain.usecase
+
+import com.example.domain.model.*
+import com.example.domain.repository.AppRepository
+import kotlinx.coroutines.flow.StateFlow
+
+class LoginUseCase(private val repository: AppRepository) {
+    suspend operator fun invoke(emailOrPhone: String, password: String): Result<User> =
+        repository.login(emailOrPhone, password)
+}
+
+class RegisterUseCase(private val repository: AppRepository) {
+    suspend operator fun invoke(fullName: String, email: String, phone: String, password: String): Result<User> =
+        repository.register(fullName, email, phone, password)
+}
+
+class LogoutUseCase(private val repository: AppRepository) {
+    suspend operator fun invoke(): Result<Unit> = repository.logout()
+}
+
+class GetCurrentUserUseCase(private val repository: AppRepository) {
+    operator fun invoke(): StateFlow<User?> = repository.currentUserState
+}
+
+class GetEventsUseCase(private val repository: AppRepository) {
+    operator fun invoke(): StateFlow<List<Event>> = repository.eventsState
+}
+
+class GetEventByIdUseCase(private val repository: AppRepository) {
+    suspend operator fun invoke(eventId: String): Event? = repository.getEventById(eventId)
+}
+
+class CreateEventUseCase(private val repository: AppRepository) {
+    suspend operator fun invoke(event: Event): Result<Event> = repository.createEvent(event)
+}
+
+class JoinEventUseCase(private val repository: AppRepository) {
+    suspend operator fun invoke(eventId: String, userId: String): Result<Event> =
+        repository.joinEvent(eventId, userId)
+}
+
+class GetTeamsUseCase(private val repository: AppRepository) {
+    operator fun invoke(): StateFlow<List<Team>> = repository.teamsState
+}
+
+class GetTeamByIdUseCase(private val repository: AppRepository) {
+    suspend operator fun invoke(teamId: String): Team? = repository.getTeamById(teamId)
+}
+
+class CreateTeamUseCase(private val repository: AppRepository) {
+    suspend operator fun invoke(team: Team): Result<Team> = repository.createTeam(team)
+}
+
+class JoinTeamUseCase(private val repository: AppRepository) {
+    suspend operator fun invoke(teamId: String, userId: String): Result<Team> =
+        repository.joinTeam(teamId, userId)
+}
+
+class ChallengeTeamUseCase(private val repository: AppRepository) {
+    suspend operator fun invoke(teamId: String, text: String): Result<Unit> =
+        repository.challengeTeam(teamId, text)
+}
+
+class GetVenuesUseCase(private val repository: AppRepository) {
+    operator fun invoke(): StateFlow<List<Venue>> = repository.venuesState
+}
+
+class GetVenueByIdUseCase(private val repository: AppRepository) {
+    suspend operator fun invoke(venueId: String): Venue? = repository.getVenueById(venueId)
+}
+
+class GetReservationsUseCase(private val repository: AppRepository) {
+    operator fun invoke(): StateFlow<List<Reservation>> = repository.reservationsState
+}
+
+class CreateReservationUseCase(private val repository: AppRepository) {
+    suspend operator fun invoke(
+        venueId: String,
+        slotId: String,
+        eventId: String? = null
+    ): Result<Reservation> = repository.createReservation(
+        venueId = venueId,
+        slotId = slotId,
+        eventId = eventId
+    )
+}

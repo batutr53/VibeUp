@@ -1,0 +1,143 @@
+package com.example.data.signalr
+
+import android.util.Log
+import com.example.data.api.ChatSignalRMessagePayloadDto
+import com.example.data.api.ChatReadSignalRPayloadDto
+import com.example.data.api.MessageDeletedSignalRPayloadDto
+import com.example.data.api.UserTypingSignalRPayloadDto
+import com.example.domain.model.ChatMessage
+import com.example.data.mapper.toDomain
+import com.microsoft.signalr.HubConnection
+import com.microsoft.signalr.HubConnectionBuilder
+import io.reactivex.rxjava3.core.Single
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.launch
+
+data class MessageDeletedEvent(val chatRoomId: String, val messageId: String)
+data class TypingEvent(val chatRoomId: String, val userId: String, val fullName: String, val isTyping: Boolean)
+
+class SignalRChatClient(
+    private val hubUrl: String = "http://31.42.127.25/hubs/chat"
+) {
+    private var hubConnection: HubConnection? = null
+    private var currentUserId: String = ""
+    private val scope = CoroutineScope(Dispatchers.IO)
+
+    private val _messages = MutableSharedFlow<ChatMessage>(extraBufferCapacity = 100)
+    private val _messageDeleted = MutableSharedFlow<MessageDeletedEvent>(extraBufferCapacity = 10)
+    private val _chatRead = MutableSharedFlow<String>(extraBufferCapacity = 10) // Emits chatRoomId
+    private val _typingEvents = MutableSharedFlow<TypingEvent>(extraBufferCapacity = 20)
+
+    fun observeMessages(): Flow<ChatMessage> = _messages.asSharedFlow()
+    fun observeMessageDeleted(): Flow<MessageDeletedEvent> = _messageDeleted.asSharedFlow()
+    fun observeChatRead(): Flow<String> = _chatRead.asSharedFlow()
+    fun observeTyping(): Flow<TypingEvent> = _typingEvents.asSharedFlow()
+
+    fun connect(accessToken: String, userId: String) {
+        if (hubConnection != null) {
+            disconnect()
+        }
+        currentUserId = userId
+
+        try {
+            hubConnection = HubConnectionBuilder.create(hubUrl)
+                .withAccessTokenProvider(Single.just(accessToken))
+                .build()
+
+            // Setup listeners
+            hubConnection?.on("ReceiveMessage", { payload ->
+                scope.launch {
+                    try {
+                        _messages.emit(payload.toDomain(currentUserId))
+                    } catch (e: Exception) {
+                        Log.e("SignalRChatClient", "Error emitting message", e)
+                    }
+                }
+            }, ChatSignalRMessagePayloadDto::class.java)
+
+            hubConnection?.on("MessageDeleted", { payload ->
+                scope.launch {
+                    _messageDeleted.emit(MessageDeletedEvent(payload.chatRoomId, payload.messageId))
+                }
+            }, MessageDeletedSignalRPayloadDto::class.java)
+
+            hubConnection?.on("ChatRead", { payload ->
+                scope.launch {
+                    _chatRead.emit(payload.chatRoomId)
+                }
+            }, ChatReadSignalRPayloadDto::class.java)
+
+            hubConnection?.on("UserTyping", { payload ->
+                scope.launch {
+                    _typingEvents.emit(TypingEvent(payload.chatRoomId, payload.userId, payload.fullName, isTyping = true))
+                }
+            }, UserTypingSignalRPayloadDto::class.java)
+
+            hubConnection?.on("UserStoppedTyping", { payload ->
+                scope.launch {
+                    _typingEvents.emit(TypingEvent(payload.chatRoomId, payload.userId, payload.fullName, isTyping = false))
+                }
+            }, UserTypingSignalRPayloadDto::class.java)
+
+            hubConnection?.start()?.subscribe({
+                Log.d("SignalRChatClient", "SignalR Chat Hub Connected successfully.")
+            }, { error ->
+                Log.e("SignalRChatClient", "SignalR Connection failed", error)
+            })
+
+        } catch (e: Exception) {
+            Log.e("SignalRChatClient", "SignalR build connection exception", e)
+        }
+    }
+
+    fun disconnect() {
+        try {
+            hubConnection?.stop()
+        } catch (e: Exception) {
+            Log.e("SignalRChatClient", "SignalR disconnect exception", e)
+        } finally {
+            hubConnection = null
+            currentUserId = ""
+        }
+    }
+
+    fun joinRoom(chatRoomId: String) {
+        val conn = hubConnection ?: return
+        try {
+            conn.send("JoinRoom", chatRoomId)
+        } catch (e: Exception) {
+            Log.e("SignalRChatClient", "JoinRoom send error", e)
+        }
+    }
+
+    fun leaveRoom(chatRoomId: String) {
+        val conn = hubConnection ?: return
+        try {
+            conn.send("LeaveRoom", chatRoomId)
+        } catch (e: Exception) {
+            Log.e("SignalRChatClient", "LeaveRoom send error", e)
+        }
+    }
+
+    fun sendTyping(chatRoomId: String) {
+        val conn = hubConnection ?: return
+        try {
+            conn.send("SendTyping", chatRoomId)
+        } catch (e: Exception) {
+            Log.e("SignalRChatClient", "SendTyping send error", e)
+        }
+    }
+
+    fun stopTyping(chatRoomId: String) {
+        val conn = hubConnection ?: return
+        try {
+            conn.send("StopTyping", chatRoomId)
+        } catch (e: Exception) {
+            Log.e("SignalRChatClient", "StopTyping send error", e)
+        }
+    }
+}

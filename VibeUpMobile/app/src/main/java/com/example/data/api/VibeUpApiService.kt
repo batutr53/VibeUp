@@ -1,0 +1,769 @@
+package com.example.data.api
+
+import com.example.domain.model.Event
+import com.example.domain.model.EventParticipantSummary
+import com.example.domain.model.Reservation
+import com.example.domain.model.SportDetails
+import com.example.domain.model.Team
+import com.example.domain.model.TeamMemberSummary
+import com.example.domain.model.User
+import com.example.domain.model.Venue
+import com.example.domain.model.VenueSlot
+import retrofit2.http.Body
+import retrofit2.http.GET
+import retrofit2.http.POST
+import retrofit2.http.PUT
+import retrofit2.http.Path
+import retrofit2.http.Query
+import java.text.Normalizer
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
+
+interface VibeUpApiService {
+
+    @POST("api/auth/register")
+    suspend fun register(@Body request: RegisterRequestDto): ApiResponse<AuthResponseDto>
+
+    @POST("api/auth/login")
+    suspend fun login(@Body request: LoginRequestDto): ApiResponse<AuthResponseDto>
+
+    @POST("api/auth/refresh-token")
+    suspend fun refreshToken(@Body request: RefreshTokenRequestDto): ApiResponse<AuthResponseDto>
+
+    @POST("api/auth/logout")
+    suspend fun logout(@Body request: RefreshTokenRequestDto): ApiResponse<Unit?>
+
+    @GET("api/auth/me")
+    suspend fun getCurrentUser(): ApiResponse<UserResponseDto>
+
+    @GET("api/categories")
+    suspend fun getCategories(): ApiResponse<List<CategoryResponseDto>>
+
+    @GET("api/events")
+    suspend fun getEvents(
+        @Query("page") page: Int? = null,
+        @Query("pageSize") pageSize: Int? = null,
+        @Query("categoryId") categoryId: String? = null,
+        @Query("city") city: String? = null,
+        @Query("district") district: String? = null,
+        @Query("dateFrom") dateFrom: String? = null,
+        @Query("dateTo") dateTo: String? = null,
+        @Query("onlyAvailable") onlyAvailable: Boolean? = null,
+        @Query("search") search: String? = null,
+        @Query("level") level: String? = null
+    ): ApiResponse<PagedResponseDto<EventListItemResponseDto>>
+
+    @GET("api/events/{id}")
+    suspend fun getEventById(@Path("id") id: String): ApiResponse<EventDetailResponseDto>
+
+    @POST("api/events")
+    suspend fun createEvent(@Body event: CreateEventRequestDto): ApiResponse<EventDetailResponseDto>
+
+    @POST("api/events/{id}/join")
+    suspend fun joinEvent(@Path("id") id: String): ApiResponse<EventParticipantResponseDto>
+
+    @POST("api/events/{id}/cancel-join")
+    suspend fun cancelJoinEvent(@Path("id") id: String): ApiResponse<Unit?>
+
+    @GET("api/teams")
+    suspend fun getTeams(
+        @Query("page") page: Int? = null,
+        @Query("pageSize") pageSize: Int? = null,
+        @Query("sportType") sportType: String? = null,
+        @Query("city") city: String? = null,
+        @Query("district") district: String? = null,
+        @Query("level") level: String? = null,
+        @Query("isRecruiting") isRecruiting: Boolean? = null,
+        @Query("search") search: String? = null
+    ): ApiResponse<PagedResponseDto<TeamListItemResponseDto>>
+
+    @GET("api/teams/{id}")
+    suspend fun getTeamById(@Path("id") id: String): ApiResponse<TeamDetailResponseDto>
+
+    @POST("api/teams")
+    suspend fun createTeam(@Body team: CreateTeamRequestDto): ApiResponse<TeamDetailResponseDto>
+
+    @POST("api/teams/{id}/join-request")
+    suspend fun joinTeamRequest(
+        @Path("id") id: String,
+        @Body request: CreateTeamJoinRequestDto
+    ): ApiResponse<Unit?>
+
+    @GET("api/venues")
+    suspend fun getVenues(
+        @Query("page") page: Int? = null,
+        @Query("pageSize") pageSize: Int? = null,
+        @Query("type") type: String? = null,
+        @Query("city") city: String? = null,
+        @Query("district") district: String? = null,
+        @Query("minPrice") minPrice: Double? = null,
+        @Query("maxPrice") maxPrice: Double? = null,
+        @Query("hasAvailableSlot") hasAvailableSlot: Boolean? = null,
+        @Query("search") search: String? = null
+    ): ApiResponse<PagedResponseDto<VenueListItemResponseDto>>
+
+    @GET("api/venues/{id}")
+    suspend fun getVenueById(@Path("id") id: String): ApiResponse<VenueDetailResponseDto>
+
+    @GET("api/venues/{id}/availability")
+    suspend fun getVenueAvailability(
+        @Path("id") id: String,
+        @Query("date") date: String? = null
+    ): ApiResponse<List<VenueSlotResponseDto>>
+
+    @POST("api/reservations")
+    suspend fun createReservation(@Body reservation: CreateReservationRequestDto): ApiResponse<ReservationResponseDto>
+
+    @GET("api/reservations/my")
+    suspend fun getMyReservations(
+        @Query("page") page: Int? = null,
+        @Query("pageSize") pageSize: Int? = null
+    ): ApiResponse<PagedResponseDto<ReservationResponseDto>>
+
+    @POST("api/reservations/{id}/confirm-fake-payment")
+    suspend fun confirmFakePayment(@Path("id") id: String): ApiResponse<ReservationResponseDto>
+
+    @GET("api/profile/me")
+    suspend fun getProfile(): ApiResponse<UserResponseDto>
+
+    @PUT("api/profile/me")
+    suspend fun updateProfile(@Body user: UpdateProfileRequestDto): ApiResponse<UserResponseDto>
+}
+
+data class ApiResponse<T>(
+    val success: Boolean,
+    val message: String?,
+    val data: T?,
+    val errors: List<String>? = null
+)
+
+data class PagedResponseDto<T>(
+    val items: List<T>,
+    val page: Int,
+    val pageSize: Int,
+    val totalCount: Int,
+    val totalPages: Int,
+    val hasNextPage: Boolean,
+    val hasPreviousPage: Boolean = false
+)
+
+data class RegisterRequestDto(
+    val fullName: String,
+    val email: String,
+    val phone: String,
+    val password: String
+)
+
+data class LoginRequestDto(
+    val emailOrPhone: String,
+    val password: String
+)
+
+data class RefreshTokenRequestDto(
+    val refreshToken: String
+)
+
+data class UpdateProfileRequestDto(
+    val fullName: String,
+    val phone: String,
+    val avatarUrl: String?
+)
+
+data class CreateEventRequestDto(
+    val categoryId: String,
+    val title: String,
+    val description: String,
+    val city: String,
+    val district: String,
+    val locationName: String,
+    val latitude: Double,
+    val longitude: Double,
+    val startDate: String,
+    val endDate: String,
+    val maxParticipants: Int,
+    val pricePerPerson: Double,
+    val requiresApproval: Boolean,
+    val level: String,
+    val sportDetails: CreateEventSportDetailsRequestDto?
+)
+
+data class CreateEventSportDetailsRequestDto(
+    val matchType: String,
+    val missingPlayerCount: Int,
+    val skillLevel: String,
+    val venueId: String? = null
+)
+
+data class CreateTeamRequestDto(
+    val name: String,
+    val description: String,
+    val logoUrl: String?,
+    val sportType: String,
+    val city: String,
+    val district: String,
+    val level: String,
+    val maxPlayerCount: Int,
+    val openPositions: String
+)
+
+data class CreateTeamJoinRequestDto(
+    val message: String,
+    val preferredPosition: String
+)
+
+data class CreateReservationRequestDto(
+    val venueId: String,
+    val slotId: String,
+    val eventId: String? = null
+)
+
+data class UserResponseDto(
+    val id: String,
+    val fullName: String,
+    val email: String,
+    val phone: String,
+    val avatarUrl: String?,
+    val trustScore: Int?,
+    val rating: Double?,
+    val joinedEventCount: Int?,
+    val createdEventCount: Int?
+)
+
+data class AuthResponseDto(
+    val accessToken: String,
+    val refreshToken: String,
+    val expiresAt: String,
+    val user: UserResponseDto
+)
+
+data class CategoryResponseDto(
+    val id: String,
+    val name: String,
+    val slug: String,
+    val type: String,
+    val iconName: String
+)
+
+data class EventListItemResponseDto(
+    val id: String,
+    val title: String,
+    val categoryName: String,
+    val categoryIconName: String,
+    val organizerName: String,
+    val organizerRating: Double?,
+    val city: String,
+    val district: String,
+    val locationName: String,
+    val startDate: String,
+    val endDate: String,
+    val maxParticipants: Int,
+    val currentParticipants: Int,
+    val remainingParticipantCount: Int,
+    val pricePerPerson: Double,
+    val requiresApproval: Boolean,
+    val level: String,
+    val status: String,
+    val isJoinedByCurrentUser: Boolean
+)
+
+data class EventDetailResponseDto(
+    val id: String,
+    val title: String,
+    val description: String,
+    val category: CategoryResponseDto,
+    val organizer: UserResponseDto,
+    val city: String,
+    val district: String,
+    val locationName: String,
+    val latitude: Double,
+    val longitude: Double,
+    val startDate: String,
+    val endDate: String,
+    val maxParticipants: Int,
+    val currentParticipants: Int,
+    val pricePerPerson: Double,
+    val requiresApproval: Boolean,
+    val level: String,
+    val status: String,
+    val sportDetails: SportDetailsResponseDto?,
+    val participants: List<EventParticipantResponseDto>
+)
+
+data class SportDetailsResponseDto(
+    val matchType: String,
+    val missingPlayerCount: Int,
+    val skillLevel: String,
+    val venueId: String?,
+    val venueName: String?
+)
+
+data class EventParticipantResponseDto(
+    val id: String,
+    val userId: String,
+    val fullName: String,
+    val avatarUrl: String?,
+    val status: String,
+    val joinedAt: String
+)
+
+data class TeamMemberResponseDto(
+    val userId: String,
+    val fullName: String,
+    val avatarUrl: String?,
+    val role: String,
+    val joinedAt: String
+)
+
+data class TeamListItemResponseDto(
+    val id: String,
+    val name: String,
+    val sportType: String,
+    val city: String,
+    val district: String,
+    val captainName: String,
+    val playerCount: Int,
+    val maxPlayerCount: Int,
+    val level: String,
+    val openPositions: String,
+    val logoUrl: String?,
+    val isRecruiting: Boolean
+)
+
+data class TeamDetailResponseDto(
+    val id: String,
+    val name: String,
+    val description: String,
+    val logoUrl: String?,
+    val sportType: String,
+    val city: String,
+    val district: String,
+    val captainName: String,
+    val playerCount: Int,
+    val maxPlayerCount: Int,
+    val level: String,
+    val openPositions: String,
+    val members: List<TeamMemberResponseDto>,
+    val isRecruiting: Boolean
+)
+
+data class VenueSlotResponseDto(
+    val id: String,
+    val startTime: String,
+    val endTime: String,
+    val price: Double,
+    val isAvailable: Boolean,
+    val isReserved: Boolean
+)
+
+data class VenueListItemResponseDto(
+    val id: String,
+    val name: String,
+    val type: String,
+    val city: String,
+    val district: String,
+    val address: String,
+    val imageUrl: String?,
+    val rating: Double?,
+    val pricePerHour: Double?,
+    val hasAvailableSlotToday: Boolean
+)
+
+data class VenueDetailResponseDto(
+    val id: String,
+    val name: String,
+    val type: String,
+    val description: String,
+    val city: String,
+    val district: String,
+    val address: String,
+    val latitude: Double,
+    val longitude: Double,
+    val imageUrl: String?,
+    val rating: Double?,
+    val pricePerHour: Double?,
+    val availableSlots: List<VenueSlotResponseDto>
+)
+
+data class ReservationResponseDto(
+    val id: String,
+    val venueId: String,
+    val venueName: String,
+    val slotId: String,
+    val startTime: String,
+    val endTime: String,
+    val totalAmount: Double,
+    val depositAmount: Double,
+    val remainingAmount: Double,
+    val status: String,
+    val paymentStatus: String
+)
+
+fun UserResponseDto.toDomain() = User(
+    id = id,
+    fullName = fullName,
+    email = email,
+    phone = phone,
+    avatarUrl = avatarUrl.orEmpty(),
+    trustScore = trustScore ?: 80,
+    rating = rating ?: 0.0,
+    joinedEventCount = joinedEventCount ?: 0,
+    createdEventCount = createdEventCount ?: 0
+)
+
+fun User.toUpdateProfileRequest() = UpdateProfileRequestDto(
+    fullName = fullName,
+    phone = phone,
+    avatarUrl = avatarUrl
+)
+
+fun EventListItemResponseDto.toDomain() = Event(
+    id = id,
+    title = title,
+    description = "",
+    category = categoryName.toUiCategoryName(),
+    organizerId = "",
+    organizerName = organizerName,
+    organizerRating = organizerRating ?: 0.0,
+    city = city,
+    district = district,
+    locationName = locationName,
+    startDate = startDate.toDisplayDateTime(),
+    endDate = endDate.toDisplayDateTime(),
+    maxParticipants = maxParticipants,
+    currentParticipants = currentParticipants,
+    pricePerPerson = pricePerPerson,
+    requiresApproval = requiresApproval,
+    level = level.toUiEventLevel(),
+    status = status.toUiEventStatus(),
+    sportDetails = null,
+    participants = emptyList(),
+    participantIds = emptyList()
+)
+
+fun EventDetailResponseDto.toDomain() = Event(
+    id = id,
+    title = title,
+    description = description,
+    category = category.name.toUiCategoryName(),
+    organizerId = organizer.id,
+    organizerName = organizer.fullName,
+    organizerRating = organizer.rating ?: 0.0,
+    city = city,
+    district = district,
+    locationName = locationName,
+    startDate = startDate.toDisplayDateTime(),
+    endDate = endDate.toDisplayDateTime(),
+    maxParticipants = maxParticipants,
+    currentParticipants = currentParticipants,
+    pricePerPerson = pricePerPerson,
+    requiresApproval = requiresApproval,
+    level = level.toUiEventLevel(),
+    status = status.toUiEventStatus(),
+    sportDetails = sportDetails?.toDomain(),
+    participants = participants.map { it.toDomain() },
+    participantIds = participants.map { it.userId }
+)
+
+fun EventParticipantResponseDto.toDomain() = EventParticipantSummary(
+    userId = userId,
+    fullName = fullName,
+    avatarUrl = avatarUrl,
+    status = status,
+    joinedAt = joinedAt.toDisplayDateTime()
+)
+
+fun SportDetailsResponseDto.toDomain() = SportDetails(
+    matchType = matchType,
+    missingPlayerCount = missingPlayerCount,
+    skillLevel = skillLevel.toUiEventLevel(),
+    venueId = venueId
+)
+
+fun TeamListItemResponseDto.toDomain() = Team(
+    id = id,
+    name = name,
+    sportType = sportType.toUiCategoryName(),
+    city = city,
+    district = district,
+    captainName = captainName,
+    playerCount = playerCount,
+    maxPlayerCount = maxPlayerCount,
+    level = level.toUiTeamLevel(),
+    openPositions = openPositions.toOpenPositionsList(),
+    logoUrl = logoUrl.orEmpty(),
+    description = "",
+    isRecruiting = isRecruiting,
+    members = emptyList(),
+    memberIds = emptyList()
+)
+
+fun TeamDetailResponseDto.toDomain() = Team(
+    id = id,
+    name = name,
+    sportType = sportType.toUiCategoryName(),
+    city = city,
+    district = district,
+    captainName = captainName,
+    playerCount = playerCount,
+    maxPlayerCount = maxPlayerCount,
+    level = level.toUiTeamLevel(),
+    openPositions = openPositions.toOpenPositionsList(),
+    logoUrl = logoUrl.orEmpty(),
+    description = description,
+    isRecruiting = isRecruiting,
+    members = members.map { it.toDomain() },
+    memberIds = members.map { it.userId }
+)
+
+fun TeamMemberResponseDto.toDomain() = TeamMemberSummary(
+    userId = userId,
+    fullName = fullName,
+    avatarUrl = avatarUrl,
+    role = role,
+    joinedAt = joinedAt.toDisplayDateTime()
+)
+
+fun Team.toCreateRequest() = CreateTeamRequestDto(
+    name = name,
+    description = description,
+    logoUrl = logoUrl.ifBlank { null },
+    sportType = sportType.toBackendSportType(),
+    city = city,
+    district = district,
+    level = level.toBackendTeamLevel(),
+    maxPlayerCount = maxPlayerCount,
+    openPositions = openPositions.joinToString(", ")
+)
+
+fun VenueListItemResponseDto.toDomain() = Venue(
+    id = id,
+    name = name,
+    type = type.toUiVenueType(),
+    description = "",
+    city = city,
+    district = district,
+    address = address,
+    imageUrl = imageUrl.orEmpty(),
+    rating = rating ?: 0.0,
+    pricePerHour = pricePerHour ?: 0.0,
+    hasAvailableSlotToday = hasAvailableSlotToday,
+    availableSlots = emptyList()
+)
+
+fun VenueDetailResponseDto.toDomain() = Venue(
+    id = id,
+    name = name,
+    type = type.toUiVenueType(),
+    description = description,
+    city = city,
+    district = district,
+    address = address,
+    imageUrl = imageUrl.orEmpty(),
+    rating = rating ?: 0.0,
+    pricePerHour = pricePerHour ?: 0.0,
+    hasAvailableSlotToday = availableSlots.any { it.isAvailable && !it.isReserved },
+    availableSlots = availableSlots.map { it.toDomain() }
+)
+
+fun VenueSlotResponseDto.toDomain() = VenueSlot(
+    id = id,
+    startTime = startTime.toDisplayTime(),
+    endTime = endTime.toDisplayTime(),
+    isAvailable = isAvailable && !isReserved,
+    price = price
+)
+
+fun ReservationResponseDto.toDomain(userId: String = "") = Reservation(
+    id = id,
+    venueId = venueId,
+    venueName = venueName,
+    eventId = null,
+    userId = userId,
+    startTime = startTime.toDisplayTime(),
+    endTime = endTime.toDisplayTime(),
+    date = startTime.toDisplayDate(),
+    totalAmount = totalAmount,
+    depositAmount = depositAmount,
+    status = status.toUiReservationStatus(),
+    paymentStatus = paymentStatus.toUiPaymentStatus()
+)
+
+fun Event.toCreateRequest(categoryId: String) = CreateEventRequestDto(
+    categoryId = categoryId,
+    title = title,
+    description = description,
+    city = city,
+    district = district,
+    locationName = locationName,
+    latitude = 0.0,
+    longitude = 0.0,
+    startDate = startDate.toApiIsoDateTime(),
+    endDate = endDate.toApiIsoDateTime(),
+    maxParticipants = maxParticipants,
+    pricePerPerson = pricePerPerson,
+    requiresApproval = requiresApproval,
+    level = level.toBackendEventLevel(),
+    sportDetails = sportDetails?.toCreateRequest()
+)
+
+fun SportDetails.toCreateRequest() = CreateEventSportDetailsRequestDto(
+    matchType = matchType,
+    missingPlayerCount = missingPlayerCount,
+    skillLevel = skillLevel.toBackendEventLevel(),
+    venueId = venueId
+)
+
+private fun String.toApiIsoDateTime(): String {
+    val inputPatterns = listOf("dd.MM.yyyy HH:mm", "yyyy-MM-dd HH:mm", "yyyy-MM-dd'T'HH:mm:ss'Z'")
+    inputPatterns.forEach { pattern ->
+        runCatching {
+            val parser = SimpleDateFormat(pattern, Locale("tr", "TR"))
+            parser.timeZone = if (pattern.endsWith("'Z'")) TimeZone.getTimeZone("UTC") else TimeZone.getDefault()
+            val date = parser.parse(this)
+            if (date != null) {
+                val formatter = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
+                formatter.timeZone = TimeZone.getTimeZone("UTC")
+                return formatter.format(date)
+            }
+        }
+    }
+    return this
+}
+
+private fun String.toDisplayDateTime(): String {
+    return runCatching {
+        val parser = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
+        parser.timeZone = TimeZone.getTimeZone("UTC")
+        val date = parser.parse(this) ?: return this
+        val formatter = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale("tr", "TR"))
+        formatter.timeZone = TimeZone.getDefault()
+        formatter.format(date)
+    }.getOrElse { this }
+}
+
+private fun String.toDisplayTime(): String {
+    return runCatching {
+        val parser = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
+        parser.timeZone = TimeZone.getTimeZone("UTC")
+        val date = parser.parse(this) ?: return this
+        val formatter = SimpleDateFormat("HH:mm", Locale("tr", "TR"))
+        formatter.timeZone = TimeZone.getDefault()
+        formatter.format(date)
+    }.getOrElse {
+        this.substringAfter('T', this).take(5)
+    }
+}
+
+private fun String.toDisplayDate(): String {
+    return runCatching {
+        val parser = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
+        parser.timeZone = TimeZone.getTimeZone("UTC")
+        val date = parser.parse(this) ?: return this
+        val formatter = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        formatter.timeZone = TimeZone.getDefault()
+        formatter.format(date)
+    }.getOrElse {
+        this.substringBefore('T', this)
+    }
+}
+
+fun String.toNormalizedKey(): String = Normalizer.normalize(lowercase(Locale("tr", "TR")), Normalizer.Form.NFD)
+    .replace("\\p{M}+".toRegex(), "")
+    .replace("ı", "i")
+    .replace("ş", "s")
+    .replace("ğ", "g")
+    .replace("ü", "u")
+    .replace("ö", "o")
+    .replace("ç", "c")
+    .trim()
+
+fun String.toUiCategoryName(): String = when (toNormalizedKey()) {
+    "futbol" -> "Futbol"
+    "voleybol" -> "Voleybol"
+    "basketbol" -> "Basketbol"
+    "tenis" -> "Tenis"
+    "masa tenisi", "masa-tenisi", "masa tenisi eslesme" -> "Masa Tenisi"
+    "kahve" -> "Kahve"
+    "sinema" -> "Sinema"
+    "date" -> "Date"
+    "yuruyus" -> "Yürüyüş"
+    else -> this
+}
+
+fun String.toBackendEventLevel(): String = when (toNormalizedKey()) {
+    "baslangic" -> "Beginner"
+    "orta", "intermediate" -> "Intermediate"
+    "iyi", "ileri", "advanced" -> "Advanced"
+    "rekabetci", "competitive" -> "Competitive"
+    "her seviye", "sosyal", "social" -> "Social"
+    else -> this
+}
+
+fun String.toUiEventLevel(): String = when (toNormalizedKey()) {
+    "beginner" -> "Başlangıç"
+    "intermediate" -> "Orta"
+    "advanced" -> "İyi"
+    "competitive" -> "Rekabetçi"
+    "social" -> "Her Seviye"
+    else -> this
+}
+
+fun String.toBackendTeamLevel(): String = when (toNormalizedKey()) {
+    "baslangic" -> "Beginner"
+    "orta", "intermediate" -> "Intermediate"
+    "iyi", "ileri", "advanced" -> "Advanced"
+    "rekabetci", "competitive" -> "Competitive"
+    else -> this
+}
+
+fun String.toUiTeamLevel(): String = when (toNormalizedKey()) {
+    "beginner" -> "Başlangıç"
+    "intermediate" -> "Orta"
+    "advanced" -> "İyi"
+    "competitive" -> "Rekabetçi"
+    else -> this
+}
+
+fun String.toBackendSportType(): String = toUiCategoryName()
+
+fun String.toUiEventStatus(): String = when (toNormalizedKey()) {
+    "published" -> "Açık"
+    "draft" -> "Taslak"
+    "cancelled" -> "İptal"
+    "completed" -> "Tamamlandı"
+    else -> this
+}
+
+fun String.toUiReservationStatus(): String = when (toNormalizedKey()) {
+    "pendingpayment" -> "Ödeme Bekliyor"
+    "confirmed" -> "Onaylandı"
+    "cancelled" -> "İptal"
+    "completed" -> "Tamamlandı"
+    else -> this
+}
+
+fun String.toUiPaymentStatus(): String = when (toNormalizedKey()) {
+    "pending" -> "Bekliyor"
+    "paid" -> "Ödendi"
+    "failed" -> "Başarısız"
+    "refunded" -> "İade Edildi"
+    else -> this
+}
+
+fun String.toUiVenueType(): String = when (toNormalizedKey()) {
+    "footballfield" -> "Halı Saha"
+    "tenniscourt" -> "Tenis Kortu"
+    "volleyballcourt" -> "Voleybol Sahası"
+    "basketballcourt" -> "Basketbol Sahası"
+    "tabletennis" -> "Masa Tenisi"
+    "cafe" -> "Sosyal Mekan"
+    "cinema" -> "Sinema"
+    else -> this
+}
+
+fun String.toOpenPositionsList(): List<String> =
+    split(",", ";")
+        .map { it.trim() }
+        .filter { it.isNotBlank() }
+        .ifEmpty { listOf("Tüm Pozisyonlar Açık") }

@@ -1,0 +1,225 @@
+package com.example.presentation.screens.chat
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.VibeUpApp
+import com.example.presentation.viewmodel.ChatDetailViewModel
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ChatDetailScreen(
+    chatRoomId: String,
+    onBackClick: () -> Unit,
+    onNavigateToInfo: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val appContainer = (context.applicationContext as VibeUpApp).container
+    val viewModel: ChatDetailViewModel = viewModel(
+        factory = ChatDetailViewModel.provideFactory(appContainer)
+    )
+
+    val chatRoom by viewModel.chatRoom.collectAsState()
+    val messages by viewModel.messages.collectAsState()
+    val messageText by viewModel.messageText.collectAsState()
+    val messageTextError by viewModel.messageTextError.collectAsState()
+    val isLoading by viewModel.isLoading.collectAsState()
+    val isSending by viewModel.isSending.collectAsState()
+    val errorMessage by viewModel.errorMessage.collectAsState()
+    val typingUsers by viewModel.typingUsers.collectAsState()
+    val hasMoreMessages by viewModel.hasMoreMessages.collectAsState()
+    val canSendMessage by viewModel.canSendMessage.collectAsState()
+    val isReadOnly by viewModel.isReadOnly.collectAsState()
+
+    val scope = rememberCoroutineScope()
+    val lazyListState = rememberLazyListState()
+
+    // 1. Initialize room connection
+    DisposableEffect(chatRoomId) {
+        viewModel.initRoom(chatRoomId)
+        onDispose {
+            viewModel.disconnectSignalR()
+        }
+    }
+
+    // 2. Automatic Scroll to Bottom when sending/receiving new messages
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty()) {
+            scope.launch {
+                lazyListState.animateScrollToItem(messages.size - 1)
+            }
+        }
+    }
+
+    // 3. Infinite scroll pagination listener (Top of list)
+    val firstVisibleIndex = remember { derivedStateOf { lazyListState.firstVisibleItemIndex } }
+    LaunchedEffect(firstVisibleIndex.value) {
+        if (firstVisibleIndex.value == 0 && hasMoreMessages && !isLoading && messages.isNotEmpty()) {
+            viewModel.loadMoreMessages()
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text(
+                            text = chatRoom?.title ?: "Yükleniyor...",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            val statusText = if (chatRoom?.isActive == false) "Sohbet arşivlendi" else "Aktif"
+                            val typeText = if (chatRoom?.type?.lowercase() == "team") "Takım Grubu" else "Etkinlik Grubu"
+                            Text(
+                                text = "$typeText • $statusText",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                            )
+                        }
+                    }
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBackClick) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Geri"
+                        )
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { onNavigateToInfo(chatRoomId) }) {
+                        Icon(
+                            imageVector = Icons.Default.Info,
+                            contentDescription = "Grup Bilgisi",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface
+                )
+            )
+        },
+        bottomBar = {
+            ChatInputBar(
+                value = messageText,
+                onValueChange = { viewModel.onMessageTextChanged(it) },
+                onSendClick = { viewModel.sendMessage() },
+                isReadOnly = isReadOnly,
+                canSendMessage = canSendMessage,
+                isSending = isSending,
+                errorText = messageTextError,
+                modifier = Modifier.testTag("chat_input_container")
+            )
+        },
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("chat_detail_screen")
+    ) { paddingValues ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+                .background(MaterialTheme.colorScheme.surface)
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+
+                // Top Loading Indicator for older pages
+                if (isLoading && messages.isNotEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                    }
+                }
+
+                // Messages list
+                LazyColumn(
+                    state = lazyListState,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentPadding = PaddingValues(bottom = 16.dp)
+                ) {
+                    itemsIndexed(messages, key = { _, msg -> msg.id }) { index, message ->
+                        
+                        // Smart Separation by Date
+                        var showDateSeparator = false
+                        var dateString = ""
+                        if (index == 0) {
+                            showDateSeparator = true
+                            dateString = formatSeparatorDate(message.createdAt)
+                        } else {
+                            val prevMessage = messages[index - 1]
+                            val curDate = message.createdAt.substringBefore("T")
+                            val prevDate = prevMessage.createdAt.substringBefore("T")
+                            if (curDate != prevDate) {
+                                showDateSeparator = true
+                                dateString = formatSeparatorDate(message.createdAt)
+                            }
+                        }
+
+                        if (showDateSeparator) {
+                            ChatDateSeparator(dateText = dateString)
+                        }
+
+                        MessageBubble(
+                            message = message,
+                            onDeleteClick = { viewModel.deleteMessage(message.id) }
+                        )
+                    }
+                }
+
+                // Live animated typing overlay
+                TypingIndicator(typingUsers = typingUsers)
+            }
+
+            // Central Loading state for clean splash loading
+            if (isLoading && messages.isEmpty()) {
+                CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+            }
+
+            // Error Toast Message or Box
+            errorMessage?.let {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(16.dp)
+                ) {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+        }
+    }
+}

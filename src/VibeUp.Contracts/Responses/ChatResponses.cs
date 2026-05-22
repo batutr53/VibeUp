@@ -1,0 +1,61 @@
+namespace VibeUp.Contracts.Responses;
+
+public sealed class ChatRoomListItemResponse
+{
+    public Guid Id { get; set; }
+    public string Type { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public Guid? EventId { get; set; }
+    public Guid? TeamId { get; set; }
+    public Guid? ReservationId { get; set; }
+    public string? LastMessageText { get; set; }
+    public DateTime? LastMessageAt { get; set; }
+    public int UnreadCount { get; set; }
+    public bool IsMuted { get; set; }
+    public bool IsReadOnly { get; set; }
+    public bool IsActive { get; set; }
+}
+
+public sealed class ChatRoomDetailResponse
+{
+    public Guid Id { get; set; }
+    public string Type { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public Guid? EventId { get; set; }
+    public Guid? TeamId { get; set; }
+    public Guid? ReservationId { get; set; }
+    public bool IsActive { get; set; }
+    public bool IsReadOnly { get; set; }
+    public bool CanSendMessage { get; set; }
+    public IReadOnlyCollection<ChatMemberResponse> Members { get; set; } = Array.Empty<ChatMemberResponse>();
+    public string? LastMessageText { get; set; }
+    public DateTime? LastMessageAt { get; set; }
+}
+
+public sealed class ChatMemberResponse
+{
+    public Guid Id { get; set; }
+    public Guid UserId { get; set; }
+    public string FullName { get; set; } = string.Empty;
+    public string? AvatarUrl { get; set; }
+    public string Role { get; set; } = string.Empty;
+    public DateTime JoinedAt { get; set; }
+    public DateTime? LeftAt { get; set; }
+    public bool CanSendMessage { get; set; }
+}
+
+public sealed class ChatMessageResponse
+{
+    public Guid Id { get; set; }
+    public Guid ChatRoomId { get; set; }
+    public Guid? SenderUserId { get; set; }
+    public string? SenderFullName { get; set; }
+    public string? SenderAvatarUrl { get; set; }
+    public string Type { get; set; } = string.Empty;
+    public string Text { get; set; } = string.Empty;
+    public string? AttachmentUrl { get; set; }
+    public Guid? ReplyToMessageId { get; set; }
+    public bool IsMine { get; set; }
+    public bool IsDeleted { get; set; }
+    public DateTime CreatedAt { get; set; }
+}

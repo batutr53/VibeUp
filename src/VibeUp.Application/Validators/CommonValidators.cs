@@ -149,3 +149,31 @@ public sealed class CreateComplaintRequestValidator : AbstractValidator<CreateCo
         RuleFor(x => x.Description).NotEmpty();
     }
 }
+
+public sealed class SendChatMessageRequestValidator : AbstractValidator<SendChatMessageRequest>
+{
+    public SendChatMessageRequestValidator()
+    {
+        RuleFor(x => x.Text)
+            .NotEmpty()
+            .Must(x => !string.IsNullOrWhiteSpace(x))
+            .MaximumLength(1000);
+    }
+}
+
+public sealed class MarkChatAsReadRequestValidator : AbstractValidator<MarkChatAsReadRequest>
+{
+    public MarkChatAsReadRequestValidator()
+    {
+        RuleFor(x => x.LastReadMessageId).NotEmpty();
+    }
+}
+
+public sealed class ChatMessagesQueryValidator : AbstractValidator<ChatMessagesQuery>
+{
+    public ChatMessagesQueryValidator()
+    {
+        RuleFor(x => x.Page).GreaterThanOrEqualTo(1);
+        RuleFor(x => x.PageSize).GreaterThanOrEqualTo(1).LessThanOrEqualTo(100);
+    }
+}

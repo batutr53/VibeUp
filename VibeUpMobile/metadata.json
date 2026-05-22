@@ -1,0 +1,6 @@
+{
+  "name": "vibeup",
+  "description": "Etkinlik, spor takımı, saha rezervasyonu ve sosyal buluşma odaklı modern Android uygulaması.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

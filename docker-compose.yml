@@ -2,41 +2,15 @@ version: "3.9"
 
 services:
   vibeup-api:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    image: vibeup-api:linux-20260522
     container_name: vibeup-api
     environment:
-      ASPNETCORE_ENVIRONMENT: Development
-      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=vibeupdb;Username=postgres;Password=postgres
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__DefaultConnection: Host=31.42.127.25;Port=5432;Database=postgres;Username=postgres;Password=8tPYsmv1deXxkSOgyJa0BRWA
       Jwt__Issuer: VibeUp
       Jwt__Audience: VibeUp.Mobile
       Jwt__Secret: super-secret-key-change-this-in-production-123456
+      Chat__CompletedEventChatReadOnlyAfterHours: 24
     ports:
       - "8080:8080"
-    depends_on:
-      - postgres
-
-  postgres:
-    image: postgres:16
-    container_name: vibeup-postgres
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: vibeupdb
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-    ports:
-      - "5432:5432"
-    volumes:
-      - postgres-data:/var/lib/postgresql/data
-
-  redis:
-    image: redis:7-alpine
-    container_name: vibeup-redis
-    profiles:
-      - optional
-    ports:
-      - "6379:6379"
-
-volumes:
-  postgres-data:

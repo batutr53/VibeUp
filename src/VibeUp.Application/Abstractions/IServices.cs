@@ -1,3 +1,4 @@
+using VibeUp.Contracts.Common;
 using VibeUp.Application.Common.Models;
 using VibeUp.Contracts.Requests;
 using VibeUp.Contracts.Responses;
@@ -93,4 +94,28 @@ public interface IAdminService
     Task<PagedResult<ReservationResponse>> GetReservationsAsync(int page, int pageSize, CancellationToken cancellationToken = default);
     Task ApproveVenueAsync(Guid id, CancellationToken cancellationToken = default);
     Task BlockUserAsync(Guid id, CancellationToken cancellationToken = default);
+}
+
+public interface IChatService
+{
+    Task<ApiResponse<IReadOnlyCollection<ChatRoomListItemResponse>>> GetMyChatsAsync(CancellationToken cancellationToken = default);
+    Task<ApiResponse<ChatRoomDetailResponse>> GetChatRoomDetailAsync(Guid chatRoomId, CancellationToken cancellationToken = default);
+    Task<ApiResponse<PagedResponse<ChatMessageResponse>>> GetMessagesAsync(Guid chatRoomId, ChatMessagesQuery query, CancellationToken cancellationToken = default);
+    Task<ApiResponse<ChatMessageResponse>> SendMessageAsync(Guid chatRoomId, SendChatMessageRequest request, CancellationToken cancellationToken = default);
+    Task<ApiResponse<object?>> MarkAsReadAsync(Guid chatRoomId, MarkChatAsReadRequest request, CancellationToken cancellationToken = default);
+    Task<ApiResponse<object?>> MuteAsync(Guid chatRoomId, CancellationToken cancellationToken = default);
+    Task<ApiResponse<object?>> UnmuteAsync(Guid chatRoomId, CancellationToken cancellationToken = default);
+    Task<ApiResponse<object?>> DeleteMessageAsync(Guid chatRoomId, Guid messageId, CancellationToken cancellationToken = default);
+}
+
+public interface IChatAutomationService
+{
+    Task CreateEventChatRoomAsync(Guid eventId, Guid organizerUserId, string eventTitle, CancellationToken cancellationToken = default);
+    Task AddUserToEventChatAsync(Guid eventId, Guid userId, CancellationToken cancellationToken = default);
+    Task RemoveUserFromEventChatAsync(Guid eventId, Guid userId, CancellationToken cancellationToken = default);
+    Task SetEventChatReadOnlyAsync(Guid eventId, string reason, CancellationToken cancellationToken = default);
+    Task CreateTeamChatRoomAsync(Guid teamId, Guid captainUserId, string teamName, CancellationToken cancellationToken = default);
+    Task AddUserToTeamChatAsync(Guid teamId, Guid userId, CancellationToken cancellationToken = default);
+    Task RemoveUserFromTeamChatAsync(Guid teamId, Guid userId, CancellationToken cancellationToken = default);
+    Task CreateSystemMessageAsync(Guid chatRoomId, string text, CancellationToken cancellationToken = default);
 }

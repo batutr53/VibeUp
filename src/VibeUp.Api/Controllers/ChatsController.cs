@@ -1,0 +1,52 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using VibeUp.Application.Abstractions;
+using VibeUp.Contracts.Common;
+using VibeUp.Contracts.Requests;
+using VibeUp.Contracts.Responses;
+
+namespace VibeUp.Api.Controllers;
+
+[Authorize]
+[Route("api/chats")]
+public sealed class ChatsController : BaseApiController
+{
+    private readonly IChatService _chatService;
+
+    public ChatsController(IChatService chatService)
+    {
+        _chatService = chatService;
+    }
+
+    [HttpGet("my")]
+    public async Task<ActionResult<ApiResponse<IReadOnlyCollection<ChatRoomListItemResponse>>>> My(CancellationToken cancellationToken)
+        => Ok(await _chatService.GetMyChatsAsync(cancellationToken));
+
+    [HttpGet("{chatRoomId:guid}")]
+    public async Task<ActionResult<ApiResponse<ChatRoomDetailResponse>>> Detail(Guid chatRoomId, CancellationToken cancellationToken)
+        => Ok(await _chatService.GetChatRoomDetailAsync(chatRoomId, cancellationToken));
+
+    [HttpGet("{chatRoomId:guid}/messages")]
+    public async Task<ActionResult<ApiResponse<PagedResponse<ChatMessageResponse>>>> Messages(Guid chatRoomId, [FromQuery] ChatMessagesQuery query, CancellationToken cancellationToken)
+        => Ok(await _chatService.GetMessagesAsync(chatRoomId, query, cancellationToken));
+
+    [HttpPost("{chatRoomId:guid}/messages")]
+    public async Task<ActionResult<ApiResponse<ChatMessageResponse>>> SendMessage(Guid chatRoomId, [FromBody] SendChatMessageRequest request, CancellationToken cancellationToken)
+        => Ok(await _chatService.SendMessageAsync(chatRoomId, request, cancellationToken));
+
+    [HttpPost("{chatRoomId:guid}/mark-as-read")]
+    public async Task<ActionResult<ApiResponse<object?>>> MarkAsRead(Guid chatRoomId, [FromBody] MarkChatAsReadRequest request, CancellationToken cancellationToken)
+        => Ok(await _chatService.MarkAsReadAsync(chatRoomId, request, cancellationToken));
+
+    [HttpPost("{chatRoomId:guid}/mute")]
+    public async Task<ActionResult<ApiResponse<object?>>> Mute(Guid chatRoomId, CancellationToken cancellationToken)
+        => Ok(await _chatService.MuteAsync(chatRoomId, cancellationToken));
+
+    [HttpPost("{chatRoomId:guid}/unmute")]
+    public async Task<ActionResult<ApiResponse<object?>>> Unmute(Guid chatRoomId, CancellationToken cancellationToken)
+        => Ok(await _chatService.UnmuteAsync(chatRoomId, cancellationToken));
+
+    [HttpDelete("{chatRoomId:guid}/messages/{messageId:guid}")]
+    public async Task<ActionResult<ApiResponse<object?>>> DeleteMessage(Guid chatRoomId, Guid messageId, CancellationToken cancellationToken)
+        => Ok(await _chatService.DeleteMessageAsync(chatRoomId, messageId, cancellationToken));
+}

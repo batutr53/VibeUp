@@ -5,6 +5,7 @@ using VibeUp.Application;
 using VibeUp.Application.Abstractions;
 using VibeUp.Infrastructure;
 using VibeUp.Infrastructure.Authentication;
+using VibeUp.Infrastructure.Hubs;
 using VibeUp.Persistence;
 using FluentValidation.AspNetCore;
 using Microsoft.AspNetCore.Http.Json;
@@ -15,7 +16,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 if (string.IsNullOrWhiteSpace(builder.Configuration["Jwt:Secret"]))
 {
-    builder.Configuration["Jwt:Secret"] = Environment.GetEnvironmentVariable("ACTIVITYHUB_JWT_SECRET") ?? "super-secret-key-change-this-in-production-123456";
+    builder.Configuration["Jwt:Secret"] = Environment.GetEnvironmentVariable("VIBEUP_JWT_SECRET") ?? "super-secret-key-change-this-in-production-123456";
 }
 
 builder.Host.AddInfrastructureLogging(builder.Configuration);
@@ -45,6 +46,7 @@ builder.Services.AddControllers().AddJsonOptions(options =>
     options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
     options.JsonSerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase;
 });
+builder.Services.AddSignalR();
 
 builder.Services.AddHealthChecks();
 builder.Services.AddVibeUpSwagger();
@@ -69,10 +71,13 @@ else
     app.UseSwaggerUI();
 }
 
+app.MapGet("/", () => Results.Redirect("/swagger"));
+
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapHealthChecks("/healthchecks");
 app.MapControllers();
+app.MapHub<ChatHub>("/hubs/chat");
 
 using (var scope = app.Services.CreateScope())
 {

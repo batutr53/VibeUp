@@ -98,3 +98,28 @@ public enum ComplaintStatus
     Resolved = 3,
     Rejected = 4
 }
+
+public enum ChatRoomType
+{
+    Event = 1,
+    Team = 2,
+    Reservation = 3,
+    Direct = 4,
+    Support = 5
+}
+
+public enum ChatMemberRole
+{
+    Owner = 1,
+    Moderator = 2,
+    Member = 3
+}
+
+public enum ChatMessageType
+{
+    Text = 1,
+    System = 2,
+    Announcement = 3,
+    Image = 4,
+    Location = 5
+}

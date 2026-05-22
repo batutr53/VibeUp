@@ -151,6 +151,15 @@ public sealed class AppDbInitializer : IAppDbInitializer
         }).ToList();
         await _dbContext.TeamMembers.AddRangeAsync(members, cancellationToken);
 
+        var extraTeamMembers = new List<TeamMember>
+        {
+            new() { TeamId = teams[0].Id, UserId = venueOwner.Id, Role = TeamMemberRole.Player, JoinedAt = now },
+            new() { TeamId = teams[2].Id, UserId = normalUser.Id, Role = TeamMemberRole.Player, JoinedAt = now }
+        };
+        teams[0].PlayerCount += 1;
+        teams[2].PlayerCount += 1;
+        await _dbContext.TeamMembers.AddRangeAsync(extraTeamMembers, cancellationToken);
+
         var reservation1 = CreateReservation(venues[0], slots[0], normalUser, events[0], now);
         var reservation2 = CreateReservation(venues[1], slots[5], venueOwner, null, now);
         slots[0].IsReserved = true;
@@ -165,6 +174,159 @@ public sealed class AppDbInitializer : IAppDbInitializer
             new() { UserId = venueOwner.Id, Title = "Rezervasyon alindi", Body = "Yeni rezervasyon bekliyor.", Type = "Reservation" }
         };
         await _dbContext.Notifications.AddRangeAsync(notifications, cancellationToken);
+
+        var eventChatRooms = events.Select(evt => new ChatRoom
+        {
+            Type = ChatRoomType.Event,
+            Title = evt.Title,
+            EventId = evt.Id,
+            CreatedByUserId = evt.OrganizerUserId,
+            IsActive = true,
+            IsReadOnly = false
+        }).ToList();
+        var teamChatRooms = teams.Select(team => new ChatRoom
+        {
+            Type = ChatRoomType.Team,
+            Title = team.Name,
+            TeamId = team.Id,
+            CreatedByUserId = team.CaptainUserId,
+            IsActive = true,
+            IsReadOnly = false
+        }).ToList();
+
+        await _dbContext.ChatRooms.AddRangeAsync(eventChatRooms, cancellationToken);
+        await _dbContext.ChatRooms.AddRangeAsync(teamChatRooms, cancellationToken);
+        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        var eventChatMembers = new List<ChatMember>();
+        foreach (var room in eventChatRooms)
+        {
+            var evt = events.First(x => x.Id == room.EventId);
+            eventChatMembers.Add(new ChatMember
+            {
+                ChatRoomId = room.Id,
+                UserId = evt.OrganizerUserId,
+                Role = ChatMemberRole.Owner,
+                JoinedAt = now,
+                CanSendMessage = true
+            });
+        }
+
+        foreach (var participant in participants)
+        {
+            var room = eventChatRooms.First(x => x.EventId == participant.EventId);
+            eventChatMembers.Add(new ChatMember
+            {
+                ChatRoomId = room.Id,
+                UserId = participant.UserId,
+                Role = ChatMemberRole.Member,
+                JoinedAt = participant.JoinedAt,
+                CanSendMessage = true
+            });
+        }
+
+        var teamChatMembers = new List<ChatMember>();
+        foreach (var room in teamChatRooms)
+        {
+            var team = teams.First(x => x.Id == room.TeamId);
+            teamChatMembers.Add(new ChatMember
+            {
+                ChatRoomId = room.Id,
+                UserId = team.CaptainUserId,
+                Role = ChatMemberRole.Owner,
+                JoinedAt = now,
+                CanSendMessage = true
+            });
+        }
+
+        foreach (var member in extraTeamMembers)
+        {
+            var room = teamChatRooms.First(x => x.TeamId == member.TeamId);
+            teamChatMembers.Add(new ChatMember
+            {
+                ChatRoomId = room.Id,
+                UserId = member.UserId,
+                Role = ChatMemberRole.Member,
+                JoinedAt = member.JoinedAt,
+                CanSendMessage = true
+            });
+        }
+
+        await _dbContext.ChatMembers.AddRangeAsync(eventChatMembers, cancellationToken);
+        await _dbContext.ChatMembers.AddRangeAsync(teamChatMembers, cancellationToken);
+        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        var chatMessages = new List<ChatMessage>();
+        foreach (var room in eventChatRooms.Take(3))
+        {
+            var evt = events.First(x => x.Id == room.EventId);
+            chatMessages.Add(new ChatMessage
+            {
+                ChatRoomId = room.Id,
+                Type = ChatMessageType.System,
+                Text = "Etkinlik sohbet grubu oluşturuldu.",
+                CreatedAt = now.AddMinutes(-30)
+            });
+            chatMessages.Add(new ChatMessage
+            {
+                ChatRoomId = room.Id,
+                SenderUserId = evt.OrganizerUserId,
+                Type = ChatMessageType.Text,
+                Text = $"{evt.Title} için herkes hazır mı?",
+                CreatedAt = now.AddMinutes(-20)
+            });
+            var joinedUserId = participants.FirstOrDefault(x => x.EventId == evt.Id)?.UserId;
+            if (joinedUserId.HasValue)
+            {
+                chatMessages.Add(new ChatMessage
+                {
+                    ChatRoomId = room.Id,
+                    SenderUserId = joinedUserId.Value,
+                    Type = ChatMessageType.Text,
+                    Text = "Ben hazırım, görüşürüz.",
+                    CreatedAt = now.AddMinutes(-10)
+                });
+            }
+        }
+
+        foreach (var room in teamChatRooms.Take(2))
+        {
+            var team = teams.First(x => x.Id == room.TeamId);
+            chatMessages.Add(new ChatMessage
+            {
+                ChatRoomId = room.Id,
+                Type = ChatMessageType.System,
+                Text = "Takım sohbet grubu oluşturuldu.",
+                CreatedAt = now.AddMinutes(-25)
+            });
+            chatMessages.Add(new ChatMessage
+            {
+                ChatRoomId = room.Id,
+                SenderUserId = team.CaptainUserId,
+                Type = ChatMessageType.Text,
+                Text = $"{team.Name} için idman planını burada konuşalım.",
+                CreatedAt = now.AddMinutes(-15)
+            });
+        }
+
+        await _dbContext.ChatMessages.AddRangeAsync(chatMessages, cancellationToken);
+        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        foreach (var room in eventChatRooms.Concat(teamChatRooms))
+        {
+            var lastMessage = await _dbContext.ChatMessages
+                .Where(x => x.ChatRoomId == room.Id)
+                .OrderByDescending(x => x.CreatedAt)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (lastMessage is null)
+            {
+                continue;
+            }
+
+            room.LastMessageText = lastMessage.Text;
+            room.LastMessageAt = lastMessage.CreatedAt;
+        }
 
         await _dbContext.SaveChangesAsync(cancellationToken);
     }

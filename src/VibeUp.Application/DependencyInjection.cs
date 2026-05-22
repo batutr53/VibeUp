@@ -29,6 +29,8 @@ public static class DependencyInjection
         services.AddScoped<IComplaintService, ComplaintService>();
         services.AddScoped<INotificationService, NotificationService>();
         services.AddScoped<IAdminService, AdminService>();
+        services.AddScoped<IChatService, ChatService>();
+        services.AddScoped<IChatAutomationService, ChatAutomationService>();
 
         return services;
     }
