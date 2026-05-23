@@ -30,4 +30,12 @@ public sealed class ProfileController : BaseApiController
     [AllowAnonymous]
     public async Task<ActionResult<ApiResponse<UserResponse>>> GetById(Guid userId, CancellationToken cancellationToken)
         => OkResponse(await _profileService.GetByIdAsync(userId, cancellationToken), "Profil getirildi");
+
+    [HttpGet("search")]
+    public async Task<ActionResult<ApiResponse<PagedResponse<UserResponse>>>> Search(
+        [FromQuery] string? query,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20,
+        CancellationToken cancellationToken = default)
+        => OkResponse((await _profileService.SearchAsync(query, page, pageSize, cancellationToken)).ToResponse(), "Kullanicilar listelendi");
 }

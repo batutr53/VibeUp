@@ -1,10 +1,13 @@
 package com.example.presentation.screens.chat
 
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Info
@@ -20,7 +23,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.VibeUpApp
 import com.example.presentation.viewmodel.ChatDetailViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -49,9 +54,24 @@ fun ChatDetailScreen(
     val hasMoreMessages by viewModel.hasMoreMessages.collectAsState()
     val canSendMessage by viewModel.canSendMessage.collectAsState()
     val isReadOnly by viewModel.isReadOnly.collectAsState()
+    var showAnnouncementDialog by remember { mutableStateOf(false) }
+    var announcementText by remember { mutableStateOf("") }
+    var pinAnnouncement by remember { mutableStateOf(true) }
 
     val scope = rememberCoroutineScope()
     val lazyListState = rememberLazyListState()
+    val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val contentResolver = context.contentResolver
+            val bytes = withContext(Dispatchers.IO) {
+                contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            } ?: return@launch
+            val mimeType = contentResolver.getType(uri) ?: "image/jpeg"
+            val fileName = uri.lastPathSegment?.substringAfterLast('/') ?: "chat-image.jpg"
+            viewModel.sendImageMessage(bytes, fileName, mimeType)
+        }
+    }
 
     // 1. Initialize room connection
     DisposableEffect(chatRoomId) {
@@ -135,8 +155,11 @@ fun ChatDetailScreen(
                 onCancelReply = { viewModel.cancelReplying() },
                 isReadOnly = isReadOnly,
                 canSendMessage = canSendMessage,
+                canManageRoom = chatRoom?.canManageRoom == true,
                 isSending = isSending,
                 errorText = messageTextError,
+                onAttachClick = { attachmentPicker.launch("image/*") },
+                onAnnouncementClick = { showAnnouncementDialog = true },
                 modifier = Modifier.testTag("chat_input_container")
             )
         },
@@ -151,6 +174,13 @@ fun ChatDetailScreen(
                 .background(MaterialTheme.colorScheme.surface)
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
+                chatRoom?.pinnedMessage?.let { pinnedMessage ->
+                    PinnedMessageBanner(
+                        message = pinnedMessage,
+                        canManageRoom = chatRoom?.canManageRoom == true,
+                        onUnpinClick = { viewModel.unpinMessage() }
+                    )
+                }
 
                 // Top Loading Indicator for older pages
                 if (isLoading && messages.isNotEmpty()) {
@@ -198,7 +228,9 @@ fun ChatDetailScreen(
                             message = message,
                             onDeleteClick = { viewModel.deleteMessage(message.id) },
                             onEditClick = { viewModel.startEditing(message) },
-                            onReplyClick = { viewModel.startReplying(message) }
+                            onReplyClick = { viewModel.startReplying(message) },
+                            onPinClick = { viewModel.pinMessage(message.id) },
+                            canPinMessage = chatRoom?.canManageRoom == true
                         )
                     }
                 }
@@ -229,5 +261,55 @@ fun ChatDetailScreen(
                 }
             }
         }
+    }
+
+    if (showAnnouncementDialog) {
+        AlertDialog(
+            onDismissRequest = { showAnnouncementDialog = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.createAnnouncement(announcementText, pinToTop = pinAnnouncement)
+                        announcementText = ""
+                        pinAnnouncement = true
+                        showAnnouncementDialog = false
+                    }
+                ) {
+                    Text("Duyuru Gönder")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        announcementText = ""
+                        pinAnnouncement = true
+                        showAnnouncementDialog = false
+                    }
+                ) {
+                    Text("Vazgeç")
+                }
+            },
+            title = { Text("Duyuru Oluştur") },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = announcementText,
+                        onValueChange = { announcementText = it.take(1000) },
+                        placeholder = { Text("Takım veya etkinlik için önemli duyuru...") },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 3,
+                        maxLines = 5
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(checked = pinAnnouncement, onCheckedChange = { pinAnnouncement = it })
+                        Text("Üstte sabit kalsın")
+                    }
+                }
+            }
+        )
     }
 }

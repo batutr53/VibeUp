@@ -21,6 +21,7 @@ interface AppRepository {
     suspend fun joinEvent(eventId: String, userId: String): Result<Event>
     suspend fun joinEventWaitlist(eventId: String): Result<Event>
     suspend fun leaveEventWaitlist(eventId: String): Result<Event>
+    suspend fun searchUsers(query: String, page: Int = 1, pageSize: Int = 20): Result<List<User>>
     suspend fun getMyInvitations(): Result<List<EventInvitation>>
     suspend fun acceptInvitation(invitationId: String): Result<EventInvitation>
     suspend fun declineInvitation(invitationId: String): Result<EventInvitation>
@@ -43,7 +44,17 @@ interface AppRepository {
         eventId: String? = null
     ): Result<Reservation>
     suspend fun getVenueOwnerDashboard(): Result<VenueOwnerDashboard>
-    suspend fun refreshNearby(latitude: Double, longitude: Double): Result<Unit>
+    suspend fun getVenueOwnerReservations(
+        venueId: String? = null,
+        status: String? = null,
+        date: String? = null,
+        onlyUpcoming: Boolean? = null
+    ): Result<List<VenueOwnerReservationOperation>>
+    suspend fun getVenueOwnerCalendar(year: Int, month: Int): Result<List<VenueOwnerCalendarDay>>
+    suspend fun getVenueOwnerSlots(venueId: String, date: String? = null): Result<List<VenueSlot>>
+    suspend fun createVenueOwnerSlot(venueId: String, startTimeIso: String, endTimeIso: String, price: Double): Result<List<VenueSlot>>
+    suspend fun setVenueOwnerSlotAvailability(slotId: String, isAvailable: Boolean): Result<List<VenueSlot>>
+    suspend fun refreshNearby(latitude: Double, longitude: Double, radiusKm: Double = 20.0): Result<Unit>
 
     suspend fun refresh(): Result<Unit>
 }

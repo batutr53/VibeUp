@@ -26,3 +26,9 @@ public sealed class UserTypingSignalRPayload
     public Guid UserId { get; set; }
     public string FullName { get; set; } = string.Empty;
 }
+
+public sealed class ChatPinnedMessageChangedPayload
+{
+    public Guid ChatRoomId { get; set; }
+    public ChatMessageResponse? PinnedMessage { get; set; }
+}

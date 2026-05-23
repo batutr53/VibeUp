@@ -89,7 +89,8 @@ data class VenueSlot(
     val startTime: String, // "18:00"
     val endTime: String,   // "19:00"
     val isAvailable: Boolean,
-    val price: Double
+    val price: Double,
+    val isReserved: Boolean = false
 )
 
 data class Venue(
@@ -150,9 +151,12 @@ data class ChatRoomDetail(
     val isActive: Boolean = true,
     val isReadOnly: Boolean = false,
     val canSendMessage: Boolean = true,
+    val canManageRoom: Boolean = false,
+    val currentUserRole: String? = null,
     val members: List<ChatMember> = emptyList(),
     val lastMessageText: String? = null,
-    val lastMessageAt: String? = null
+    val lastMessageAt: String? = null,
+    val pinnedMessage: ChatMessage? = null
 )
 
 data class ChatMember(
@@ -203,7 +207,15 @@ data class VenueOwnerDashboard(
     val venueCount: Int,
     val activeSlotCount: Int,
     val todayReservationCount: Int,
+    val upcomingReservationCount: Int,
+    val confirmedReservationCount: Int,
+    val pendingPaymentCount: Int,
+    val cancelledReservationCount: Int,
     val monthlyRevenueEstimate: Double,
+    val averageOccupancyRate: Double,
+    val topVenue: VenueOwnerTopVenue? = null,
+    val revenueTrend: List<VenueOwnerRevenuePoint> = emptyList(),
+    val statusBreakdown: List<VenueOwnerStatusBreakdown> = emptyList(),
     val venues: List<VenueOwnerVenue> = emptyList(),
     val recentReservations: List<VenueOwnerReservation> = emptyList()
 )
@@ -215,7 +227,10 @@ data class VenueOwnerVenue(
     val isActive: Boolean,
     val totalSlots: Int,
     val reservedSlots: Int,
-    val pricePerHour: Double
+    val pricePerHour: Double,
+    val occupancyRate: Double,
+    val upcomingReservationCount: Int,
+    val todayRevenue: Double
 )
 
 data class VenueOwnerReservation(
@@ -227,4 +242,45 @@ data class VenueOwnerReservation(
     val totalAmount: Double,
     val status: String,
     val paymentStatus: String
+)
+
+data class VenueOwnerRevenuePoint(
+    val label: String,
+    val revenue: Double
+)
+
+data class VenueOwnerStatusBreakdown(
+    val status: String,
+    val count: Int
+)
+
+data class VenueOwnerTopVenue(
+    val venueId: String,
+    val venueName: String,
+    val revenue: Double,
+    val reservationCount: Int
+)
+
+data class VenueOwnerReservationOperation(
+    val id: String,
+    val venueId: String,
+    val venueName: String,
+    val customerUserId: String,
+    val customerFullName: String,
+    val startTime: String,
+    val endTime: String,
+    val totalAmount: Double,
+    val depositAmount: Double,
+    val status: String,
+    val paymentStatus: String,
+    val isToday: Boolean,
+    val isUpcoming: Boolean
+)
+
+data class VenueOwnerCalendarDay(
+    val date: String,
+    val reservationCount: Int,
+    val confirmedCount: Int,
+    val pendingPaymentCount: Int,
+    val revenue: Double
 )

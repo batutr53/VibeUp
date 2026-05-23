@@ -1,4 +1,5 @@
 using VibeUp.Application.Abstractions;
+using VibeUp.Application.Common.Models;
 using VibeUp.Application.Common.Exceptions;
 using VibeUp.Contracts.Requests;
 using VibeUp.Contracts.Responses;
@@ -215,6 +216,40 @@ public sealed class ProfileService : ServiceBase, IProfileService
             ?? throw new NotFoundException("Kullanici bulunamadi.");
 
         return user.Adapt<UserResponse>();
+    }
+
+    public async Task<PagedResult<UserResponse>> SearchAsync(string? query, int page, int pageSize, CancellationToken cancellationToken = default)
+    {
+        var currentUserId = _currentUserService.UserId;
+        var normalizedQuery = query?.Trim().ToLowerInvariant();
+
+        var usersQuery = _users.Query()
+            .AsNoTracking()
+            .Where(x => x.IsActive && (currentUserId == null || x.Id != currentUserId.Value));
+
+        if (!string.IsNullOrWhiteSpace(normalizedQuery))
+        {
+            usersQuery = usersQuery.Where(x =>
+                x.FullName.ToLower().Contains(normalizedQuery) ||
+                x.Email.ToLower().Contains(normalizedQuery) ||
+                x.Phone.Contains(query!.Trim()));
+        }
+
+        var totalCount = await usersQuery.CountAsync(cancellationToken);
+        var items = await usersQuery
+            .OrderBy(x => x.FullName)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ProjectToType<UserResponse>()
+            .ToListAsync(cancellationToken);
+
+        return new PagedResult<UserResponse>
+        {
+            Items = items,
+            Page = page,
+            PageSize = pageSize,
+            TotalCount = totalCount
+        };
     }
 }
 

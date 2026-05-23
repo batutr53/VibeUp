@@ -27,9 +27,12 @@ public sealed class ChatRoomDetailResponse
     public bool IsActive { get; set; }
     public bool IsReadOnly { get; set; }
     public bool CanSendMessage { get; set; }
+    public bool CanManageRoom { get; set; }
+    public string? CurrentUserRole { get; set; }
     public IReadOnlyCollection<ChatMemberResponse> Members { get; set; } = Array.Empty<ChatMemberResponse>();
     public string? LastMessageText { get; set; }
     public DateTime? LastMessageAt { get; set; }
+    public ChatMessageResponse? PinnedMessage { get; set; }
 }
 
 public sealed class ChatMemberResponse

@@ -226,6 +226,15 @@ namespace VibeUp.Persistence.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 
+                    b.Property<DateTime?>("PinnedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("PinnedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("PinnedMessageId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid?>("ReservationId")
                         .HasColumnType("uuid");
 
@@ -254,6 +263,10 @@ namespace VibeUp.Persistence.Migrations
                         .IsUnique();
 
                     b.HasIndex("LastMessageAt");
+
+                    b.HasIndex("PinnedByUserId");
+
+                    b.HasIndex("PinnedMessageId");
 
                     b.HasIndex("ReservationId");
 
@@ -1421,6 +1434,16 @@ namespace VibeUp.Persistence.Migrations
                         .HasForeignKey("EventId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("VibeUp.Domain.Entities.User", "PinnedByUser")
+                        .WithMany()
+                        .HasForeignKey("PinnedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("VibeUp.Domain.Entities.ChatMessage", "PinnedMessage")
+                        .WithMany()
+                        .HasForeignKey("PinnedMessageId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("VibeUp.Domain.Entities.Reservation", "Reservation")
                         .WithMany()
                         .HasForeignKey("ReservationId")
@@ -1434,6 +1457,10 @@ namespace VibeUp.Persistence.Migrations
                     b.Navigation("CreatedByUser");
 
                     b.Navigation("Event");
+
+                    b.Navigation("PinnedByUser");
+
+                    b.Navigation("PinnedMessage");
 
                     b.Navigation("Reservation");
 

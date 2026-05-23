@@ -266,6 +266,9 @@ fun AppNavigationHost(
                 preselectedCategory = preselectedCategory,
                 onEventClick = { eventId ->
                     navController.navigate(Screen.EventDetail.createRoute(eventId))
+                },
+                onVenueClick = { venueId ->
+                    navController.navigate(Screen.VenueDetail.createRoute(venueId))
                 }
             )
         }

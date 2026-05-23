@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
 
 namespace VibeUp.Infrastructure.Services;
 
@@ -16,8 +17,26 @@ public sealed class DateTimeProvider : IDateTimeProvider
 
 public sealed class LocalPlaceholderFileStorageService : IFileStorageService
 {
-    public Task<string?> SaveAsync(Stream stream, string fileName, CancellationToken cancellationToken = default)
-        => Task.FromResult<string?>($"/uploads/{fileName}");
+    private readonly IWebHostEnvironment _environment;
+
+    public LocalPlaceholderFileStorageService(IWebHostEnvironment environment)
+    {
+        _environment = environment;
+    }
+
+    public async Task<string?> SaveAsync(Stream stream, string fileName, CancellationToken cancellationToken = default)
+    {
+        var uploadsRoot = Path.Combine(_environment.ContentRootPath, "uploads", "chat");
+        Directory.CreateDirectory(uploadsRoot);
+
+        var safeExtension = Path.GetExtension(fileName);
+        var finalName = $"{Guid.NewGuid():N}{safeExtension}";
+        var fullPath = Path.Combine(uploadsRoot, finalName);
+
+        await using var fileStream = File.Create(fullPath);
+        await stream.CopyToAsync(fileStream, cancellationToken);
+        return $"/uploads/chat/{finalName}";
+    }
 }
 
 public sealed class NotificationSender : INotificationSender

@@ -238,10 +238,13 @@ public sealed class ChatRoomConfiguration : IEntityTypeConfiguration<ChatRoom>
         builder.HasIndex(x => x.ReservationId);
         builder.HasIndex(x => x.LastMessageAt);
         builder.HasIndex(x => x.Type);
+        builder.HasIndex(x => x.PinnedMessageId);
         builder.HasOne(x => x.Event).WithMany().HasForeignKey(x => x.EventId).OnDelete(DeleteBehavior.SetNull);
         builder.HasOne(x => x.Team).WithMany().HasForeignKey(x => x.TeamId).OnDelete(DeleteBehavior.SetNull);
         builder.HasOne(x => x.Reservation).WithMany().HasForeignKey(x => x.ReservationId).OnDelete(DeleteBehavior.SetNull);
         builder.HasOne(x => x.CreatedByUser).WithMany().HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(x => x.PinnedByUser).WithMany().HasForeignKey(x => x.PinnedByUserId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasOne(x => x.PinnedMessage).WithMany().HasForeignKey(x => x.PinnedMessageId).OnDelete(DeleteBehavior.SetNull);
     }
 }
 

@@ -8,8 +8,12 @@ import com.example.domain.repository.ChatRepository
 import com.example.domain.repository.NetworkResult
 import com.example.domain.repository.PagedResult
 import kotlinx.coroutines.flow.firstOrNull
-import java.text.SimpleDateFormat
-import java.util.*
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.asRequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.File
+import java.util.UUID
 
 class ChatRepositoryImpl(
     private val chatApi: ChatApi,
@@ -94,6 +98,52 @@ class ChatRepositoryImpl(
         }
     }
 
+    override suspend fun sendImageMessage(
+        chatRoomId: String,
+        bytes: ByteArray,
+        fileName: String,
+        mimeType: String,
+        text: String?,
+        replyToMessageId: String?
+    ): NetworkResult<ChatMessage> {
+        return try {
+            val myId = getCurrentUserId()
+            val tempFile = File.createTempFile("chat-upload-${UUID.randomUUID()}", fileName.substringAfterLast('.', "jpg").let { ".$it" })
+            try {
+                tempFile.writeBytes(bytes)
+                val fileBody = tempFile.asRequestBody(mimeType.toMediaTypeOrNull())
+                val filePart = MultipartBody.Part.createFormData("file", fileName, fileBody)
+                val textPart = text?.takeIf { it.isNotBlank() }?.toRequestBody("text/plain".toMediaTypeOrNull())
+                val replyPart = replyToMessageId?.toRequestBody("text/plain".toMediaTypeOrNull())
+
+                val apiResponse = chatApi.sendAttachment(chatRoomId, filePart, textPart, replyPart)
+                if (apiResponse.success && apiResponse.data != null) {
+                    NetworkResult.Success(apiResponse.data.toDomain(myId))
+                } else {
+                    NetworkResult.Error(apiResponse.message ?: "Görsel gönderilemedi.", apiResponse.errors ?: emptyList())
+                }
+            } finally {
+                tempFile.delete()
+            }
+        } catch (e: Exception) {
+            NetworkResult.Error(ApiCallHandler.parseException(e))
+        }
+    }
+
+    override suspend fun createAnnouncement(chatRoomId: String, text: String, pinToTop: Boolean): NetworkResult<ChatMessage> {
+        return try {
+            val myId = getCurrentUserId()
+            val apiResponse = chatApi.createAnnouncement(chatRoomId, CreateChatAnnouncementRequestDto(text, pinToTop))
+            if (apiResponse.success && apiResponse.data != null) {
+                NetworkResult.Success(apiResponse.data.toDomain(myId))
+            } else {
+                NetworkResult.Error(apiResponse.message ?: "Duyuru gönderilemedi.", apiResponse.errors ?: emptyList())
+            }
+        } catch (e: Exception) {
+            NetworkResult.Error(ApiCallHandler.parseException(e))
+        }
+    }
+
     override suspend fun updateMessage(
         chatRoomId: String,
         messageId: String,
@@ -106,6 +156,33 @@ class ChatRepositoryImpl(
                 NetworkResult.Success(apiResponse.data.toDomain(myId))
             } else {
                 NetworkResult.Error(apiResponse.message ?: "Mesaj güncellenemedi.", apiResponse.errors ?: emptyList())
+            }
+        } catch (e: Exception) {
+            NetworkResult.Error(ApiCallHandler.parseException(e))
+        }
+    }
+
+    override suspend fun pinMessage(chatRoomId: String, messageId: String): NetworkResult<ChatMessage?> {
+        return try {
+            val myId = getCurrentUserId()
+            val response = chatApi.pinMessage(chatRoomId, messageId)
+            if (response.success) {
+                NetworkResult.Success(response.data?.toDomain(myId))
+            } else {
+                NetworkResult.Error(response.message ?: "Mesaj sabitlenemedi.", response.errors ?: emptyList())
+            }
+        } catch (e: Exception) {
+            NetworkResult.Error(ApiCallHandler.parseException(e))
+        }
+    }
+
+    override suspend fun unpinMessage(chatRoomId: String): NetworkResult<Unit> {
+        return try {
+            val response = chatApi.unpinMessage(chatRoomId)
+            if (response.success) {
+                NetworkResult.Success(Unit)
+            } else {
+                NetworkResult.Error(response.message ?: "Sabit mesaj kaldırılamadı.", response.errors ?: emptyList())
             }
         } catch (e: Exception) {
             NetworkResult.Error(ApiCallHandler.parseException(e))

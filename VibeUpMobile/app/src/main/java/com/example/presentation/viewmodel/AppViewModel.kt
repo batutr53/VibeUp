@@ -22,7 +22,9 @@ class AppViewModel(
     private val joinEventUseCase: JoinEventUseCase,
     private val joinEventWaitlistUseCase: JoinEventWaitlistUseCase,
     private val leaveEventWaitlistUseCase: LeaveEventWaitlistUseCase,
+    private val searchUsersUseCase: SearchUsersUseCase,
     private val getMyInvitationsUseCase: GetMyInvitationsUseCase,
+    private val inviteToEventUseCase: InviteToEventUseCase,
     private val acceptInvitationUseCase: AcceptInvitationUseCase,
     private val declineInvitationUseCase: DeclineInvitationUseCase,
     private val getTeamsUseCase: GetTeamsUseCase,
@@ -34,7 +36,12 @@ class AppViewModel(
     private val getVenueByIdUseCase: GetVenueByIdUseCase,
     private val getReservationsUseCase: GetReservationsUseCase,
     private val createReservationUseCase: CreateReservationUseCase,
-    private val getVenueOwnerDashboardUseCase: GetVenueOwnerDashboardUseCase
+    private val getVenueOwnerDashboardUseCase: GetVenueOwnerDashboardUseCase,
+    private val getVenueOwnerReservationsUseCase: GetVenueOwnerReservationsUseCase,
+    private val getVenueOwnerCalendarUseCase: GetVenueOwnerCalendarUseCase,
+    private val getVenueOwnerSlotsUseCase: GetVenueOwnerSlotsUseCase,
+    private val createVenueOwnerSlotUseCase: CreateVenueOwnerSlotUseCase,
+    private val setVenueOwnerSlotAvailabilityUseCase: SetVenueOwnerSlotAvailabilityUseCase
 ) : ViewModel() {
 
     // Global Reactive States matching Domain flows
@@ -57,8 +64,32 @@ class AppViewModel(
     private val _eventInvitations = MutableStateFlow<List<EventInvitation>>(emptyList())
     val eventInvitations: StateFlow<List<EventInvitation>> = _eventInvitations.asStateFlow()
 
+    private val _inviteCandidates = MutableStateFlow<List<User>>(emptyList())
+    val inviteCandidates: StateFlow<List<User>> = _inviteCandidates.asStateFlow()
+
+    private val _isSearchingInviteCandidates = MutableStateFlow(false)
+    val isSearchingInviteCandidates: StateFlow<Boolean> = _isSearchingInviteCandidates.asStateFlow()
+
+    private val _inviteFeedback = MutableStateFlow<String?>(null)
+    val inviteFeedback: StateFlow<String?> = _inviteFeedback.asStateFlow()
+
+    private val _isSendingInvite = MutableStateFlow(false)
+    val isSendingInvite: StateFlow<Boolean> = _isSendingInvite.asStateFlow()
+
     private val _venueOwnerDashboard = MutableStateFlow<VenueOwnerDashboard?>(null)
     val venueOwnerDashboard: StateFlow<VenueOwnerDashboard?> = _venueOwnerDashboard.asStateFlow()
+
+    private val _venueOwnerReservations = MutableStateFlow<List<VenueOwnerReservationOperation>>(emptyList())
+    val venueOwnerReservations: StateFlow<List<VenueOwnerReservationOperation>> = _venueOwnerReservations.asStateFlow()
+
+    private val _venueOwnerCalendar = MutableStateFlow<List<VenueOwnerCalendarDay>>(emptyList())
+    val venueOwnerCalendar: StateFlow<List<VenueOwnerCalendarDay>> = _venueOwnerCalendar.asStateFlow()
+
+    private val _venueOwnerSlots = MutableStateFlow<List<VenueSlot>>(emptyList())
+    val venueOwnerSlots: StateFlow<List<VenueSlot>> = _venueOwnerSlots.asStateFlow()
+
+    private val _selectedOwnerVenueId = MutableStateFlow<String?>(null)
+    val selectedOwnerVenueId: StateFlow<String?> = _selectedOwnerVenueId.asStateFlow()
 
     private val _notificationsEnabled = MutableStateFlow(true)
     val notificationsEnabled: StateFlow<Boolean> = _notificationsEnabled.asStateFlow()
@@ -165,6 +196,56 @@ class AppViewModel(
         }
     }
 
+    fun searchInviteCandidates(query: String) {
+        val normalized = query.trim()
+        if (normalized.length < 2) {
+            _inviteCandidates.value = emptyList()
+            _isSearchingInviteCandidates.value = false
+            return
+        }
+
+        viewModelScope.launch {
+            _isSearchingInviteCandidates.value = true
+            searchUsersUseCase(normalized).fold(
+                onSuccess = { users ->
+                    _inviteCandidates.value = users
+                    _isSearchingInviteCandidates.value = false
+                },
+                onFailure = {
+                    _inviteCandidates.value = emptyList()
+                    _isSearchingInviteCandidates.value = false
+                    _inviteFeedback.value = it.message ?: "Kullanıcılar aranamadı."
+                }
+            )
+        }
+    }
+
+    fun clearInviteCandidates() {
+        _inviteCandidates.value = emptyList()
+        _isSearchingInviteCandidates.value = false
+    }
+
+    fun sendEventInvitation(eventId: String, invitedUserId: String, message: String?, onSuccess: () -> Unit = {}) {
+        viewModelScope.launch {
+            _isSendingInvite.value = true
+            inviteToEventUseCase(eventId, invitedUserId, message?.takeIf { it.isNotBlank() }).fold(
+                onSuccess = { invitation ->
+                    _isSendingInvite.value = false
+                    _inviteFeedback.value = "${invitation.invitedUserName} için davet gönderildi."
+                    onSuccess()
+                },
+                onFailure = {
+                    _isSendingInvite.value = false
+                    _inviteFeedback.value = it.message ?: "Davet gönderilemedi."
+                }
+            )
+        }
+    }
+
+    fun clearInviteFeedback() {
+        _inviteFeedback.value = null
+    }
+
     // 4. Teams Flow
     fun createNewTeam(team: Team, onResult: (Result<Team>) -> Unit) {
         viewModelScope.launch {
@@ -232,9 +313,9 @@ class AppViewModel(
         }
     }
 
-    fun refreshNearby(latitude: Double, longitude: Double) {
+    fun refreshNearby(latitude: Double, longitude: Double, radiusKm: Double = 20.0) {
         viewModelScope.launch {
-            appRepository.refreshNearby(latitude, longitude)
+            appRepository.refreshNearby(latitude, longitude, radiusKm)
         }
     }
 
@@ -309,8 +390,74 @@ class AppViewModel(
 
         viewModelScope.launch {
             getVenueOwnerDashboardUseCase().fold(
-                onSuccess = { _venueOwnerDashboard.value = it },
+                onSuccess = {
+                    _venueOwnerDashboard.value = it
+                    loadVenueOwnerOperations()
+                },
                 onFailure = { _profileFeedback.value = it.message ?: "Mekan sahibi paneli alınamadı." }
+            )
+        }
+    }
+
+    fun loadVenueOwnerOperations(
+        venueId: String? = null,
+        status: String? = null,
+        date: String? = null,
+        onlyUpcoming: Boolean? = null
+    ) {
+        val now = java.time.LocalDate.now()
+        viewModelScope.launch {
+            getVenueOwnerReservationsUseCase(venueId, status, date, onlyUpcoming).fold(
+                onSuccess = { _venueOwnerReservations.value = it },
+                onFailure = { _profileFeedback.value = it.message ?: "Mekan rezervasyonları alınamadı." }
+            )
+            getVenueOwnerCalendarUseCase(now.year, now.monthValue).fold(
+                onSuccess = { _venueOwnerCalendar.value = it },
+                onFailure = { _profileFeedback.value = it.message ?: "Mekan takvimi alınamadı." }
+            )
+            val resolvedVenueId = venueId ?: _venueOwnerDashboard.value?.venues?.firstOrNull()?.id
+            if (resolvedVenueId != null) {
+                _selectedOwnerVenueId.value = resolvedVenueId
+                getVenueOwnerSlotsUseCase(resolvedVenueId, date).fold(
+                    onSuccess = { _venueOwnerSlots.value = it },
+                    onFailure = { _profileFeedback.value = it.message ?: "Mekan slotları alınamadı." }
+                )
+            }
+        }
+    }
+
+    fun selectOwnerVenue(venueId: String, date: String? = null) {
+        _selectedOwnerVenueId.value = venueId
+        viewModelScope.launch {
+            getVenueOwnerSlotsUseCase(venueId, date).fold(
+                onSuccess = { _venueOwnerSlots.value = it },
+                onFailure = { _profileFeedback.value = it.message ?: "Mekan slotları alınamadı." }
+            )
+        }
+    }
+
+    fun createOwnerSlot(venueId: String, startTimeIso: String, endTimeIso: String, price: Double, date: String? = null) {
+        viewModelScope.launch {
+            createVenueOwnerSlotUseCase(venueId, startTimeIso, endTimeIso, price).fold(
+                onSuccess = {
+                    _venueOwnerSlots.value = it
+                    _profileFeedback.value = "Yeni slot oluşturuldu."
+                    loadVenueOwnerOperations(venueId = venueId, date = date)
+                },
+                onFailure = { _profileFeedback.value = it.message ?: "Slot oluşturulamadı." }
+            )
+        }
+    }
+
+    fun setOwnerSlotAvailability(slotId: String, isAvailable: Boolean, venueId: String, date: String? = null) {
+        viewModelScope.launch {
+            setVenueOwnerSlotAvailabilityUseCase(slotId, isAvailable).fold(
+                onSuccess = {
+                    _venueOwnerSlots.value = it
+                    _profileFeedback.value = if (isAvailable) "Slot satışa açıldı." else "Slot geçici olarak kapatıldı."
+                    loadVenueOwnerOperations(venueId = venueId, date = date)
+                },
+                onFailure = { _profileFeedback.value = it.message ?: "Slot durumu güncellenemedi." }
             )
         }
     }
@@ -339,7 +486,9 @@ class AppViewModel(
                         joinEventUseCase = container.joinEventUseCase,
                         joinEventWaitlistUseCase = container.joinEventWaitlistUseCase,
                         leaveEventWaitlistUseCase = container.leaveEventWaitlistUseCase,
+                        searchUsersUseCase = container.searchUsersUseCase,
                         getMyInvitationsUseCase = container.getMyInvitationsUseCase,
+                        inviteToEventUseCase = container.inviteToEventUseCase,
                         acceptInvitationUseCase = container.acceptInvitationUseCase,
                         declineInvitationUseCase = container.declineInvitationUseCase,
                         getTeamsUseCase = container.getTeamsUseCase,
@@ -351,7 +500,12 @@ class AppViewModel(
                         getVenueByIdUseCase = container.getVenueByIdUseCase,
                         getReservationsUseCase = container.getReservationsUseCase,
                         createReservationUseCase = container.createReservationUseCase,
-                        getVenueOwnerDashboardUseCase = container.getVenueOwnerDashboardUseCase
+                        getVenueOwnerDashboardUseCase = container.getVenueOwnerDashboardUseCase,
+                        getVenueOwnerReservationsUseCase = container.getVenueOwnerReservationsUseCase,
+                        getVenueOwnerCalendarUseCase = container.getVenueOwnerCalendarUseCase,
+                        getVenueOwnerSlotsUseCase = container.getVenueOwnerSlotsUseCase,
+                        createVenueOwnerSlotUseCase = container.createVenueOwnerSlotUseCase,
+                        setVenueOwnerSlotAvailabilityUseCase = container.setVenueOwnerSlotAvailabilityUseCase
                     ) as T
                 }
             }

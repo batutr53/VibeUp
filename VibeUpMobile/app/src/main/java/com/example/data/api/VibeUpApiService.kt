@@ -93,6 +93,13 @@ interface VibeUpApiService {
         @Body request: CreateEventInvitationRequestDto
     ): ApiResponse<EventInvitationResponseDto>
 
+    @GET("api/profile/search")
+    suspend fun searchUsers(
+        @Query("query") query: String,
+        @Query("page") page: Int = 1,
+        @Query("pageSize") pageSize: Int = 20
+    ): ApiResponse<PagedResponseDto<UserResponseDto>>
+
     @POST("api/events/invitations/{invitationId}/accept")
     suspend fun acceptInvitation(@Path("invitationId") invitationId: String): ApiResponse<EventInvitationResponseDto>
 
@@ -175,6 +182,40 @@ interface VibeUpApiService {
 
     @GET("api/venue-owner/dashboard")
     suspend fun getVenueOwnerDashboard(): ApiResponse<VenueOwnerDashboardResponseDto>
+
+    @GET("api/venue-owner/reservations")
+    suspend fun getVenueOwnerReservations(
+        @Query("venueId") venueId: String? = null,
+        @Query("status") status: String? = null,
+        @Query("date") date: String? = null,
+        @Query("onlyUpcoming") onlyUpcoming: Boolean? = null,
+        @Query("page") page: Int = 1,
+        @Query("pageSize") pageSize: Int = 20
+    ): ApiResponse<PagedResponseDto<VenueOwnerReservationOperationResponseDto>>
+
+    @GET("api/venue-owner/calendar")
+    suspend fun getVenueOwnerCalendar(
+        @Query("year") year: Int,
+        @Query("month") month: Int
+    ): ApiResponse<List<VenueOwnerCalendarDayResponseDto>>
+
+    @GET("api/venue-owner/venues/{venueId}/slots")
+    suspend fun getVenueOwnerSlots(
+        @Path("venueId") venueId: String,
+        @Query("date") date: String? = null
+    ): ApiResponse<List<VenueSlotResponseDto>>
+
+    @POST("api/venue-owner/venues/{venueId}/slots")
+    suspend fun createVenueOwnerSlot(
+        @Path("venueId") venueId: String,
+        @Body request: CreateVenueSlotRequestDto
+    ): ApiResponse<List<VenueSlotResponseDto>>
+
+    @POST("api/venue-owner/slots/{slotId}/availability")
+    suspend fun setVenueOwnerSlotAvailability(
+        @Path("slotId") slotId: String,
+        @Body request: SetVenueSlotAvailabilityRequestDto
+    ): ApiResponse<List<VenueSlotResponseDto>>
 }
 
 data class ApiResponse<T>(
@@ -262,6 +303,16 @@ data class CreateReservationRequestDto(
     val venueId: String,
     val slotId: String,
     val eventId: String? = null
+)
+
+data class CreateVenueSlotRequestDto(
+    val startTime: String,
+    val endTime: String,
+    val price: Double
+)
+
+data class SetVenueSlotAvailabilityRequestDto(
+    val isAvailable: Boolean
 )
 
 data class CreateEventInvitationRequestDto(
@@ -490,7 +541,15 @@ data class VenueOwnerDashboardResponseDto(
     val venueCount: Int,
     val activeSlotCount: Int,
     val todayReservationCount: Int,
+    val upcomingReservationCount: Int,
+    val confirmedReservationCount: Int,
+    val pendingPaymentCount: Int,
+    val cancelledReservationCount: Int,
     val monthlyRevenueEstimate: Double,
+    val averageOccupancyRate: Double,
+    val topVenue: VenueOwnerTopVenueResponseDto?,
+    val revenueTrend: List<VenueOwnerRevenuePointResponseDto>,
+    val statusBreakdown: List<VenueOwnerStatusBreakdownResponseDto>,
     val venues: List<VenueOwnerVenueResponseDto>,
     val recentReservations: List<VenueOwnerReservationResponseDto>
 )
@@ -502,7 +561,10 @@ data class VenueOwnerVenueResponseDto(
     val isActive: Boolean,
     val totalSlots: Int,
     val reservedSlots: Int,
-    val pricePerHour: Double
+    val pricePerHour: Double,
+    val occupancyRate: Double,
+    val upcomingReservationCount: Int,
+    val todayRevenue: Double
 )
 
 data class VenueOwnerReservationResponseDto(
@@ -514,6 +576,47 @@ data class VenueOwnerReservationResponseDto(
     val totalAmount: Double,
     val status: String,
     val paymentStatus: String
+)
+
+data class VenueOwnerRevenuePointResponseDto(
+    val label: String,
+    val revenue: Double
+)
+
+data class VenueOwnerStatusBreakdownResponseDto(
+    val status: String,
+    val count: Int
+)
+
+data class VenueOwnerTopVenueResponseDto(
+    val venueId: String,
+    val venueName: String,
+    val revenue: Double,
+    val reservationCount: Int
+)
+
+data class VenueOwnerReservationOperationResponseDto(
+    val id: String,
+    val venueId: String,
+    val venueName: String,
+    val customerUserId: String,
+    val customerFullName: String,
+    val startTime: String,
+    val endTime: String,
+    val totalAmount: Double,
+    val depositAmount: Double,
+    val status: String,
+    val paymentStatus: String,
+    val isToday: Boolean,
+    val isUpcoming: Boolean
+)
+
+data class VenueOwnerCalendarDayResponseDto(
+    val date: String,
+    val reservationCount: Int,
+    val confirmedCount: Int,
+    val pendingPaymentCount: Int,
+    val revenue: Double
 )
 
 fun UserResponseDto.toDomain() = User(
@@ -705,7 +808,8 @@ fun VenueSlotResponseDto.toDomain() = VenueSlot(
     startTime = startTime.toDisplayTime(),
     endTime = endTime.toDisplayTime(),
     isAvailable = isAvailable && !isReserved,
-    price = price
+    price = price,
+    isReserved = isReserved
 )
 
 fun ReservationResponseDto.toDomain(userId: String = "") = Reservation(
@@ -765,7 +869,15 @@ fun VenueOwnerDashboardResponseDto.toDomain() = VenueOwnerDashboard(
     venueCount = venueCount,
     activeSlotCount = activeSlotCount,
     todayReservationCount = todayReservationCount,
+    upcomingReservationCount = upcomingReservationCount,
+    confirmedReservationCount = confirmedReservationCount,
+    pendingPaymentCount = pendingPaymentCount,
+    cancelledReservationCount = cancelledReservationCount,
     monthlyRevenueEstimate = monthlyRevenueEstimate,
+    averageOccupancyRate = averageOccupancyRate,
+    topVenue = topVenue?.toDomain(),
+    revenueTrend = revenueTrend.map { it.toDomain() },
+    statusBreakdown = statusBreakdown.map { it.toDomain() },
     venues = venues.map { it.toDomain() },
     recentReservations = recentReservations.map { it.toDomain() }
 )
@@ -777,7 +889,10 @@ fun VenueOwnerVenueResponseDto.toDomain() = VenueOwnerVenue(
     isActive = isActive,
     totalSlots = totalSlots,
     reservedSlots = reservedSlots,
-    pricePerHour = pricePerHour
+    pricePerHour = pricePerHour,
+    occupancyRate = occupancyRate,
+    upcomingReservationCount = upcomingReservationCount,
+    todayRevenue = todayRevenue
 )
 
 fun VenueOwnerReservationResponseDto.toDomain() = VenueOwnerReservation(
@@ -789,6 +904,47 @@ fun VenueOwnerReservationResponseDto.toDomain() = VenueOwnerReservation(
     totalAmount = totalAmount,
     status = status.toUiReservationStatus(),
     paymentStatus = paymentStatus.toUiPaymentStatus()
+)
+
+fun VenueOwnerRevenuePointResponseDto.toDomain() = com.example.domain.model.VenueOwnerRevenuePoint(
+    label = label,
+    revenue = revenue
+)
+
+fun VenueOwnerStatusBreakdownResponseDto.toDomain() = com.example.domain.model.VenueOwnerStatusBreakdown(
+    status = status.toUiReservationStatus(),
+    count = count
+)
+
+fun VenueOwnerTopVenueResponseDto.toDomain() = com.example.domain.model.VenueOwnerTopVenue(
+    venueId = venueId,
+    venueName = venueName,
+    revenue = revenue,
+    reservationCount = reservationCount
+)
+
+fun VenueOwnerReservationOperationResponseDto.toDomain() = com.example.domain.model.VenueOwnerReservationOperation(
+    id = id,
+    venueId = venueId,
+    venueName = venueName,
+    customerUserId = customerUserId,
+    customerFullName = customerFullName,
+    startTime = startTime.toDisplayDateTime(),
+    endTime = endTime.toDisplayDateTime(),
+    totalAmount = totalAmount,
+    depositAmount = depositAmount,
+    status = status.toUiReservationStatus(),
+    paymentStatus = paymentStatus.toUiPaymentStatus(),
+    isToday = isToday,
+    isUpcoming = isUpcoming
+)
+
+fun VenueOwnerCalendarDayResponseDto.toDomain() = com.example.domain.model.VenueOwnerCalendarDay(
+    date = date.toDisplayDate(),
+    reservationCount = reservationCount,
+    confirmedCount = confirmedCount,
+    pendingPaymentCount = pendingPaymentCount,
+    revenue = revenue
 )
 
 private fun String.toApiIsoDateTime(): String {

@@ -34,9 +34,57 @@ public sealed class ChatsController : BaseApiController
     public async Task<ActionResult<ApiResponse<ChatMessageResponse>>> SendMessage(Guid chatRoomId, [FromBody] SendChatMessageRequest request, CancellationToken cancellationToken)
         => Ok(await _chatService.SendMessageAsync(chatRoomId, request, cancellationToken));
 
+    [HttpPost("{chatRoomId:guid}/attachments")]
+    [Consumes("multipart/form-data")]
+    public async Task<ActionResult<ApiResponse<ChatMessageResponse>>> SendAttachment(
+        Guid chatRoomId,
+        [FromForm] IFormFile file,
+        [FromForm] string? text,
+        [FromForm] Guid? replyToMessageId,
+        CancellationToken cancellationToken)
+    {
+        if (file.Length <= 0)
+        {
+            return BadRequest(ApiResponse<ChatMessageResponse>.Fail("Gecerli bir dosya secilmelidir."));
+        }
+        if (file.Length > 10 * 1024 * 1024)
+        {
+            return BadRequest(ApiResponse<ChatMessageResponse>.Fail("Dosya boyutu 10 MB sinirini asamaz."));
+        }
+        if (string.IsNullOrWhiteSpace(file.ContentType) || !file.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+        {
+            return BadRequest(ApiResponse<ChatMessageResponse>.Fail("Sadece gorsel dosyalar yuklenebilir."));
+        }
+
+        await using var stream = file.OpenReadStream();
+        return Ok(await _chatService.SendAttachmentAsync(
+            chatRoomId,
+            stream,
+            file.FileName,
+            file.ContentType,
+            new SendChatAttachmentRequest
+            {
+                Text = text,
+                ReplyToMessageId = replyToMessageId
+            },
+            cancellationToken));
+    }
+
+    [HttpPost("{chatRoomId:guid}/announcements")]
+    public async Task<ActionResult<ApiResponse<ChatMessageResponse>>> CreateAnnouncement(Guid chatRoomId, [FromBody] CreateChatAnnouncementRequest request, CancellationToken cancellationToken)
+        => Ok(await _chatService.CreateAnnouncementAsync(chatRoomId, request, cancellationToken));
+
     [HttpPut("{chatRoomId:guid}/messages/{messageId:guid}")]
     public async Task<ActionResult<ApiResponse<ChatMessageResponse>>> UpdateMessage(Guid chatRoomId, Guid messageId, [FromBody] UpdateChatMessageRequest request, CancellationToken cancellationToken)
         => Ok(await _chatService.UpdateMessageAsync(chatRoomId, messageId, request, cancellationToken));
+
+    [HttpPost("{chatRoomId:guid}/pin-message/{messageId:guid}")]
+    public async Task<ActionResult<ApiResponse<ChatMessageResponse?>>> PinMessage(Guid chatRoomId, Guid messageId, CancellationToken cancellationToken)
+        => Ok(await _chatService.PinMessageAsync(chatRoomId, messageId, cancellationToken));
+
+    [HttpDelete("{chatRoomId:guid}/pin-message")]
+    public async Task<ActionResult<ApiResponse<object?>>> UnpinMessage(Guid chatRoomId, CancellationToken cancellationToken)
+        => Ok(await _chatService.UnpinMessageAsync(chatRoomId, cancellationToken));
 
     [HttpPost("{chatRoomId:guid}/mark-as-read")]
     public async Task<ActionResult<ApiResponse<object?>>> MarkAsRead(Guid chatRoomId, [FromBody] MarkChatAsReadRequest request, CancellationToken cancellationToken)

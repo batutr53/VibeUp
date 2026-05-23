@@ -18,18 +18,28 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.SportsSoccer
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -41,6 +51,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -52,6 +63,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
 import com.example.domain.model.Event
+import com.example.domain.model.Venue
 import com.example.presentation.components.AppSearchBar
 import com.example.presentation.components.CategoryIcon
 import com.example.presentation.components.EmptyState
@@ -71,22 +83,58 @@ import com.google.maps.android.compose.rememberCameraPositionState
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+private sealed interface MapResultItem {
+    val id: String
+    val title: String
+    val latitude: Double
+    val longitude: Double
+    val distanceKm: Double?
+
+    data class EventItem(val event: Event) : MapResultItem {
+        override val id: String = event.id
+        override val title: String = event.title
+        override val latitude: Double = event.latitude
+        override val longitude: Double = event.longitude
+        override val distanceKm: Double? = event.distanceKm
+    }
+
+    data class VenueItem(val venue: Venue) : MapResultItem {
+        override val id: String = venue.id
+        override val title: String = venue.name
+        override val latitude: Double = venue.latitude
+        override val longitude: Double = venue.longitude
+        override val distanceKm: Double? = venue.distanceKm
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DiscoverScreen(
     viewModel: AppViewModel,
     preselectedCategory: String? = null,
-    onEventClick: (String) -> Unit
+    onEventClick: (String) -> Unit,
+    onVenueClick: (String) -> Unit
 ) {
     val context = LocalContext.current
     val events by viewModel.events.collectAsState()
+    val venues by viewModel.venues.collectAsState()
 
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilterChip by remember { mutableStateOf(preselectedCategory ?: "Hepsi") }
     var showMap by remember { mutableStateOf(false) }
     var hasLocationPermission by remember { mutableStateOf(hasAnyLocationPermission(context)) }
     var userLocation by remember { mutableStateOf<LatLng?>(null) }
+    var selectedRadiusKm by remember { mutableStateOf(20.0) }
+    var lastSearchedCenter by remember { mutableStateOf<LatLng?>(null) }
+    var lastSearchedRadius by remember { mutableStateOf(20.0) }
+    var mapCenter by remember { mutableStateOf<LatLng?>(null) }
+    var selectedMapItem by remember { mutableStateOf<MapResultItem?>(null) }
 
     val locationLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -94,8 +142,11 @@ fun DiscoverScreen(
         hasLocationPermission = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
         if (hasLocationPermission) {
-            loadNearbyContent(context, viewModel) { location ->
+            loadNearbyContent(context, viewModel, selectedRadiusKm) { location ->
                 userLocation = location
+                mapCenter = location
+                lastSearchedCenter = location
+                lastSearchedRadius = selectedRadiusKm
             }
         }
     }
@@ -113,11 +164,15 @@ fun DiscoverScreen(
         "Yürüyüş",
         "Ücretsiz"
     )
+    val radiusOptions = listOf(3.0, 10.0, 20.0, 40.0)
 
     LaunchedEffect(Unit) {
         if (hasLocationPermission) {
-            loadNearbyContent(context, viewModel) { location ->
+            loadNearbyContent(context, viewModel, selectedRadiusKm) { location ->
                 userLocation = location
+                mapCenter = location
+                lastSearchedCenter = location
+                lastSearchedRadius = selectedRadiusKm
             }
         }
     }
@@ -137,6 +192,39 @@ fun DiscoverScreen(
             }
 
             matchesSearch && matchesChip
+        }
+    }
+
+    val filteredVenues = remember(venues, searchQuery, selectedFilterChip) {
+        venues.filter { venue ->
+            val matchesSearch = venue.name.contains(searchQuery, ignoreCase = true) ||
+                venue.description.contains(searchQuery, ignoreCase = true) ||
+                venue.district.contains(searchQuery, ignoreCase = true) ||
+                venue.address.contains(searchQuery, ignoreCase = true)
+
+            val matchesChip = when (selectedFilterChip) {
+                "Hepsi", "Bugün", "Hafta sonu" -> true
+                "Ücretsiz" -> venue.pricePerHour == 0.0
+                "Futbol" -> venue.type.equals("FootballField", ignoreCase = true)
+                "Basketbol" -> venue.type.equals("BasketballCourt", ignoreCase = true)
+                "Voleybol" -> venue.type.equals("VolleyballCourt", ignoreCase = true)
+                "Tenis" -> venue.type.equals("TennisCourt", ignoreCase = true)
+                "Kahve" -> venue.type.equals("Cafe", ignoreCase = true)
+                "Sinema" -> venue.type.equals("Cinema", ignoreCase = true)
+                else -> true
+            }
+
+            matchesSearch && matchesChip
+        }
+    }
+
+    val searchAreaAvailable = remember(mapCenter, lastSearchedCenter, selectedRadiusKm, lastSearchedRadius) {
+        val center = mapCenter
+        val searched = lastSearchedCenter
+        if (center == null || searched == null) {
+            false
+        } else {
+            haversineKm(center, searched) > (selectedRadiusKm * 0.35) || selectedRadiusKm != lastSearchedRadius
         }
     }
 
@@ -187,14 +275,37 @@ fun DiscoverScreen(
             AssistChip(
                 onClick = {
                     if (hasLocationPermission) {
-                        loadNearbyContent(context, viewModel) { location -> userLocation = location }
+                        loadNearbyContent(context, viewModel, selectedRadiusKm) { location ->
+                            userLocation = location
+                            mapCenter = location
+                            lastSearchedCenter = location
+                            lastSearchedRadius = selectedRadiusKm
+                        }
                     } else {
                         locationLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
                     }
                 },
                 label = { Text("Yakınımda") },
-                leadingIcon = { Icon(Icons.Default.Place, contentDescription = null) }
+                leadingIcon = { Icon(Icons.Default.MyLocation, contentDescription = null) }
             )
+        }
+
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(radiusOptions) { radius ->
+                FilterChip(
+                    selected = selectedRadiusKm == radius,
+                    onClick = {
+                        selectedRadiusKm = radius
+                    },
+                    label = { Text("${radius.toInt()} km") },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f)
+                    )
+                )
+            }
         }
 
         Box(modifier = Modifier.padding(vertical = 4.dp)) {
@@ -206,7 +317,7 @@ fun DiscoverScreen(
         }
 
         Text(
-            text = "${filteredEvents.size} Etkinlik Bulundu",
+            text = "${filteredEvents.size} etkinlik • ${filteredVenues.size} mekan",
             style = MaterialTheme.typography.labelMedium.copy(
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f)
@@ -217,12 +328,24 @@ fun DiscoverScreen(
         if (showMap) {
             NearbyMapContent(
                 events = filteredEvents,
+                venues = filteredVenues,
                 userLocation = userLocation,
                 hasLocationPermission = hasLocationPermission,
+                searchAreaAvailable = searchAreaAvailable,
+                selectedMapItem = selectedMapItem,
                 onRequestPermission = {
                     locationLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
                 },
-                onEventClick = onEventClick
+                onMapCenterChanged = { center -> mapCenter = center },
+                onSearchArea = {
+                    val center = mapCenter ?: userLocation ?: LatLng(41.0082, 28.9784)
+                    viewModel.refreshNearby(center.latitude, center.longitude, selectedRadiusKm)
+                    lastSearchedCenter = center
+                    lastSearchedRadius = selectedRadiusKm
+                },
+                onEventClick = onEventClick,
+                onVenueClick = onVenueClick,
+                onMapItemSelected = { selectedMapItem = it }
             )
         } else if (filteredEvents.isEmpty()) {
             Box(
@@ -250,30 +373,49 @@ fun DiscoverScreen(
 @Composable
 private fun NearbyMapContent(
     events: List<Event>,
+    venues: List<Venue>,
     userLocation: LatLng?,
     hasLocationPermission: Boolean,
+    searchAreaAvailable: Boolean,
+    selectedMapItem: MapResultItem?,
     onRequestPermission: () -> Unit,
-    onEventClick: (String) -> Unit
+    onMapCenterChanged: (LatLng) -> Unit,
+    onSearchArea: () -> Unit,
+    onEventClick: (String) -> Unit,
+    onVenueClick: (String) -> Unit,
+    onMapItemSelected: (MapResultItem) -> Unit
 ) {
-    if (events.isEmpty()) {
+    if (events.isEmpty() && venues.isEmpty()) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(24.dp),
             contentAlignment = Alignment.Center
         ) {
-            EmptyState(message = "Haritada gösterecek etkinlik bulunmuyor.")
+            EmptyState(message = "Haritada gösterecek etkinlik veya mekan bulunmuyor.")
         }
         return
     }
 
-    val initialPosition = remember(userLocation, events) {
-        userLocation ?: events.firstOrNull()?.let { LatLng(it.latitude, it.longitude) } ?: LatLng(41.0082, 28.9784)
+    val initialPosition = remember(userLocation, events, venues) {
+        userLocation
+            ?: events.firstOrNull()?.let { LatLng(it.latitude, it.longitude) }
+            ?: venues.firstOrNull()?.let { LatLng(it.latitude, it.longitude) }
+            ?: LatLng(41.0082, 28.9784)
     }
     val cameraPositionState = rememberCameraPositionState()
 
     LaunchedEffect(initialPosition) {
         cameraPositionState.move(CameraUpdateFactory.newLatLngZoom(initialPosition, 11f))
+    }
+
+    LaunchedEffect(cameraPositionState) {
+        snapshotFlow { cameraPositionState.isMoving to cameraPositionState.position.target }
+            .collect { (isMoving, target) ->
+                if (!isMoving) {
+                    onMapCenterChanged(target)
+                }
+            }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -292,36 +434,265 @@ private fun NearbyMapContent(
                     state = MarkerState(position = LatLng(event.latitude, event.longitude)),
                     title = event.title,
                     snippet = buildString {
-                        append(event.locationName)
+                        append("Etkinlik • ${event.locationName}")
                         event.distanceKm?.let { append(" • ${String.format(Locale.US, "%.1f km", it)}") }
                     },
                     onClick = {
-                        onEventClick(event.id)
+                        onMapItemSelected(MapResultItem.EventItem(event))
+                        true
+                    }
+                )
+            }
+
+            venues.filter { it.latitude != 0.0 || it.longitude != 0.0 }.forEach { venue ->
+                Marker(
+                    state = MarkerState(position = LatLng(venue.latitude, venue.longitude)),
+                    title = venue.name,
+                    snippet = buildString {
+                        append("Mekan • ${venue.type}")
+                        venue.distanceKm?.let { append(" • ${String.format(Locale.US, "%.1f km", it)}") }
+                    },
+                    onClick = {
+                        onMapItemSelected(MapResultItem.VenueItem(venue))
                         true
                     }
                 )
             }
         }
 
-        if (!hasLocationPermission) {
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
-                tonalElevation = 4.dp,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(16.dp)
-                    .zIndex(1f)
-                    .clickable(onClick = onRequestPermission)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(16.dp)
+                .zIndex(1f),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (!hasLocationPermission) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
+                    tonalElevation = 4.dp,
+                    modifier = Modifier.clickable(onClick = onRequestPermission)
                 ) {
-                    Icon(Icons.Default.Place, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Spacer(modifier = Modifier.size(8.dp))
-                    Text("Yakın etkinlikleri görmek için konum izni ver")
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.Place, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(modifier = Modifier.size(8.dp))
+                        Text("Yakın sonuçlar için konum izni ver")
+                    }
                 }
+            }
+
+            if (searchAreaAvailable) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    contentColor = Color.White,
+                    tonalElevation = 8.dp,
+                    modifier = Modifier.clickable(onClick = onSearchArea)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.Map, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Bu bölgede ara", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        Surface(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(16.dp),
+            color = Color.Transparent
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                    tonalElevation = 6.dp
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        MapStatPill(
+                            icon = Icons.Default.SportsSoccer,
+                            label = "Etkinlik",
+                            value = events.size.toString(),
+                            modifier = Modifier.weight(1f)
+                        )
+                        MapStatPill(
+                            icon = Icons.Default.Storefront,
+                            label = "Mekan",
+                            value = venues.size.toString(),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                selectedMapItem?.let { item ->
+                    when (item) {
+                        is MapResultItem.EventItem -> SelectedEventMapCard(
+                            event = item.event,
+                            onClick = { onEventClick(item.event.id) }
+                        )
+                        is MapResultItem.VenueItem -> SelectedVenueMapCard(
+                            venue = item.venue,
+                            onClick = { onVenueClick(item.venue.id) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MapStatPill(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.background
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("$value $label", fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun SelectedEventMapCard(
+    event: Event,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 10.dp)
+    ) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .background(getCategoryColor(event.category).copy(alpha = 0.14f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CategoryIcon(category = event.category, tint = getCategoryColor(event.category), modifier = Modifier.size(18.dp))
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(event.title, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        "${event.locationName} • ${event.district}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                    )
+                }
+                Text(
+                    text = if (event.pricePerPerson == 0.0) "Ücretsiz" else "${event.pricePerPerson.toInt()} ₺",
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = buildString {
+                        append(event.startDate)
+                        event.distanceKm?.let { append(" • ${String.format(Locale.US, "%.1f km", it)}") }
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.68f)
+                )
+                Text("Detaya Git", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SelectedVenueMapCard(
+    venue: Venue,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 10.dp)
+    ) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.14f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.Storefront, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(venue.name, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        "${venue.type} • ${venue.district}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                    )
+                }
+                Text(
+                    text = "${venue.pricePerHour.toInt()} ₺",
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = buildString {
+                        append(if (venue.hasAvailableSlotToday) "Bugün müsait" else "Slotları kontrol et")
+                        venue.distanceKm?.let { append(" • ${String.format(Locale.US, "%.1f km", it)}") }
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.68f)
+                )
+                Text("Mekana Git", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             }
         }
     }
@@ -352,6 +723,7 @@ private fun String.isWeekendDate(): Boolean {
 private fun loadNearbyContent(
     context: android.content.Context,
     viewModel: AppViewModel,
+    radiusKm: Double,
     onLocationResolved: (LatLng) -> Unit
 ) {
     val fusedClient = LocationServices.getFusedLocationProviderClient(context)
@@ -363,12 +735,12 @@ private fun loadNearbyContent(
                 LatLng(41.0082, 28.9784)
             }
             onLocationResolved(resolved)
-            viewModel.refreshNearby(resolved.latitude, resolved.longitude)
+            viewModel.refreshNearby(resolved.latitude, resolved.longitude, radiusKm)
         }
         .addOnFailureListener {
             val fallback = LatLng(41.0082, 28.9784)
             onLocationResolved(fallback)
-            viewModel.refreshNearby(fallback.latitude, fallback.longitude)
+            viewModel.refreshNearby(fallback.latitude, fallback.longitude, radiusKm)
         }
 }
 
@@ -376,6 +748,18 @@ private fun hasAnyLocationPermission(context: android.content.Context): Boolean 
     val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
     val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
     return fine || coarse
+}
+
+private fun haversineKm(from: LatLng, to: LatLng): Double {
+    val earthRadiusKm = 6371.0
+    val dLat = Math.toRadians(to.latitude - from.latitude)
+    val dLon = Math.toRadians(to.longitude - from.longitude)
+    val lat1 = Math.toRadians(from.latitude)
+    val lat2 = Math.toRadians(to.latitude)
+
+    val a = sin(dLat / 2).pow(2.0) + sin(dLon / 2).pow(2.0) * cos(lat1) * cos(lat2)
+    val c = 2 * atan2(sqrt(a), sqrt(1 - a))
+    return earthRadiusKm * c
 }
 
 @Composable
@@ -444,7 +828,7 @@ fun ElevatedEventCard(
                 modifier = Modifier.padding(vertical = 8.dp)
             )
 
-            androidx.compose.material3.HorizontalDivider(
+            HorizontalDivider(
                 modifier = Modifier.padding(vertical = 8.dp),
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
             )

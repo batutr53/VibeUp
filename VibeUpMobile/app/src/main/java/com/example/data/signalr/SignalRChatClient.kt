@@ -4,6 +4,7 @@ import android.util.Log
 import com.example.data.api.ChatSignalRMessagePayloadDto
 import com.example.data.api.ChatReadSignalRPayloadDto
 import com.example.data.api.MessageDeletedSignalRPayloadDto
+import com.example.data.api.PinnedMessageChangedSignalRPayloadDto
 import com.example.data.api.UserTypingSignalRPayloadDto
 import com.example.domain.model.ChatMessage
 import com.example.data.mapper.toDomain
@@ -19,6 +20,7 @@ import kotlinx.coroutines.launch
 
 data class MessageDeletedEvent(val chatRoomId: String, val messageId: String)
 data class TypingEvent(val chatRoomId: String, val userId: String, val fullName: String, val isTyping: Boolean)
+data class PinnedMessageChangedEvent(val chatRoomId: String, val message: ChatMessage?)
 
 class SignalRChatClient(
     private val hubUrl: String = "http://31.42.127.25/hubs/chat"
@@ -32,12 +34,14 @@ class SignalRChatClient(
     private val _messageDeleted = MutableSharedFlow<MessageDeletedEvent>(extraBufferCapacity = 10)
     private val _chatRead = MutableSharedFlow<String>(extraBufferCapacity = 10) // Emits chatRoomId
     private val _typingEvents = MutableSharedFlow<TypingEvent>(extraBufferCapacity = 20)
+    private val _pinnedMessageChanged = MutableSharedFlow<PinnedMessageChangedEvent>(extraBufferCapacity = 10)
 
     fun observeMessages(): Flow<ChatMessage> = _messages.asSharedFlow()
     fun observeUpdatedMessages(): Flow<ChatMessage> = _updatedMessages.asSharedFlow()
     fun observeMessageDeleted(): Flow<MessageDeletedEvent> = _messageDeleted.asSharedFlow()
     fun observeChatRead(): Flow<String> = _chatRead.asSharedFlow()
     fun observeTyping(): Flow<TypingEvent> = _typingEvents.asSharedFlow()
+    fun observePinnedMessageChanged(): Flow<PinnedMessageChangedEvent> = _pinnedMessageChanged.asSharedFlow()
 
     fun connect(accessToken: String, userId: String) {
         if (hubConnection != null) {
@@ -82,6 +86,17 @@ class SignalRChatClient(
                     _chatRead.emit(payload.chatRoomId)
                 }
             }, ChatReadSignalRPayloadDto::class.java)
+
+            hubConnection?.on("PinnedMessageChanged", { payload ->
+                scope.launch {
+                    _pinnedMessageChanged.emit(
+                        PinnedMessageChangedEvent(
+                            chatRoomId = payload.chatRoomId,
+                            message = payload.pinnedMessage?.toDomain(currentUserId)
+                        )
+                    )
+                }
+            }, PinnedMessageChangedSignalRPayloadDto::class.java)
 
             hubConnection?.on("UserTyping", { payload ->
                 scope.launch {

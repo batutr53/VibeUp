@@ -253,6 +253,8 @@ fun MessageBubble(
     onDeleteClick: () -> Unit,
     onEditClick: () -> Unit,
     onReplyClick: () -> Unit,
+    onPinClick: () -> Unit,
+    canPinMessage: Boolean,
     modifier: Modifier = Modifier
 ) {
     when (message.type.lowercase()) {
@@ -263,7 +265,15 @@ fun MessageBubble(
             AnnouncementMessageCard(text = message.text, senderName = message.senderFullName, modifier = modifier)
         }
         else -> {
-            NormalMessageBubble(message = message, onDeleteClick = onDeleteClick, onEditClick = onEditClick, onReplyClick = onReplyClick, modifier = modifier)
+            NormalMessageBubble(
+                message = message,
+                onDeleteClick = onDeleteClick,
+                onEditClick = onEditClick,
+                onReplyClick = onReplyClick,
+                onPinClick = onPinClick,
+                canPinMessage = canPinMessage,
+                modifier = modifier
+            )
         }
     }
 }
@@ -274,6 +284,8 @@ fun NormalMessageBubble(
     onDeleteClick: () -> Unit,
     onEditClick: () -> Unit,
     onReplyClick: () -> Unit,
+    onPinClick: () -> Unit,
+    canPinMessage: Boolean,
     modifier: Modifier = Modifier
 ) {
     val bubbleColor = if (message.isMine) {
@@ -380,6 +392,18 @@ fun NormalMessageBubble(
                         style = MaterialTheme.typography.bodyMedium,
                         color = textColor
                     )
+                    if (!message.attachmentUrl.isNullOrBlank() && message.type.lowercase() == "image") {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        AsyncImage(
+                            model = message.attachmentUrl,
+                            contentDescription = "Görsel mesaj",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(180.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(2.dp))
@@ -436,6 +460,15 @@ fun NormalMessageBubble(
                     onClick = {
                         showDeleteMenu = false
                         onReplyClick()
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text("Sabit Mesaj Yap") },
+                    leadingIcon = { Icon(Icons.Default.PushPin, contentDescription = null) },
+                    enabled = canPinMessage && !message.isDeleted && message.type.lowercase() != "system",
+                    onClick = {
+                        showDeleteMenu = false
+                        onPinClick()
                     }
                 )
                 DropdownMenuItem(
@@ -538,8 +571,11 @@ fun ChatInputBar(
     maxLength: Int = 1000,
     isReadOnly: Boolean = false,
     canSendMessage: Boolean = true,
+    canManageRoom: Boolean = false,
     isSending: Boolean = false,
     errorText: String? = null,
+    onAttachClick: () -> Unit = {},
+    onAnnouncementClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val showCounter = value.length >= 900
@@ -614,6 +650,17 @@ fun ChatInputBar(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth()
         ) {
+            IconButton(
+                onClick = onAttachClick,
+                enabled = !isDisabled && !isSending,
+                colors = IconButtonDefaults.iconButtonColors(
+                    contentColor = MaterialTheme.colorScheme.primary,
+                    disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
+                )
+            ) {
+                Icon(Icons.Default.Image, contentDescription = "Görsel Ekle")
+            }
+
             TextField(
                 value = value,
                 onValueChange = onValueChange,
@@ -655,6 +702,20 @@ fun ChatInputBar(
 
             Spacer(modifier = Modifier.width(8.dp))
 
+            if (canManageRoom) {
+                IconButton(
+                    onClick = onAnnouncementClick,
+                    enabled = !isSending,
+                    colors = IconButtonDefaults.iconButtonColors(
+                        contentColor = MaterialTheme.colorScheme.secondary
+                    )
+                ) {
+                    Icon(Icons.Default.Campaign, contentDescription = "Duyuru Gönder")
+                }
+
+                Spacer(modifier = Modifier.width(4.dp))
+            }
+
             IconButton(
                 onClick = onSendClick,
                 enabled = !isDisabled && value.isNotBlank() && !isSending && value.length <= maxLength,
@@ -679,6 +740,53 @@ fun ChatInputBar(
                         imageVector = Icons.Default.Send,
                         contentDescription = "Gönder"
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun PinnedMessageBanner(
+    message: ChatMessage,
+    canManageRoom: Boolean,
+    onUnpinClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.Default.PushPin,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.secondary
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Sabit Mesaj",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+                Text(
+                    text = message.text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (canManageRoom) {
+                IconButton(onClick = onUnpinClick) {
+                    Icon(Icons.Default.Close, contentDescription = "Sabitlemeyi kaldır")
                 }
             }
         }

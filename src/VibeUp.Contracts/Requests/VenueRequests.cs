@@ -42,3 +42,22 @@ public sealed class CreateVenueSlotRequest
     public DateTime EndTime { get; set; }
     public decimal Price { get; set; }
 }
+
+public sealed class VenueOwnerReservationQueryRequest : PagedRequest
+{
+    public Guid? VenueId { get; set; }
+    public string? Status { get; set; }
+    public DateTime? Date { get; set; }
+    public bool? OnlyUpcoming { get; set; }
+}
+
+public sealed class VenueOwnerCalendarQueryRequest
+{
+    public int Year { get; set; }
+    public int Month { get; set; }
+}
+
+public sealed class SetVenueSlotAvailabilityRequest
+{
+    public bool IsAvailable { get; set; }
+}

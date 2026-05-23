@@ -14,11 +14,16 @@ public sealed class ChatRoom : AuditableEntity
     public bool IsReadOnly { get; set; }
     public string? LastMessageText { get; set; }
     public DateTime? LastMessageAt { get; set; }
+    public Guid? PinnedMessageId { get; set; }
+    public Guid? PinnedByUserId { get; set; }
+    public DateTime? PinnedAt { get; set; }
 
     public Event? Event { get; set; }
     public Team? Team { get; set; }
     public Reservation? Reservation { get; set; }
     public User CreatedByUser { get; set; } = null!;
+    public User? PinnedByUser { get; set; }
+    public ChatMessage? PinnedMessage { get; set; }
     public ICollection<ChatMember> Members { get; set; } = new List<ChatMember>();
     public ICollection<ChatMessage> Messages { get; set; } = new List<ChatMessage>();
 }

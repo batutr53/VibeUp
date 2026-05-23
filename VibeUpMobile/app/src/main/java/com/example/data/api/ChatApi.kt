@@ -3,10 +3,14 @@ package com.example.data.api
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.Multipart
+import retrofit2.http.Part
 import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
+import okhttp3.MultipartBody
+import okhttp3.RequestBody
 
 interface ChatApi {
     @GET("api/chats/my")
@@ -32,12 +36,38 @@ interface ChatApi {
         @Body request: SendChatMessageRequestDto
     ): ApiResponse<ChatMessageDto>
 
+    @Multipart
+    @POST("api/chats/{chatRoomId}/attachments")
+    suspend fun sendAttachment(
+        @Path("chatRoomId") chatRoomId: String,
+        @Part file: MultipartBody.Part,
+        @Part("text") text: RequestBody?,
+        @Part("replyToMessageId") replyToMessageId: RequestBody?
+    ): ApiResponse<ChatMessageDto>
+
+    @POST("api/chats/{chatRoomId}/announcements")
+    suspend fun createAnnouncement(
+        @Path("chatRoomId") chatRoomId: String,
+        @Body request: CreateChatAnnouncementRequestDto
+    ): ApiResponse<ChatMessageDto>
+
     @PUT("api/chats/{chatRoomId}/messages/{messageId}")
     suspend fun updateMessage(
         @Path("chatRoomId") chatRoomId: String,
         @Path("messageId") messageId: String,
         @Body request: UpdateChatMessageRequestDto
     ): ApiResponse<ChatMessageDto>
+
+    @POST("api/chats/{chatRoomId}/pin-message/{messageId}")
+    suspend fun pinMessage(
+        @Path("chatRoomId") chatRoomId: String,
+        @Path("messageId") messageId: String
+    ): ApiResponse<ChatMessageDto?>
+
+    @DELETE("api/chats/{chatRoomId}/pin-message")
+    suspend fun unpinMessage(
+        @Path("chatRoomId") chatRoomId: String
+    ): ApiResponse<Unit?>
 
     @POST("api/chats/{chatRoomId}/mark-as-read")
     suspend fun markAsRead(
@@ -87,9 +117,12 @@ data class ChatRoomDetailDto(
     val isActive: Boolean,
     val isReadOnly: Boolean,
     val canSendMessage: Boolean,
+    val canManageRoom: Boolean,
+    val currentUserRole: String?,
     val members: List<ChatMemberDto>?,
     val lastMessageText: String?,
-    val lastMessageAt: String?
+    val lastMessageAt: String?,
+    val pinnedMessage: ChatMessageDto?
 )
 
 data class ChatMemberDto(
@@ -132,6 +165,11 @@ data class UpdateChatMessageRequestDto(
     val text: String
 )
 
+data class CreateChatAnnouncementRequestDto(
+    val text: String,
+    val pinToTop: Boolean
+)
+
 data class MarkChatAsReadRequestDto(
     val lastReadMessageId: String
 )
@@ -151,6 +189,11 @@ data class ChatReadSignalRPayloadDto(
     val chatRoomId: String,
     val userId: String,
     val lastReadMessageId: String
+)
+
+data class PinnedMessageChangedSignalRPayloadDto(
+    val chatRoomId: String,
+    val pinnedMessage: ChatMessageDto?
 )
 
 data class UserTypingSignalRPayloadDto(

@@ -73,6 +73,7 @@ class ChatDetailViewModel(
     private var deletedJob: Job? = null
     private var typingJob: Job? = null
     private var readJob: Job? = null
+    private var pinnedJob: Job? = null
 
     // Typing emission throttle job
     private var typingThrottleJob: Job? = null
@@ -225,6 +226,95 @@ class ChatDetailViewModel(
         }
     }
 
+    fun sendImageMessage(
+        bytes: ByteArray,
+        fileName: String,
+        mimeType: String
+    ) {
+        val roomId = activeRoomId ?: return
+        _isSending.value = true
+        _messageTextError.value = null
+
+        viewModelScope.launch {
+            stopTyping()
+            val replyToMessageId = _replyingToMessage.value?.id
+            when (val result = chatRepository.sendImageMessage(
+                chatRoomId = roomId,
+                bytes = bytes,
+                fileName = fileName,
+                mimeType = mimeType,
+                text = _messageText.value.trim().ifBlank { null },
+                replyToMessageId = replyToMessageId
+            )) {
+                is NetworkResult.Success -> {
+                    onNewSignalRMessage(result.data)
+                    _messageText.value = ""
+                    _replyingToMessage.value = null
+                    _editingMessage.value = null
+                    _isSending.value = false
+                }
+                is NetworkResult.Error -> {
+                    _errorMessage.value = result.message ?: "Görsel gönderilemedi."
+                    _isSending.value = false
+                }
+                NetworkResult.Loading -> Unit
+            }
+        }
+    }
+
+    fun createAnnouncement(text: String, pinToTop: Boolean) {
+        val roomId = activeRoomId ?: return
+        if (text.isBlank()) {
+            _errorMessage.value = "Duyuru boş olamaz."
+            return
+        }
+
+        _isSending.value = true
+        viewModelScope.launch {
+            when (val result = chatRepository.createAnnouncement(roomId, text.trim(), pinToTop)) {
+                is NetworkResult.Success -> {
+                    onNewSignalRMessage(result.data)
+                    _isSending.value = false
+                }
+                is NetworkResult.Error -> {
+                    _errorMessage.value = result.message ?: "Duyuru gönderilemedi."
+                    _isSending.value = false
+                }
+                NetworkResult.Loading -> Unit
+            }
+        }
+    }
+
+    fun pinMessage(messageId: String) {
+        val roomId = activeRoomId ?: return
+        viewModelScope.launch {
+            when (val result = chatRepository.pinMessage(roomId, messageId)) {
+                is NetworkResult.Success -> {
+                    _chatRoom.value = _chatRoom.value?.copy(pinnedMessage = result.data)
+                }
+                is NetworkResult.Error -> {
+                    _errorMessage.value = result.message ?: "Mesaj sabitlenemedi."
+                }
+                NetworkResult.Loading -> Unit
+            }
+        }
+    }
+
+    fun unpinMessage() {
+        val roomId = activeRoomId ?: return
+        viewModelScope.launch {
+            when (val result = chatRepository.unpinMessage(roomId)) {
+                is NetworkResult.Success -> {
+                    _chatRoom.value = _chatRoom.value?.copy(pinnedMessage = null)
+                }
+                is NetworkResult.Error -> {
+                    _errorMessage.value = result.message ?: "Sabit mesaj kaldırılamadı."
+                }
+                NetworkResult.Loading -> Unit
+            }
+        }
+    }
+
     fun startEditing(message: ChatMessage) {
         if (!message.isMine || message.isDeleted || message.type.lowercase() != "text") {
             return
@@ -292,6 +382,7 @@ class ChatDetailViewModel(
         deletedJob?.cancel()
         typingJob?.cancel()
         readJob?.cancel()
+        pinnedJob?.cancel()
 
         // 1. Live Messages
         messagesJob = viewModelScope.launch {
@@ -355,6 +446,14 @@ class ChatDetailViewModel(
                 }
             }
         }
+
+        pinnedJob = viewModelScope.launch {
+            signalRChatClient.observePinnedMessageChanged().collect { event ->
+                if (event.chatRoomId == chatRoomId) {
+                    _chatRoom.value = _chatRoom.value?.copy(pinnedMessage = event.message)
+                }
+            }
+        }
     }
 
     fun onNewSignalRMessage(message: ChatMessage) {
@@ -383,6 +482,7 @@ class ChatDetailViewModel(
         deletedJob?.cancel()
         typingJob?.cancel()
         readJob?.cancel()
+        pinnedJob?.cancel()
         typingThrottleJob?.cancel()
     }
 

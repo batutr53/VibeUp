@@ -19,6 +19,7 @@ public interface IProfileService
     Task<UserResponse> GetMyProfileAsync(CancellationToken cancellationToken = default);
     Task<UserResponse> UpdateMyProfileAsync(UpdateProfileRequest request, CancellationToken cancellationToken = default);
     Task<UserResponse> GetByIdAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task<PagedResult<UserResponse>> SearchAsync(string? query, int page, int pageSize, CancellationToken cancellationToken = default);
 }
 
 public interface ICategoryService
@@ -110,10 +111,14 @@ public interface IChatService
     Task<ApiResponse<ChatRoomDetailResponse>> GetChatRoomDetailAsync(Guid chatRoomId, CancellationToken cancellationToken = default);
     Task<ApiResponse<PagedResponse<ChatMessageResponse>>> GetMessagesAsync(Guid chatRoomId, ChatMessagesQuery query, CancellationToken cancellationToken = default);
     Task<ApiResponse<ChatMessageResponse>> SendMessageAsync(Guid chatRoomId, SendChatMessageRequest request, CancellationToken cancellationToken = default);
+    Task<ApiResponse<ChatMessageResponse>> SendAttachmentAsync(Guid chatRoomId, Stream stream, string fileName, string contentType, SendChatAttachmentRequest request, CancellationToken cancellationToken = default);
+    Task<ApiResponse<ChatMessageResponse>> CreateAnnouncementAsync(Guid chatRoomId, CreateChatAnnouncementRequest request, CancellationToken cancellationToken = default);
     Task<ApiResponse<ChatMessageResponse>> UpdateMessageAsync(Guid chatRoomId, Guid messageId, UpdateChatMessageRequest request, CancellationToken cancellationToken = default);
     Task<ApiResponse<object?>> MarkAsReadAsync(Guid chatRoomId, MarkChatAsReadRequest request, CancellationToken cancellationToken = default);
     Task<ApiResponse<object?>> MuteAsync(Guid chatRoomId, CancellationToken cancellationToken = default);
     Task<ApiResponse<object?>> UnmuteAsync(Guid chatRoomId, CancellationToken cancellationToken = default);
+    Task<ApiResponse<ChatMessageResponse?>> PinMessageAsync(Guid chatRoomId, Guid messageId, CancellationToken cancellationToken = default);
+    Task<ApiResponse<object?>> UnpinMessageAsync(Guid chatRoomId, CancellationToken cancellationToken = default);
     Task<ApiResponse<object?>> DeleteMessageAsync(Guid chatRoomId, Guid messageId, CancellationToken cancellationToken = default);
 }
 
@@ -132,4 +137,9 @@ public interface IChatAutomationService
 public interface IVenueOwnerService
 {
     Task<VenueOwnerDashboardResponse> GetDashboardAsync(CancellationToken cancellationToken = default);
+    Task<PagedResult<VenueOwnerReservationListItemResponse>> GetReservationsAsync(VenueOwnerReservationQueryRequest request, CancellationToken cancellationToken = default);
+    Task<IReadOnlyCollection<VenueOwnerCalendarDayResponse>> GetCalendarAsync(VenueOwnerCalendarQueryRequest request, CancellationToken cancellationToken = default);
+    Task<IReadOnlyCollection<VenueSlotResponse>> GetSlotsAsync(Guid venueId, VenueAvailabilityQueryRequest request, CancellationToken cancellationToken = default);
+    Task<IReadOnlyCollection<VenueSlotResponse>> CreateSlotAsync(Guid venueId, CreateVenueSlotRequest request, CancellationToken cancellationToken = default);
+    Task<IReadOnlyCollection<VenueSlotResponse>> SetSlotAvailabilityAsync(Guid slotId, SetVenueSlotAvailabilityRequest request, CancellationToken cancellationToken = default);
 }

@@ -43,4 +43,11 @@ public sealed class ChatRealtimeNotifier : IChatRealtimeNotifier
             UserId = userId,
             LastReadMessageId = lastReadMessageId
         }, cancellationToken);
+
+    public Task PublishPinnedMessageChangedAsync(Guid chatRoomId, ChatMessageResponse? message, CancellationToken cancellationToken = default)
+        => _hubContext.Clients.Group(chatRoomId.ToString()).SendAsync("PinnedMessageChanged", new ChatPinnedMessageChangedPayload
+        {
+            ChatRoomId = chatRoomId,
+            PinnedMessage = message
+        }, cancellationToken);
 }

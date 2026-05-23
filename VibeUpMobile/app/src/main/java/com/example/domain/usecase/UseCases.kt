@@ -57,8 +57,18 @@ class LeaveEventWaitlistUseCase(private val repository: AppRepository) {
         repository.leaveEventWaitlist(eventId)
 }
 
+class SearchUsersUseCase(private val repository: AppRepository) {
+    suspend operator fun invoke(query: String, page: Int = 1, pageSize: Int = 20): Result<List<User>> =
+        repository.searchUsers(query, page, pageSize)
+}
+
 class GetMyInvitationsUseCase(private val repository: AppRepository) {
     suspend operator fun invoke(): Result<List<EventInvitation>> = repository.getMyInvitations()
+}
+
+class InviteToEventUseCase(private val repository: AppRepository) {
+    suspend operator fun invoke(eventId: String, invitedUserId: String, message: String?): Result<EventInvitation> =
+        repository.inviteToEvent(eventId, invitedUserId, message)
 }
 
 class AcceptInvitationUseCase(private val repository: AppRepository) {
@@ -117,4 +127,34 @@ class CreateReservationUseCase(private val repository: AppRepository) {
 
 class GetVenueOwnerDashboardUseCase(private val repository: AppRepository) {
     suspend operator fun invoke(): Result<VenueOwnerDashboard> = repository.getVenueOwnerDashboard()
+}
+
+class GetVenueOwnerReservationsUseCase(private val repository: AppRepository) {
+    suspend operator fun invoke(
+        venueId: String? = null,
+        status: String? = null,
+        date: String? = null,
+        onlyUpcoming: Boolean? = null
+    ): Result<List<VenueOwnerReservationOperation>> =
+        repository.getVenueOwnerReservations(venueId, status, date, onlyUpcoming)
+}
+
+class GetVenueOwnerCalendarUseCase(private val repository: AppRepository) {
+    suspend operator fun invoke(year: Int, month: Int): Result<List<VenueOwnerCalendarDay>> =
+        repository.getVenueOwnerCalendar(year, month)
+}
+
+class GetVenueOwnerSlotsUseCase(private val repository: AppRepository) {
+    suspend operator fun invoke(venueId: String, date: String? = null): Result<List<VenueSlot>> =
+        repository.getVenueOwnerSlots(venueId, date)
+}
+
+class CreateVenueOwnerSlotUseCase(private val repository: AppRepository) {
+    suspend operator fun invoke(venueId: String, startTimeIso: String, endTimeIso: String, price: Double): Result<List<VenueSlot>> =
+        repository.createVenueOwnerSlot(venueId, startTimeIso, endTimeIso, price)
+}
+
+class SetVenueOwnerSlotAvailabilityUseCase(private val repository: AppRepository) {
+    suspend operator fun invoke(slotId: String, isAvailable: Boolean): Result<List<VenueSlot>> =
+        repository.setVenueOwnerSlotAvailability(slotId, isAvailable)
 }

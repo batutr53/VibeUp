@@ -28,6 +28,7 @@ import com.example.presentation.components.RatingBadge
 import com.example.presentation.components.TrustScoreBadge
 import com.example.presentation.components.getCategoryColor
 import com.example.presentation.viewmodel.AppViewModel
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -41,8 +42,16 @@ fun EventDetailScreen(
     val appContainer = (context.applicationContext as VibeUpApp).container
     val currentUser by viewModel.currentUser.collectAsState()
     val joinStatus by viewModel.joinStatus.collectAsState()
+    val inviteCandidates by viewModel.inviteCandidates.collectAsState()
+    val isSearchingInviteCandidates by viewModel.isSearchingInviteCandidates.collectAsState()
+    val inviteFeedback by viewModel.inviteFeedback.collectAsState()
+    val isSendingInvite by viewModel.isSendingInvite.collectAsState()
 
     var chatRoomId by remember(eventId) { mutableStateOf<String?>(null) }
+    var showInviteSheet by remember { mutableStateOf(false) }
+    var inviteQuery by remember { mutableStateOf("") }
+    var inviteMessage by remember { mutableStateOf("") }
+    var selectedInviteUserId by remember { mutableStateOf<String?>(null) }
 
     val event by produceState<Event?>(initialValue = null, eventId, joinStatus) {
         value = viewModel.getEventDetail(eventId)
@@ -53,6 +62,13 @@ fun EventDetailScreen(
         joinStatus?.let {
             Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
             viewModel.clearJoinStatus()
+        }
+    }
+
+    LaunchedEffect(inviteFeedback) {
+        inviteFeedback?.let {
+            Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
+            viewModel.clearInviteFeedback()
         }
     }
 
@@ -82,8 +98,27 @@ fun EventDetailScreen(
     }
     val isFull = remember(eventDetail) { eventDetail.currentParticipants >= eventDetail.maxParticipants }
     val isInWaitlist = remember(eventDetail) { eventDetail.isInWaitlistByCurrentUser }
+    val availableInviteCandidates = remember(inviteCandidates, eventDetail) {
+        inviteCandidates.filterNot { candidate ->
+            candidate.id == eventDetail.organizerId || eventDetail.participantIds.contains(candidate.id)
+        }
+    }
 
     val themeColor = getCategoryColor(eventDetail.category)
+
+    LaunchedEffect(showInviteSheet, inviteQuery) {
+        if (!showInviteSheet) return@LaunchedEffect
+        val normalized = inviteQuery.trim()
+        if (normalized.length < 2) {
+            viewModel.clearInviteCandidates()
+            return@LaunchedEffect
+        }
+
+        delay(350)
+        if (normalized == inviteQuery.trim()) {
+            viewModel.searchInviteCandidates(normalized)
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -478,6 +513,55 @@ fun EventDetailScreen(
                     }
                 }
 
+                if (isOrganizer) {
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = themeColor.copy(alpha = 0.08f)
+                        ),
+                        shape = RoundedCornerShape(20.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(18.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Katılımcı Davet Et",
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                                    )
+                                    Text(
+                                        text = "İstediğin kullanıcıyı arayıp etkinliğe doğrudan davet gönderebilirsin.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.68f),
+                                        modifier = Modifier.padding(top = 4.dp)
+                                    )
+                                }
+                                FilledTonalButton(
+                                    onClick = {
+                                        showInviteSheet = true
+                                        inviteQuery = ""
+                                        inviteMessage = ""
+                                        selectedInviteUserId = null
+                                        viewModel.clearInviteCandidates()
+                                    },
+                                    colors = ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = themeColor.copy(alpha = 0.16f),
+                                        contentColor = themeColor
+                                    )
+                                ) {
+                                    Icon(Icons.Default.PersonAddAlt1, contentDescription = null)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Davet Et", fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // 5. Active Participants Roster
                 Spacer(modifier = Modifier.height(24.dp))
                 Text(
@@ -547,5 +631,198 @@ fun EventDetailScreen(
                 Spacer(modifier = Modifier.height(40.dp))
             }
         }
+    }
+
+    if (showInviteSheet) {
+        ModalBottomSheet(
+            onDismissRequest = {
+                showInviteSheet = false
+                viewModel.clearInviteCandidates()
+            },
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
+            ) {
+                Text(
+                    text = "Etkinliğe Davet Gönder",
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold)
+                )
+                Text(
+                    text = "Kullanıcı ara, seç ve istersen kısa bir not ekle.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                    modifier = Modifier.padding(top = 6.dp, bottom = 16.dp)
+                )
+
+                OutlinedTextField(
+                    value = inviteQuery,
+                    onValueChange = {
+                        inviteQuery = it
+                        selectedInviteUserId = null
+                    },
+                    label = { Text("İsim, e-posta veya telefon ara") },
+                    singleLine = true,
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp)
+                )
+
+                OutlinedTextField(
+                    value = inviteMessage,
+                    onValueChange = { inviteMessage = it.take(180) },
+                    label = { Text("Davet notu (opsiyonel)") },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp),
+                    minLines = 3,
+                    maxLines = 4,
+                    shape = RoundedCornerShape(18.dp)
+                )
+
+                Text(
+                    text = "${inviteMessage.length}/180",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                    modifier = Modifier
+                        .align(Alignment.End)
+                        .padding(top = 6.dp)
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                when {
+                    inviteQuery.trim().length < 2 -> {
+                        InviteHintCard("Aramaya başlamak için en az 2 karakter yaz.")
+                    }
+                    isSearchingInviteCandidates -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 24.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator()
+                        }
+                    }
+                    availableInviteCandidates.isEmpty() -> {
+                        InviteHintCard("Davet edilebilecek eşleşen kullanıcı bulunamadı.")
+                    }
+                    else -> {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            availableInviteCandidates.take(8).forEach { user ->
+                                val isSelected = selectedInviteUserId == user.id
+                                Card(
+                                    onClick = { selectedInviteUserId = user.id },
+                                    shape = RoundedCornerShape(18.dp),
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = if (isSelected) {
+                                            themeColor.copy(alpha = 0.12f)
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f)
+                                        }
+                                    ),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(14.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(42.dp)
+                                                .background(themeColor.copy(alpha = 0.14f), CircleShape),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = user.fullName.take(1),
+                                                color = themeColor,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(user.fullName, fontWeight = FontWeight.Bold)
+                                            Text(
+                                                text = user.email.ifBlank { user.phone },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                                            )
+                                        }
+                                        if (isSelected) {
+                                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = themeColor)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(18.dp))
+
+                Button(
+                    onClick = {
+                        val selectedUserId = selectedInviteUserId ?: return@Button
+                        viewModel.sendEventInvitation(
+                            eventId = eventDetail.id,
+                            invitedUserId = selectedUserId,
+                            message = inviteMessage
+                        ) {
+                            showInviteSheet = false
+                            inviteQuery = ""
+                            inviteMessage = ""
+                            selectedInviteUserId = null
+                            viewModel.clearInviteCandidates()
+                        }
+                    },
+                    enabled = selectedInviteUserId != null && !isSendingInvite,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = themeColor,
+                        contentColor = Color.White
+                    ),
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                ) {
+                    if (isSendingInvite) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = Color.White
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                    } else {
+                        Icon(Icons.Default.Send, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    Text("Daveti Gönder", fontWeight = FontWeight.Bold)
+                }
+
+                Spacer(modifier = Modifier.height(24.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun InviteHintCard(text: String) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+        ),
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            text = text,
+            modifier = Modifier.padding(16.dp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }

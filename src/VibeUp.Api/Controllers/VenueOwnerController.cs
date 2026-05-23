@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using VibeUp.Application.Abstractions;
 using VibeUp.Contracts.Common;
+using VibeUp.Contracts.Requests;
 using VibeUp.Contracts.Responses;
 
 namespace VibeUp.Api.Controllers;
@@ -20,4 +21,37 @@ public sealed class VenueOwnerController : BaseApiController
     [HttpGet("dashboard")]
     public async Task<ActionResult<ApiResponse<VenueOwnerDashboardResponse>>> Dashboard(CancellationToken cancellationToken)
         => OkResponse(await _venueOwnerService.GetDashboardAsync(cancellationToken), "Venue owner paneli getirildi");
+
+    [HttpGet("reservations")]
+    public async Task<ActionResult<ApiResponse<PagedResponse<VenueOwnerReservationListItemResponse>>>> Reservations(
+        [FromQuery] VenueOwnerReservationQueryRequest request,
+        CancellationToken cancellationToken)
+        => OkResponse((await _venueOwnerService.GetReservationsAsync(request, cancellationToken)).ToResponse(), "Mekan rezervasyonlari listelendi");
+
+    [HttpGet("calendar")]
+    public async Task<ActionResult<ApiResponse<IReadOnlyCollection<VenueOwnerCalendarDayResponse>>>> Calendar(
+        [FromQuery] VenueOwnerCalendarQueryRequest request,
+        CancellationToken cancellationToken)
+        => OkResponse(await _venueOwnerService.GetCalendarAsync(request, cancellationToken), "Mekan takvim ozeti getirildi");
+
+    [HttpGet("venues/{venueId:guid}/slots")]
+    public async Task<ActionResult<ApiResponse<IReadOnlyCollection<VenueSlotResponse>>>> Slots(
+        Guid venueId,
+        [FromQuery] VenueAvailabilityQueryRequest request,
+        CancellationToken cancellationToken)
+        => OkResponse(await _venueOwnerService.GetSlotsAsync(venueId, request, cancellationToken), "Mekan slotlari getirildi");
+
+    [HttpPost("venues/{venueId:guid}/slots")]
+    public async Task<ActionResult<ApiResponse<IReadOnlyCollection<VenueSlotResponse>>>> CreateSlot(
+        Guid venueId,
+        [FromBody] CreateVenueSlotRequest request,
+        CancellationToken cancellationToken)
+        => OkResponse(await _venueOwnerService.CreateSlotAsync(venueId, request, cancellationToken), "Mekan slotu olusturuldu");
+
+    [HttpPost("slots/{slotId:guid}/availability")]
+    public async Task<ActionResult<ApiResponse<IReadOnlyCollection<VenueSlotResponse>>>> SetSlotAvailability(
+        Guid slotId,
+        [FromBody] SetVenueSlotAvailabilityRequest request,
+        CancellationToken cancellationToken)
+        => OkResponse(await _venueOwnerService.SetSlotAvailabilityAsync(slotId, request, cancellationToken), "Slot durumu guncellendi");
 }

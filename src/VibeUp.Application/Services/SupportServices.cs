@@ -9,6 +9,7 @@ using FluentValidation;
 using Mapster;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using System.Runtime.InteropServices;
 
 namespace VibeUp.Application.Services;
 
@@ -391,14 +392,27 @@ public sealed class VenueOwnerService : ServiceBase, IVenueOwnerService
     private readonly IRepository<Venue> _venues;
     private readonly IRepository<VenueSlot> _slots;
     private readonly IRepository<Reservation> _reservations;
+    private readonly IRepository<User> _users;
     private readonly ICurrentUserService _currentUserService;
+    private readonly IUnitOfWork _unitOfWork;
+    private readonly IValidator<CreateVenueSlotRequest> _slotValidator;
 
-    public VenueOwnerService(IRepository<Venue> venues, IRepository<VenueSlot> slots, IRepository<Reservation> reservations, ICurrentUserService currentUserService)
+    public VenueOwnerService(
+        IRepository<Venue> venues,
+        IRepository<VenueSlot> slots,
+        IRepository<Reservation> reservations,
+        IRepository<User> users,
+        ICurrentUserService currentUserService,
+        IUnitOfWork unitOfWork,
+        IValidator<CreateVenueSlotRequest> slotValidator)
     {
         _venues = venues;
         _slots = slots;
         _reservations = reservations;
+        _users = users;
         _currentUserService = currentUserService;
+        _unitOfWork = unitOfWork;
+        _slotValidator = slotValidator;
     }
 
     public async Task<VenueOwnerDashboardResponse> GetDashboardAsync(CancellationToken cancellationToken = default)
@@ -416,8 +430,10 @@ public sealed class VenueOwnerService : ServiceBase, IVenueOwnerService
             .Select(x => x.Id)
             .ToListAsync(cancellationToken);
 
-        var today = DateTime.UtcNow.Date;
+        var now = DateTime.UtcNow;
+        var today = now.Date;
         var monthStart = new DateTime(today.Year, today.Month, 1);
+        var trendStart = today.AddDays(-6);
         var reservations = await _reservations.Query()
             .AsNoTracking()
             .Include(x => x.Venue)
@@ -431,14 +447,66 @@ public sealed class VenueOwnerService : ServiceBase, IVenueOwnerService
             .Where(x => x.OwnerUserId == userId)
             .ToListAsync(cancellationToken);
 
+        var totalSlots = venues.SelectMany(x => x.Slots).Count();
+        var reservedSlots = venues.SelectMany(x => x.Slots).Count(x => x.IsReserved);
+        var averageOccupancyRate = totalSlots == 0
+            ? 0
+            : Math.Round((decimal)reservedSlots / totalSlots * 100m, 1);
+
+        var revenueTrend = Enumerable.Range(0, 7)
+            .Select(offset =>
+            {
+                var day = trendStart.AddDays(offset);
+                return new VenueOwnerRevenuePointResponse
+                {
+                    Label = day.ToString("dd MMM"),
+                    Revenue = reservations
+                        .Where(x => x.StartTime.Date == day && x.PaymentStatus == PaymentStatus.Paid)
+                        .Sum(x => x.TotalAmount)
+                };
+            })
+            .ToList();
+
+        var statusBreakdown = reservations
+            .GroupBy(x => x.Status)
+            .Select(group => new VenueOwnerStatusBreakdownResponse
+            {
+                Status = group.Key.ToString(),
+                Count = group.Count()
+            })
+            .OrderByDescending(x => x.Count)
+            .ToList();
+
+        var topVenue = reservations
+            .Where(x => x.PaymentStatus == PaymentStatus.Paid)
+            .GroupBy(x => new { x.VenueId, x.Venue.Name })
+            .Select(group => new VenueOwnerTopVenueResponse
+            {
+                VenueId = group.Key.VenueId,
+                VenueName = group.Key.Name,
+                Revenue = group.Sum(x => x.TotalAmount),
+                ReservationCount = group.Count()
+            })
+            .OrderByDescending(x => x.Revenue)
+            .ThenByDescending(x => x.ReservationCount)
+            .FirstOrDefault();
+
         return new VenueOwnerDashboardResponse
         {
             VenueCount = venues.Count,
             ActiveSlotCount = venues.SelectMany(x => x.Slots).Count(x => x.IsAvailable),
             TodayReservationCount = reservations.Count(x => x.StartTime.Date == today),
+            UpcomingReservationCount = reservations.Count(x => x.StartTime >= now && (x.Status == ReservationStatus.PendingPayment || x.Status == ReservationStatus.Confirmed)),
+            ConfirmedReservationCount = reservations.Count(x => x.Status == ReservationStatus.Confirmed),
+            PendingPaymentCount = reservations.Count(x => x.Status == ReservationStatus.PendingPayment),
+            CancelledReservationCount = reservations.Count(x => x.Status == ReservationStatus.Cancelled),
             MonthlyRevenueEstimate = reservations
                 .Where(x => x.CreatedAt >= monthStart && x.PaymentStatus == PaymentStatus.Paid)
                 .Sum(x => x.TotalAmount),
+            AverageOccupancyRate = averageOccupancyRate,
+            TopVenue = topVenue,
+            RevenueTrend = revenueTrend,
+            StatusBreakdown = statusBreakdown,
             Venues = venues.Select(x => new VenueOwnerVenueResponse
             {
                 Id = x.Id,
@@ -447,7 +515,12 @@ public sealed class VenueOwnerService : ServiceBase, IVenueOwnerService
                 IsActive = x.IsActive,
                 TotalSlots = x.Slots.Count,
                 ReservedSlots = x.Slots.Count(s => s.IsReserved),
-                PricePerHour = x.PricePerHour
+                PricePerHour = x.PricePerHour,
+                OccupancyRate = x.Slots.Count == 0 ? 0 : Math.Round((decimal)x.Slots.Count(s => s.IsReserved) / x.Slots.Count * 100m, 1),
+                UpcomingReservationCount = reservations.Count(r => r.VenueId == x.Id && r.StartTime >= now && (r.Status == ReservationStatus.PendingPayment || r.Status == ReservationStatus.Confirmed)),
+                TodayRevenue = reservations
+                    .Where(r => r.VenueId == x.Id && r.StartTime.Date == today && r.PaymentStatus == PaymentStatus.Paid)
+                    .Sum(r => r.TotalAmount)
             }).ToList(),
             RecentReservations = reservations.Take(8).Select(x => new VenueOwnerReservationResponse
             {
@@ -462,6 +535,216 @@ public sealed class VenueOwnerService : ServiceBase, IVenueOwnerService
             }).ToList()
         };
     }
+
+    public async Task<PagedResult<VenueOwnerReservationListItemResponse>> GetReservationsAsync(VenueOwnerReservationQueryRequest request, CancellationToken cancellationToken = default)
+    {
+        var userId = RequireVenueOwnerAccess();
+        var ownedVenueIds = await GetOwnedVenueIdsAsync(userId, cancellationToken);
+        var now = DateTime.UtcNow;
+        var query = _reservations.Query()
+            .AsNoTracking()
+            .Include(x => x.Venue)
+            .Include(x => x.User)
+            .Where(x => ownedVenueIds.Contains(x.VenueId));
+
+        if (request.VenueId.HasValue)
+        {
+            query = query.Where(x => x.VenueId == request.VenueId.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.Status) && Enum.TryParse<ReservationStatus>(request.Status, true, out var status))
+        {
+            query = query.Where(x => x.Status == status);
+        }
+
+        if (request.Date.HasValue)
+        {
+            var date = request.Date.Value.Date;
+            query = query.Where(x => x.StartTime.Date == date);
+        }
+
+        if (request.OnlyUpcoming == true)
+        {
+            query = query.Where(x => x.StartTime >= now);
+        }
+
+        var totalCount = await query.CountAsync(cancellationToken);
+        var items = await query
+            .OrderBy(x => x.StartTime)
+            .Skip((request.Page - 1) * request.PageSize)
+            .Take(request.PageSize)
+            .Select(x => new VenueOwnerReservationListItemResponse
+            {
+                Id = x.Id,
+                VenueId = x.VenueId,
+                VenueName = x.Venue.Name,
+                CustomerUserId = x.UserId,
+                CustomerFullName = x.User.FullName,
+                StartTime = x.StartTime,
+                EndTime = x.EndTime,
+                TotalAmount = x.TotalAmount,
+                DepositAmount = x.DepositAmount,
+                Status = x.Status.ToString(),
+                PaymentStatus = x.PaymentStatus.ToString(),
+                IsToday = x.StartTime.Date == DateTime.UtcNow.Date,
+                IsUpcoming = x.StartTime >= now
+            })
+            .ToListAsync(cancellationToken);
+
+        return new PagedResult<VenueOwnerReservationListItemResponse>
+        {
+            Items = items,
+            Page = request.Page,
+            PageSize = request.PageSize,
+            TotalCount = totalCount
+        };
+    }
+
+    public async Task<IReadOnlyCollection<VenueOwnerCalendarDayResponse>> GetCalendarAsync(VenueOwnerCalendarQueryRequest request, CancellationToken cancellationToken = default)
+    {
+        var userId = RequireVenueOwnerAccess();
+        var ownedVenueIds = await GetOwnedVenueIdsAsync(userId, cancellationToken);
+        var start = new DateTime(request.Year, request.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+        var end = start.AddMonths(1);
+
+        var reservations = await _reservations.Query()
+            .AsNoTracking()
+            .Where(x => ownedVenueIds.Contains(x.VenueId) && x.StartTime >= start && x.StartTime < end)
+            .ToListAsync(cancellationToken);
+
+        return reservations
+            .GroupBy(x => x.StartTime.Date)
+            .OrderBy(x => x.Key)
+            .Select(group => new VenueOwnerCalendarDayResponse
+            {
+                Date = group.Key,
+                ReservationCount = group.Count(),
+                ConfirmedCount = group.Count(x => x.Status == ReservationStatus.Confirmed),
+                PendingPaymentCount = group.Count(x => x.Status == ReservationStatus.PendingPayment),
+                Revenue = group.Where(x => x.PaymentStatus == PaymentStatus.Paid).Sum(x => x.TotalAmount)
+            })
+            .ToList();
+    }
+
+    public async Task<IReadOnlyCollection<VenueSlotResponse>> GetSlotsAsync(Guid venueId, VenueAvailabilityQueryRequest request, CancellationToken cancellationToken = default)
+    {
+        var userId = RequireVenueOwnerAccess();
+        var venue = await _venues.Query().AsNoTracking().FirstOrDefaultAsync(x => x.Id == venueId && x.OwnerUserId == userId, cancellationToken)
+            ?? throw new NotFoundException("Mekan bulunamadi.");
+
+        var (startUtc, endUtc) = BuildVenueLocalDayRange(request.Date ?? DateTime.UtcNow);
+        return await _slots.Query()
+            .AsNoTracking()
+            .Where(x => x.VenueId == venue.Id && x.StartTime >= startUtc && x.StartTime < endUtc)
+            .OrderBy(x => x.StartTime)
+            .Select(x => new VenueSlotResponse
+            {
+                Id = x.Id,
+                StartTime = x.StartTime,
+                EndTime = x.EndTime,
+                Price = x.Price,
+                IsAvailable = x.IsAvailable,
+                IsReserved = x.IsReserved
+            })
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyCollection<VenueSlotResponse>> CreateSlotAsync(Guid venueId, CreateVenueSlotRequest request, CancellationToken cancellationToken = default)
+    {
+        await ValidateAsync(_slotValidator, request, cancellationToken);
+        var userId = RequireVenueOwnerAccess();
+        var venue = await _venues.GetByIdAsync(venueId, cancellationToken) ?? throw new NotFoundException("Mekan bulunamadi.");
+        if (venue.OwnerUserId != userId)
+        {
+            throw new ForbiddenException("Bu mekan icin yetkiniz yok.");
+        }
+
+        var startUtc = request.StartTime.ToUniversalTime();
+        var endUtc = request.EndTime.ToUniversalTime();
+        var hasConflict = await _slots.Query().AnyAsync(x =>
+            x.VenueId == venueId &&
+            startUtc < x.EndTime &&
+            endUtc > x.StartTime, cancellationToken);
+        if (hasConflict)
+        {
+            throw new BusinessException("Bu zaman araliginda cakisan slot var.");
+        }
+
+        await _slots.AddAsync(new VenueSlot
+        {
+            VenueId = venueId,
+            StartTime = startUtc,
+            EndTime = endUtc,
+            Price = request.Price,
+            IsAvailable = true,
+            IsReserved = false
+        }, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return await GetSlotsAsync(venueId, new VenueAvailabilityQueryRequest { Date = startUtc }, cancellationToken);
+    }
+
+    public async Task<IReadOnlyCollection<VenueSlotResponse>> SetSlotAvailabilityAsync(Guid slotId, SetVenueSlotAvailabilityRequest request, CancellationToken cancellationToken = default)
+    {
+        var userId = RequireVenueOwnerAccess();
+        var slot = await _slots.Query().Include(x => x.Venue).FirstOrDefaultAsync(x => x.Id == slotId, cancellationToken)
+            ?? throw new NotFoundException("Slot bulunamadi.");
+        if (slot.Venue.OwnerUserId != userId)
+        {
+            throw new ForbiddenException("Bu slot icin yetkiniz yok.");
+        }
+        if (slot.IsReserved)
+        {
+            throw new BusinessException("Rezerve edilmis slotun durumu degistirilemez.");
+        }
+
+        slot.IsAvailable = request.IsAvailable;
+        _slots.Update(slot);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return await GetSlotsAsync(slot.VenueId, new VenueAvailabilityQueryRequest { Date = slot.StartTime }, cancellationToken);
+    }
+
+    private Guid RequireVenueOwnerAccess()
+    {
+        var userId = RequireUserId(_currentUserService);
+        if (!string.Equals(_currentUserService.Role, nameof(UserRole.VenueOwner), StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(_currentUserService.Role, nameof(UserRole.Admin), StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ForbiddenException("Venue owner paneline erisiminiz yok.");
+        }
+
+        return userId;
+    }
+
+    private static (DateTime StartUtc, DateTime EndUtc) BuildVenueLocalDayRange(DateTime source)
+    {
+        var timeZone = ResolveVenueTimeZone();
+        var localDate = source.Kind == DateTimeKind.Utc
+            ? TimeZoneInfo.ConvertTimeFromUtc(source, timeZone).Date
+            : source.Date;
+
+        var localStart = DateTime.SpecifyKind(localDate, DateTimeKind.Unspecified);
+        var localEnd = localStart.AddDays(1);
+
+        return (
+            TimeZoneInfo.ConvertTimeToUtc(localStart, timeZone),
+            TimeZoneInfo.ConvertTimeToUtc(localEnd, timeZone));
+    }
+
+    private static TimeZoneInfo ResolveVenueTimeZone()
+    {
+        var timeZoneId = RuntimeInformation.IsOSPlatform(OSPlatform.Windows)
+            ? "Turkey Standard Time"
+            : "Europe/Istanbul";
+
+        return TimeZoneInfo.FindSystemTimeZoneById(timeZoneId);
+    }
+
+    private async Task<List<Guid>> GetOwnedVenueIdsAsync(Guid userId, CancellationToken cancellationToken)
+        => await _venues.Query()
+            .AsNoTracking()
+            .Where(x => x.OwnerUserId == userId)
+            .Select(x => x.Id)
+            .ToListAsync(cancellationToken);
 }
 
 public sealed class AdminService : ServiceBase, IAdminService

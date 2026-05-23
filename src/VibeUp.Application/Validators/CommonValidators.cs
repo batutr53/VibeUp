@@ -161,6 +161,26 @@ public sealed class SendChatMessageRequestValidator : AbstractValidator<SendChat
     }
 }
 
+public sealed class SendChatAttachmentRequestValidator : AbstractValidator<SendChatAttachmentRequest>
+{
+    public SendChatAttachmentRequestValidator()
+    {
+        RuleFor(x => x.Text)
+            .MaximumLength(1000);
+    }
+}
+
+public sealed class CreateChatAnnouncementRequestValidator : AbstractValidator<CreateChatAnnouncementRequest>
+{
+    public CreateChatAnnouncementRequestValidator()
+    {
+        RuleFor(x => x.Text)
+            .NotEmpty()
+            .Must(x => !string.IsNullOrWhiteSpace(x))
+            .MaximumLength(1000);
+    }
+}
+
 public sealed class MarkChatAsReadRequestValidator : AbstractValidator<MarkChatAsReadRequest>
 {
     public MarkChatAsReadRequestValidator()

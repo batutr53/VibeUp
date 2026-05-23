@@ -28,9 +28,12 @@ fun ChatRoomDetailDto.toDomain() = ChatRoomDetail(
     isActive = isActive,
     isReadOnly = isReadOnly,
     canSendMessage = canSendMessage,
+    canManageRoom = canManageRoom,
+    currentUserRole = currentUserRole,
     members = members?.map { it.toDomain() } ?: emptyList(),
     lastMessageText = lastMessageText,
-    lastMessageAt = lastMessageAt
+    lastMessageAt = lastMessageAt,
+    pinnedMessage = pinnedMessage?.toDomain()
 )
 
 fun ChatMemberDto.toDomain() = ChatMember(
@@ -56,6 +59,26 @@ fun ChatMessageDto.toDomain(currentUserId: String) = ChatMessage(
     replyToMessageId = replyToMessageId,
     replyToMessagePreview = replyToMessagePreview,
     isMine = isMine || (senderUserId == currentUserId),
+    isDeleted = isDeleted,
+    isEdited = isEdited,
+    editedAt = editedAt,
+    readByCount = readByCount,
+    isSeenByOthers = isSeenByOthers,
+    createdAt = createdAt
+)
+
+fun ChatMessageDto.toDomain() = ChatMessage(
+    id = id,
+    chatRoomId = chatRoomId,
+    senderUserId = senderUserId,
+    senderFullName = senderFullName.orEmpty(),
+    senderAvatarUrl = senderAvatarUrl,
+    type = type,
+    text = if (isDeleted) "Bu mesaj silindi." else text,
+    attachmentUrl = attachmentUrl,
+    replyToMessageId = replyToMessageId,
+    replyToMessagePreview = replyToMessagePreview,
+    isMine = isMine,
     isDeleted = isDeleted,
     isEdited = isEdited,
     editedAt = editedAt,

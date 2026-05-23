@@ -21,7 +21,10 @@ import com.example.domain.model.Reservation
 import com.example.domain.model.Team
 import com.example.domain.model.User
 import com.example.domain.model.Venue
+import com.example.domain.model.VenueOwnerCalendarDay
 import com.example.domain.model.VenueOwnerDashboard
+import com.example.domain.model.VenueOwnerReservationOperation
+import com.example.domain.model.VenueSlot
 import com.example.domain.repository.AppRepository
 import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.CoroutineScope
@@ -44,6 +47,7 @@ class AppRepositoryImpl(
     private var cachedCategories: List<CategoryResponseDto> = emptyList()
     private var nearbyLatitude: Double? = null
     private var nearbyLongitude: Double? = null
+    private var nearbyRadiusKm: Double = 20.0
 
     init {
         sessionManager?.let { sm ->
@@ -89,7 +93,7 @@ class AppRepositoryImpl(
             val eventsRes = apiService?.getEvents(
                 latitude = nearbyLatitude,
                 longitude = nearbyLongitude,
-                radiusKm = if (nearbyLatitude != null && nearbyLongitude != null) 20.0 else null,
+                radiusKm = if (nearbyLatitude != null && nearbyLongitude != null) nearbyRadiusKm else null,
                 sortByDistance = nearbyLatitude != null && nearbyLongitude != null
             )
             if (eventsRes?.success == true && eventsRes.data != null) {
@@ -112,7 +116,7 @@ class AppRepositoryImpl(
             val venuesRes = apiService?.getVenues(
                 latitude = nearbyLatitude,
                 longitude = nearbyLongitude,
-                radiusKm = if (nearbyLatitude != null && nearbyLongitude != null) 20.0 else null,
+                radiusKm = if (nearbyLatitude != null && nearbyLongitude != null) nearbyRadiusKm else null,
                 sortByDistance = nearbyLatitude != null && nearbyLongitude != null
             )
             if (venuesRes?.success == true && venuesRes.data != null) {
@@ -376,6 +380,21 @@ class AppRepositoryImpl(
         }
     }
 
+    override suspend fun searchUsers(query: String, page: Int, pageSize: Int): Result<List<User>> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+
+        return try {
+            val response = apiService.searchUsers(query = query, page = page, pageSize = pageSize)
+            if (response.success && response.data != null) {
+                Result.success(response.data.items.map { it.toDomain() })
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Kullanıcılar alınamadı.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
     override suspend fun getMyInvitations(): Result<List<EventInvitation>> {
         if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
 
@@ -579,9 +598,105 @@ class AppRepositoryImpl(
         }
     }
 
-    override suspend fun refreshNearby(latitude: Double, longitude: Double): Result<Unit> {
+    override suspend fun getVenueOwnerReservations(
+        venueId: String?,
+        status: String?,
+        date: String?,
+        onlyUpcoming: Boolean?
+    ): Result<List<VenueOwnerReservationOperation>> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+
+        return try {
+            val response = apiService.getVenueOwnerReservations(
+                venueId = venueId,
+                status = status,
+                date = date,
+                onlyUpcoming = onlyUpcoming
+            )
+            if (response.success && response.data != null) {
+                Result.success(response.data.items.map { it.toDomain() })
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Mekan rezervasyonları alınamadı.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun getVenueOwnerCalendar(year: Int, month: Int): Result<List<VenueOwnerCalendarDay>> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+
+        return try {
+            val response = apiService.getVenueOwnerCalendar(year, month)
+            if (response.success && response.data != null) {
+                Result.success(response.data.map { it.toDomain() })
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Mekan takvimi alınamadı.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun getVenueOwnerSlots(venueId: String, date: String?): Result<List<VenueSlot>> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+
+        return try {
+            val response = apiService.getVenueOwnerSlots(venueId, date)
+            if (response.success && response.data != null) {
+                Result.success(response.data.map { it.toDomain() })
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Mekan slotları alınamadı.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun createVenueOwnerSlot(venueId: String, startTimeIso: String, endTimeIso: String, price: Double): Result<List<VenueSlot>> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+
+        return try {
+            val response = apiService.createVenueOwnerSlot(
+                venueId,
+                com.example.data.api.CreateVenueSlotRequestDto(
+                    startTime = startTimeIso,
+                    endTime = endTimeIso,
+                    price = price
+                )
+            )
+            if (response.success && response.data != null) {
+                Result.success(response.data.map { it.toDomain() })
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Slot oluşturulamadı.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun setVenueOwnerSlotAvailability(slotId: String, isAvailable: Boolean): Result<List<VenueSlot>> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+
+        return try {
+            val response = apiService.setVenueOwnerSlotAvailability(
+                slotId,
+                com.example.data.api.SetVenueSlotAvailabilityRequestDto(isAvailable)
+            )
+            if (response.success && response.data != null) {
+                Result.success(response.data.map { it.toDomain() })
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Slot durumu güncellenemedi.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun refreshNearby(latitude: Double, longitude: Double, radiusKm: Double): Result<Unit> {
         nearbyLatitude = latitude
         nearbyLongitude = longitude
+        nearbyRadiusKm = radiusKm
         return refresh()
     }
 

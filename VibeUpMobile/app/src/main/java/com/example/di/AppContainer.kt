@@ -11,6 +11,7 @@ import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.runBlocking
 import okhttp3.*
+import okhttp3.MultipartBody
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
@@ -49,9 +50,12 @@ class AppContainer(private val context: Context) {
     // HeadersInterceptor to handle Content-Type & Accept for both public and private clients
     private val headersInterceptor: Interceptor by lazy {
         Interceptor { chain ->
-            val requestBuilder = chain.request().newBuilder()
-                .header("Content-Type", "application/json")
+            val request = chain.request()
+            val requestBuilder = request.newBuilder()
                 .header("Accept", "application/json")
+            if (request.body !is MultipartBody && request.header("Content-Type").isNullOrBlank()) {
+                requestBuilder.header("Content-Type", "application/json")
+            }
             chain.proceed(requestBuilder.build())
         }
     }
@@ -182,7 +186,9 @@ class AppContainer(private val context: Context) {
     val joinEventUseCase by lazy { JoinEventUseCase(appRepository) }
     val joinEventWaitlistUseCase by lazy { JoinEventWaitlistUseCase(appRepository) }
     val leaveEventWaitlistUseCase by lazy { LeaveEventWaitlistUseCase(appRepository) }
+    val searchUsersUseCase by lazy { SearchUsersUseCase(appRepository) }
     val getMyInvitationsUseCase by lazy { GetMyInvitationsUseCase(appRepository) }
+    val inviteToEventUseCase by lazy { InviteToEventUseCase(appRepository) }
     val acceptInvitationUseCase by lazy { AcceptInvitationUseCase(appRepository) }
     val declineInvitationUseCase by lazy { DeclineInvitationUseCase(appRepository) }
 
@@ -197,4 +203,9 @@ class AppContainer(private val context: Context) {
     val getReservationsUseCase by lazy { GetReservationsUseCase(appRepository) }
     val createReservationUseCase by lazy { CreateReservationUseCase(appRepository) }
     val getVenueOwnerDashboardUseCase by lazy { GetVenueOwnerDashboardUseCase(appRepository) }
+    val getVenueOwnerReservationsUseCase by lazy { GetVenueOwnerReservationsUseCase(appRepository) }
+    val getVenueOwnerCalendarUseCase by lazy { GetVenueOwnerCalendarUseCase(appRepository) }
+    val getVenueOwnerSlotsUseCase by lazy { GetVenueOwnerSlotsUseCase(appRepository) }
+    val createVenueOwnerSlotUseCase by lazy { CreateVenueOwnerSlotUseCase(appRepository) }
+    val setVenueOwnerSlotAvailabilityUseCase by lazy { SetVenueOwnerSlotAvailabilityUseCase(appRepository) }
 }

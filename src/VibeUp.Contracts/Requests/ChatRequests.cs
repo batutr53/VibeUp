@@ -14,6 +14,18 @@ public sealed class SendChatMessageRequest
     public Guid? ReplyToMessageId { get; set; }
 }
 
+public sealed class SendChatAttachmentRequest
+{
+    public string? Text { get; set; }
+    public Guid? ReplyToMessageId { get; set; }
+}
+
+public sealed class CreateChatAnnouncementRequest
+{
+    public string Text { get; set; } = string.Empty;
+    public bool PinToTop { get; set; }
+}
+
 public sealed class MarkChatAsReadRequest
 {
     public Guid LastReadMessageId { get; set; }
