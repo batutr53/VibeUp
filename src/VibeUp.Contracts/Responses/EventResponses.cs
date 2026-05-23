@@ -11,6 +11,8 @@ public sealed class EventListItemResponse
     public string City { get; set; } = string.Empty;
     public string District { get; set; } = string.Empty;
     public string LocationName { get; set; } = string.Empty;
+    public decimal Latitude { get; set; }
+    public decimal Longitude { get; set; }
     public DateTime StartDate { get; set; }
     public DateTime EndDate { get; set; }
     public int MaxParticipants { get; set; }
@@ -21,6 +23,9 @@ public sealed class EventListItemResponse
     public string Level { get; set; } = string.Empty;
     public string Status { get; set; } = string.Empty;
     public bool IsJoinedByCurrentUser { get; set; }
+    public int WaitlistCount { get; set; }
+    public bool IsInWaitlistByCurrentUser { get; set; }
+    public decimal? DistanceKm { get; set; }
 }
 
 public sealed class EventDetailResponse
@@ -45,6 +50,9 @@ public sealed class EventDetailResponse
     public string Status { get; set; } = string.Empty;
     public SportDetailsResponse? SportDetails { get; set; }
     public IReadOnlyCollection<EventParticipantResponse> Participants { get; set; } = Array.Empty<EventParticipantResponse>();
+    public int WaitlistCount { get; set; }
+    public bool IsInWaitlistByCurrentUser { get; set; }
+    public decimal? DistanceKm { get; set; }
 }
 
 public sealed class SportDetailsResponse

@@ -169,6 +169,17 @@ public sealed class MarkChatAsReadRequestValidator : AbstractValidator<MarkChatA
     }
 }
 
+public sealed class UpdateChatMessageRequestValidator : AbstractValidator<UpdateChatMessageRequest>
+{
+    public UpdateChatMessageRequestValidator()
+    {
+        RuleFor(x => x.Text)
+            .NotEmpty()
+            .Must(x => !string.IsNullOrWhiteSpace(x))
+            .MaximumLength(1000);
+    }
+}
+
 public sealed class ChatMessagesQueryValidator : AbstractValidator<ChatMessagesQuery>
 {
     public ChatMessagesQueryValidator()

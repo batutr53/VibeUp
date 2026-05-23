@@ -31,10 +31,10 @@ fun VenuesScreen(
 
     var searchQuery by remember { mutableStateOf("") }
     var selectedTypeFilter by remember { mutableStateOf("Hepsi") }
-    var sortOrder by remember { mutableStateOf("Standart") }
+    var sortOrder by remember { mutableStateOf("Önerilen") }
 
-    val typeFilters = listOf("Hepsi", "Halı Saha", "Tenis Kortu", "Spor Salonu", "Sosyal Mekan")
-    val sortFilters = listOf("Standart", "En Uygun Fiyat", "En Yüksek Puan")
+    val typeFilters = listOf("Hepsi", "Halı Saha", "Tenis Kortu", "Voleybol Sahası", "Basketbol Sahası", "Masa Tenisi", "Sosyal Mekan", "Sinema")
+    val sortFilters = listOf("Önerilen", "En Yakın", "En Uygun Fiyat", "En Yüksek Puan", "Müsait Olanlar")
 
     // Dynamic filtering and sorting calculations
     val processedVenues = remember(venues, searchQuery, selectedTypeFilter, sortOrder) {
@@ -54,8 +54,10 @@ fun VenuesScreen(
 
         // Apply sorting
         filtered = when (sortOrder) {
+            "En Yakın" -> filtered.sortedWith(compareBy<Venue> { it.distanceKm ?: Double.MAX_VALUE }.thenBy { it.name })
             "En Uygun Fiyat" -> filtered.sortedBy { it.pricePerHour }
             "En Yüksek Puan" -> filtered.sortedByDescending { it.rating }
+            "Müsait Olanlar" -> filtered.sortedByDescending { it.hasAvailableSlotToday || it.availableSlots.any { slot -> slot.isAvailable } }
             else -> filtered
         }
 

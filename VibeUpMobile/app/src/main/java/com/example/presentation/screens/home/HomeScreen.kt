@@ -55,6 +55,18 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
 
     val userName = currentUser?.fullName?.split(" ")?.firstOrNull() ?: "Batuhan"
+    val nearbyEvents = remember(events) {
+        events.sortedWith(
+            compareBy<Event> { it.distanceKm ?: Double.MAX_VALUE }
+                .thenBy { it.startDate }
+        )
+    }
+    val nearbyVenues = remember(venues) {
+        venues.sortedWith(
+            compareBy<Venue> { it.distanceKm ?: Double.MAX_VALUE }
+                .thenBy { it.name }
+        )
+    }
     val greetingTime = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
         in 6..11 -> "Günaydın"
         in 12..17 -> "Tünaydın"
@@ -245,7 +257,7 @@ fun HomeScreen(
                         contentPadding = PaddingValues(horizontal = 20.dp),
                         horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        items(events.take(5)) { event ->
+                        items(nearbyEvents.take(5)) { event ->
                             StaggeredReveal {
                                 com.example.presentation.components.EventCard(
                                     event = event,
@@ -267,7 +279,7 @@ fun HomeScreen(
                     onActionClick = onVenuesClick
                 )
                 
-                val availableVenues = venues.filter { it.hasAvailableSlotToday || it.availableSlots.any { slot -> slot.isAvailable } }.take(3)
+                val availableVenues = nearbyVenues.filter { it.hasAvailableSlotToday || it.availableSlots.any { slot -> slot.isAvailable } }.take(3)
                 if (availableVenues.isEmpty()) {
                     Box(modifier = Modifier.padding(horizontal = 24.dp)) {
                         com.example.presentation.components.EmptyState(

@@ -21,6 +21,13 @@ public sealed class ChatRealtimeNotifier : IChatRealtimeNotifier
             Message = message
         }, cancellationToken);
 
+    public Task PublishMessageUpdatedAsync(Guid chatRoomId, ChatMessageResponse message, CancellationToken cancellationToken = default)
+        => _hubContext.Clients.Group(chatRoomId.ToString()).SendAsync("MessageUpdated", new ChatSignalRMessagePayload
+        {
+            ChatRoomId = chatRoomId,
+            Message = message
+        }, cancellationToken);
+
     public Task PublishMessageDeletedAsync(Guid chatRoomId, Guid messageId, DateTime deletedAt, CancellationToken cancellationToken = default)
         => _hubContext.Clients.Group(chatRoomId.ToString()).SendAsync("MessageDeleted", new MessageDeletedSignalRPayload
         {

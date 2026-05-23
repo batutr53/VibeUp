@@ -23,6 +23,7 @@ sealed class Screen(val route: String) {
             "reservation/$venueId/$slotId/$startTime/$endTime/$price"
     }
     object Profile : Screen("profile")
+    object VenueOwnerDashboard : Screen("venue_owner_dashboard")
     
     // Modern Chat system screens
     object Chats : Screen("chats")

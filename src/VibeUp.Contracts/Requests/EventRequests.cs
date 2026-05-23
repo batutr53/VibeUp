@@ -12,6 +12,10 @@ public sealed class EventQueryRequest : PagedRequest
     public bool? OnlyAvailable { get; set; }
     public string? Search { get; set; }
     public string? Level { get; set; }
+    public decimal? Latitude { get; set; }
+    public decimal? Longitude { get; set; }
+    public decimal? RadiusKm { get; set; }
+    public bool? SortByDistance { get; set; }
 }
 
 public sealed class CreateEventRequest

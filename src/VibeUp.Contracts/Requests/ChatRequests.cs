@@ -18,3 +18,8 @@ public sealed class MarkChatAsReadRequest
 {
     public Guid LastReadMessageId { get; set; }
 }
+
+public sealed class UpdateChatMessageRequest
+{
+    public string Text { get; set; } = string.Empty;
+}

@@ -36,6 +36,12 @@ class ChatDetailViewModel(
     private val _messageTextError = MutableStateFlow<String?>(null)
     val messageTextError: StateFlow<String?> = _messageTextError.asStateFlow()
 
+    private val _editingMessage = MutableStateFlow<ChatMessage?>(null)
+    val editingMessage: StateFlow<ChatMessage?> = _editingMessage.asStateFlow()
+
+    private val _replyingToMessage = MutableStateFlow<ChatMessage?>(null)
+    val replyingToMessage: StateFlow<ChatMessage?> = _replyingToMessage.asStateFlow()
+
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
@@ -63,8 +69,10 @@ class ChatDetailViewModel(
 
     // SignalR subscription jobs
     private var messagesJob: Job? = null
+    private var updatedMessagesJob: Job? = null
     private var deletedJob: Job? = null
     private var typingJob: Job? = null
+    private var readJob: Job? = null
 
     // Typing emission throttle job
     private var typingThrottleJob: Job? = null
@@ -191,11 +199,21 @@ class ChatDetailViewModel(
 
         viewModelScope.launch {
             stopTyping()
-            when (val result = chatRepository.sendMessage(roomId, textToSend, null)) {
+            val replyToMessageId = _replyingToMessage.value?.id
+            when (val result = if (_editingMessage.value != null) {
+                chatRepository.updateMessage(roomId, _editingMessage.value!!.id, textToSend)
+            } else {
+                chatRepository.sendMessage(roomId, textToSend, replyToMessageId)
+            }) {
                 is NetworkResult.Success -> {
-                    // Update main dynamic stream
-                    onNewSignalRMessage(result.data)
-                    _messageText.value = "" // Clear Input
+                    if (_editingMessage.value != null) {
+                        onUpdatedSignalRMessage(result.data)
+                    } else {
+                        onNewSignalRMessage(result.data)
+                    }
+                    _messageText.value = ""
+                    _editingMessage.value = null
+                    _replyingToMessage.value = null
                     _isSending.value = false
                 }
                 is NetworkResult.Error -> {
@@ -205,6 +223,32 @@ class ChatDetailViewModel(
                 NetworkResult.Loading -> {}
             }
         }
+    }
+
+    fun startEditing(message: ChatMessage) {
+        if (!message.isMine || message.isDeleted || message.type.lowercase() != "text") {
+            return
+        }
+        _replyingToMessage.value = null
+        _editingMessage.value = message
+        _messageText.value = message.text
+        _messageTextError.value = null
+    }
+
+    fun cancelEditing() {
+        _editingMessage.value = null
+        _messageText.value = ""
+        _messageTextError.value = null
+    }
+
+    fun startReplying(message: ChatMessage) {
+        if (message.isDeleted) return
+        _editingMessage.value = null
+        _replyingToMessage.value = message
+    }
+
+    fun cancelReplying() {
+        _replyingToMessage.value = null
     }
 
     fun deleteMessage(messageId: String) {
@@ -244,8 +288,10 @@ class ChatDetailViewModel(
     private fun observeLiveStreams(chatRoomId: String) {
         // Cancel existing listeners
         messagesJob?.cancel()
+        updatedMessagesJob?.cancel()
         deletedJob?.cancel()
         typingJob?.cancel()
+        readJob?.cancel()
 
         // 1. Live Messages
         messagesJob = viewModelScope.launch {
@@ -257,12 +303,37 @@ class ChatDetailViewModel(
             }
         }
 
+        updatedMessagesJob = viewModelScope.launch {
+            signalRChatClient.observeUpdatedMessages().collect { updatedMsg ->
+                if (updatedMsg.chatRoomId == chatRoomId) {
+                    onUpdatedSignalRMessage(updatedMsg)
+                }
+            }
+        }
+
         // 2. Message Deleted Events
         deletedJob = viewModelScope.launch {
             signalRChatClient.observeMessageDeleted().collect { deleteEvt ->
                 if (deleteEvt.chatRoomId == chatRoomId) {
                     _messages.value = _messages.value.map {
                         if (it.id == deleteEvt.messageId) it.copy(isDeleted = true, text = "Bu mesaj silindi.") else it
+                    }
+                }
+            }
+        }
+
+        readJob = viewModelScope.launch {
+            signalRChatClient.observeChatRead().collect { readChatRoomId ->
+                if (readChatRoomId == chatRoomId) {
+                    _messages.value = _messages.value.map { message ->
+                        if (message.isMine && !message.isDeleted) {
+                            message.copy(
+                                isSeenByOthers = true,
+                                readByCount = if (message.readByCount == 0) 1 else message.readByCount
+                            )
+                        } else {
+                            message
+                        }
                     }
                 }
             }
@@ -293,6 +364,12 @@ class ChatDetailViewModel(
         }
     }
 
+    fun onUpdatedSignalRMessage(message: ChatMessage) {
+        _messages.value = _messages.value.map { existing ->
+            if (existing.id == message.id) message else existing
+        }
+    }
+
     fun disconnectSignalR() {
         val roomId = activeRoomId
         if (roomId != null) {
@@ -302,8 +379,10 @@ class ChatDetailViewModel(
 
         // Clear scopes
         messagesJob?.cancel()
+        updatedMessagesJob?.cancel()
         deletedJob?.cancel()
         typingJob?.cancel()
+        readJob?.cancel()
         typingThrottleJob?.cancel()
     }
 

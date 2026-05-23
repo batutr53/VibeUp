@@ -15,6 +15,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.domain.model.Venue
+import java.util.Locale
 
 @Composable
 fun VenueCard(
@@ -71,7 +72,13 @@ fun VenueCard(
                         RatingBadge(rating = venue.rating)
                     }
                     Text(
-                        text = "${venue.type} • ${venue.district}",
+                        text = buildString {
+                            append("${venue.type} • ${venue.district}")
+                            if (venue.distanceKm != null) {
+                                append(" • ")
+                                append(String.format(Locale.US, "%.1f km", venue.distanceKm))
+                            }
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
                         modifier = Modifier.padding(top = 2.dp)

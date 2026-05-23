@@ -99,6 +99,14 @@ public enum ComplaintStatus
     Rejected = 4
 }
 
+public enum EventInvitationStatus
+{
+    Pending = 1,
+    Accepted = 2,
+    Declined = 3,
+    Cancelled = 4
+}
+
 public enum ChatRoomType
 {
     Event = 1,

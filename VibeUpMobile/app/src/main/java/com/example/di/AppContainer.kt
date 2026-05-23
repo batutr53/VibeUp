@@ -172,12 +172,19 @@ class AppContainer(private val context: Context) {
     val loginUseCase by lazy { LoginUseCase(appRepository) }
     val registerUseCase by lazy { RegisterUseCase(appRepository) }
     val logoutUseCase by lazy { LogoutUseCase(appRepository) }
+    val registerDeviceUseCase by lazy { RegisterDeviceUseCase(appRepository) }
+    val unregisterDeviceUseCase by lazy { UnregisterDeviceUseCase(appRepository) }
     val getCurrentUserUseCase by lazy { GetCurrentUserUseCase(appRepository) }
 
     val getEventsUseCase by lazy { GetEventsUseCase(appRepository) }
     val getEventByIdUseCase by lazy { GetEventByIdUseCase(appRepository) }
     val createEventUseCase by lazy { CreateEventUseCase(appRepository) }
     val joinEventUseCase by lazy { JoinEventUseCase(appRepository) }
+    val joinEventWaitlistUseCase by lazy { JoinEventWaitlistUseCase(appRepository) }
+    val leaveEventWaitlistUseCase by lazy { LeaveEventWaitlistUseCase(appRepository) }
+    val getMyInvitationsUseCase by lazy { GetMyInvitationsUseCase(appRepository) }
+    val acceptInvitationUseCase by lazy { AcceptInvitationUseCase(appRepository) }
+    val declineInvitationUseCase by lazy { DeclineInvitationUseCase(appRepository) }
 
     val getTeamsUseCase by lazy { GetTeamsUseCase(appRepository) }
     val getTeamByIdUseCase by lazy { GetTeamByIdUseCase(appRepository) }
@@ -189,4 +196,5 @@ class AppContainer(private val context: Context) {
     val getVenueByIdUseCase by lazy { GetVenueByIdUseCase(appRepository) }
     val getReservationsUseCase by lazy { GetReservationsUseCase(appRepository) }
     val createReservationUseCase by lazy { CreateReservationUseCase(appRepository) }
+    val getVenueOwnerDashboardUseCase by lazy { GetVenueOwnerDashboardUseCase(appRepository) }
 }

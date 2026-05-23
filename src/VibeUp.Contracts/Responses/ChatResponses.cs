@@ -55,7 +55,12 @@ public sealed class ChatMessageResponse
     public string Text { get; set; } = string.Empty;
     public string? AttachmentUrl { get; set; }
     public Guid? ReplyToMessageId { get; set; }
+    public string? ReplyToMessagePreview { get; set; }
     public bool IsMine { get; set; }
     public bool IsDeleted { get; set; }
+    public bool IsEdited { get; set; }
+    public DateTime? EditedAt { get; set; }
+    public int ReadByCount { get; set; }
+    public bool IsSeenByOthers { get; set; }
     public DateTime CreatedAt { get; set; }
 }

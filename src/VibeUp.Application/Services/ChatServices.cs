@@ -22,7 +22,9 @@ public sealed class ChatService : ServiceBase, IChatService
     private readonly ICurrentUserService _currentUserService;
     private readonly IDateTimeProvider _dateTimeProvider;
     private readonly IChatRealtimeNotifier _chatRealtimeNotifier;
+    private readonly INotificationSender _notificationSender;
     private readonly IValidator<SendChatMessageRequest> _sendValidator;
+    private readonly IValidator<UpdateChatMessageRequest> _updateValidator;
     private readonly IValidator<MarkChatAsReadRequest> _readValidator;
     private readonly IValidator<ChatMessagesQuery> _messagesQueryValidator;
 
@@ -36,7 +38,9 @@ public sealed class ChatService : ServiceBase, IChatService
         ICurrentUserService currentUserService,
         IDateTimeProvider dateTimeProvider,
         IChatRealtimeNotifier chatRealtimeNotifier,
+        INotificationSender notificationSender,
         IValidator<SendChatMessageRequest> sendValidator,
+        IValidator<UpdateChatMessageRequest> updateValidator,
         IValidator<MarkChatAsReadRequest> readValidator,
         IValidator<ChatMessagesQuery> messagesQueryValidator)
     {
@@ -49,7 +53,9 @@ public sealed class ChatService : ServiceBase, IChatService
         _currentUserService = currentUserService;
         _dateTimeProvider = dateTimeProvider;
         _chatRealtimeNotifier = chatRealtimeNotifier;
+        _notificationSender = notificationSender;
         _sendValidator = sendValidator;
+        _updateValidator = updateValidator;
         _readValidator = readValidator;
         _messagesQueryValidator = messagesQueryValidator;
     }
@@ -140,6 +146,7 @@ public sealed class ChatService : ServiceBase, IChatService
         var messagesQuery = _chatMessages.Query()
             .AsNoTracking()
             .Include(x => x.SenderUser)
+            .Include(x => x.ReplyToMessage)
             .Where(x => x.ChatRoomId == chatRoomId);
 
         if (query.BeforeMessageId.HasValue)
@@ -165,7 +172,7 @@ public sealed class ChatService : ServiceBase, IChatService
 
         var items = rawItems
             .OrderBy(x => x.CreatedAt)
-            .Select(x => MapMessage(x, userId))
+            .Select(x => MapMessage(x, userId, rawItems))
             .ToList();
 
         var paged = new PagedResult<ChatMessageResponse>
@@ -236,13 +243,66 @@ public sealed class ChatService : ServiceBase, IChatService
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         var created = await _chatMessages.Query().AsNoTracking().Include(x => x.SenderUser)
+            .Include(x => x.ReplyToMessage)
             .FirstAsync(x => x.Id == message.Id, cancellationToken);
-        var response = MapMessage(created, userId);
+        var response = MapMessage(created, userId, new[] { created });
 
         await NotifyMembersForUserMessageAsync(room, user, message.Text, cancellationToken);
         await _chatRealtimeNotifier.PublishMessageAsync(chatRoomId, response, cancellationToken);
 
         return ApiResponse<ChatMessageResponse>.Ok(response, "Mesaj gönderildi");
+    }
+
+    public async Task<ApiResponse<ChatMessageResponse>> UpdateMessageAsync(Guid chatRoomId, Guid messageId, UpdateChatMessageRequest request, CancellationToken cancellationToken = default)
+    {
+        await ValidateAsync(_updateValidator, request, cancellationToken);
+        var userId = RequireUserId(_currentUserService);
+
+        var message = await _chatMessages.Query()
+            .Include(x => x.SenderUser)
+            .FirstOrDefaultAsync(x => x.Id == messageId && x.ChatRoomId == chatRoomId, cancellationToken)
+            ?? throw new NotFoundException("Mesaj bulunamadi.");
+
+        if (message.IsDeleted)
+        {
+            throw new BusinessException("Silinmis mesaj duzenlenemez.");
+        }
+
+        if (message.Type != ChatMessageType.Text)
+        {
+            throw new ForbiddenException("Bu mesaj tipi duzenlenemez.");
+        }
+
+        if (message.SenderUserId != userId)
+        {
+            throw new ForbiddenException("Sadece kendi mesajinizi duzenleyebilirsiniz.");
+        }
+
+        var room = await _chatRooms.Query()
+            .FirstOrDefaultAsync(x => x.Id == chatRoomId, cancellationToken)
+            ?? throw new NotFoundException("Sohbet odasi bulunamadi.");
+
+        message.Text = request.Text.Trim();
+        message.EditedAt = _dateTimeProvider.UtcNow;
+        _chatMessages.Update(message);
+
+        var latestMessageId = await _chatMessages.Query()
+            .Where(x => x.ChatRoomId == chatRoomId)
+            .OrderByDescending(x => x.CreatedAt)
+            .Select(x => x.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (latestMessageId == message.Id)
+        {
+            room.LastMessageText = message.Text;
+            _chatRooms.Update(room);
+        }
+
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        var response = MapMessage(message, userId, new[] { message });
+        await _chatRealtimeNotifier.PublishMessageUpdatedAsync(chatRoomId, response, cancellationToken);
+        return ApiResponse<ChatMessageResponse>.Ok(response, "Mesaj güncellendi");
     }
 
     public async Task<ApiResponse<object?>> MarkAsReadAsync(Guid chatRoomId, MarkChatAsReadRequest request, CancellationToken cancellationToken = default)
@@ -348,6 +408,10 @@ public sealed class ChatService : ServiceBase, IChatService
         }
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        foreach (var member in members)
+        {
+            await _notificationSender.SendAsync(member.UserId, room.Title, $"{sender.FullName}: {preview}", "ChatMessage", cancellationToken);
+        }
     }
 
     private async Task EnsureRoomAccessAsync(Guid chatRoomId, Guid userId, CancellationToken cancellationToken)
@@ -401,21 +465,40 @@ public sealed class ChatService : ServiceBase, IChatService
         CanSendMessage = member.CanSendMessage
     };
 
-    private static ChatMessageResponse MapMessage(ChatMessage message, Guid currentUserId) => new()
+    private ChatMessageResponse MapMessage(ChatMessage message, Guid currentUserId, IEnumerable<ChatMessage> contextMessages)
     {
-        Id = message.Id,
-        ChatRoomId = message.ChatRoomId,
-        SenderUserId = message.SenderUserId,
-        SenderFullName = message.SenderUser?.FullName,
-        SenderAvatarUrl = message.SenderUser?.AvatarUrl,
-        Type = message.Type.ToString(),
-        Text = message.IsDeleted ? "Bu mesaj silindi." : message.Text,
-        AttachmentUrl = message.AttachmentUrl,
-        ReplyToMessageId = message.ReplyToMessageId,
-        IsMine = message.SenderUserId == currentUserId,
-        IsDeleted = message.IsDeleted,
-        CreatedAt = message.CreatedAt
-    };
+        var readByCount = _chatMembers.Query().Count(member =>
+            member.ChatRoomId == message.ChatRoomId &&
+            member.UserId != message.SenderUserId &&
+            member.LastReadMessage != null &&
+            member.LastReadMessage.CreatedAt >= message.CreatedAt);
+
+        return new ChatMessageResponse
+        {
+            Id = message.Id,
+            ChatRoomId = message.ChatRoomId,
+            SenderUserId = message.SenderUserId,
+            SenderFullName = message.SenderUser?.FullName,
+            SenderAvatarUrl = message.SenderUser?.AvatarUrl,
+            Type = message.Type.ToString(),
+            Text = message.IsDeleted ? "Bu mesaj silindi." : message.Text,
+            AttachmentUrl = message.AttachmentUrl,
+            ReplyToMessageId = message.ReplyToMessageId,
+            ReplyToMessagePreview = message.ReplyToMessage is null
+                ? null
+                : (message.ReplyToMessage.IsDeleted ? "Bu mesaj silindi." : TrimPreview(message.ReplyToMessage.Text)),
+            IsMine = message.SenderUserId == currentUserId,
+            IsDeleted = message.IsDeleted,
+            IsEdited = message.EditedAt.HasValue,
+            EditedAt = message.EditedAt,
+            ReadByCount = readByCount,
+            IsSeenByOthers = readByCount > 0,
+            CreatedAt = message.CreatedAt
+        };
+    }
+
+    private static string TrimPreview(string text)
+        => text.Length <= 80 ? text : $"{text[..80]}...";
 }
 
 public sealed class ChatAutomationService : IChatAutomationService

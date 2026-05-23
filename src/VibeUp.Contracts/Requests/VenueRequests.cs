@@ -11,6 +11,10 @@ public sealed class VenueQueryRequest : PagedRequest
     public decimal? MaxPrice { get; set; }
     public bool? HasAvailableSlot { get; set; }
     public string? Search { get; set; }
+    public decimal? Latitude { get; set; }
+    public decimal? Longitude { get; set; }
+    public decimal? RadiusKm { get; set; }
+    public bool? SortByDistance { get; set; }
 }
 
 public sealed class VenueAvailabilityQueryRequest

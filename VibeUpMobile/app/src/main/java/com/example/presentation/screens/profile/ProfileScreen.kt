@@ -2,16 +2,46 @@ package com.example.presentation.screens.profile
 
 import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.ExitToApp
+import androidx.compose.material.icons.filled.GpsFixed
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.QueryStats
+import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -20,28 +50,48 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.example.domain.model.EventInvitation
+import com.example.domain.model.VenueOwnerDashboard
 import com.example.presentation.components.RatingBadge
 import com.example.presentation.components.TrustScoreBadge
 import com.example.presentation.viewmodel.AppViewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileScreen(
     viewModel: AppViewModel,
-    onLogoutSuccess: () -> Unit
+    onLogoutSuccess: () -> Unit,
+    onOpenVenueOwnerDashboard: () -> Unit
 ) {
     val context = LocalContext.current
     val currentUser by viewModel.currentUser.collectAsState()
     val reservations by viewModel.reservations.collectAsState()
+    val invitations by viewModel.eventInvitations.collectAsState()
+    val dashboard by viewModel.venueOwnerDashboard.collectAsState()
+    val notificationsEnabled by viewModel.notificationsEnabled.collectAsState()
+    val profileFeedback by viewModel.profileFeedback.collectAsState()
 
     val user = currentUser ?: return
 
-    var notificationEnabled by remember { mutableStateOf(true) }
-    var locationSharingEnabled by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        viewModel.refreshProfileFeatures()
+    }
+
+    LaunchedEffect(profileFeedback) {
+        if (!profileFeedback.isNullOrBlank()) {
+            Toast.makeText(context, profileFeedback, Toast.LENGTH_SHORT).show()
+            viewModel.clearProfileFeedback()
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            viewModel.clearProfileFeedback()
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -49,14 +99,13 @@ fun ProfileScreen(
             .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState())
     ) {
-        // 1. Sleek Gradient Profile Banner
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
                             Color.Transparent
                         )
                     )
@@ -66,7 +115,6 @@ fun ProfileScreen(
             contentAlignment = Alignment.Center
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                // Profile Avatar with high visual weight border
                 AsyncImage(
                     model = user.avatarUrl,
                     contentDescription = user.fullName,
@@ -76,24 +124,18 @@ fun ProfileScreen(
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.surface)
                 )
-                
                 Spacer(modifier = Modifier.height(16.dp))
-
                 Text(
                     text = user.fullName,
                     style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.onBackground
+                    fontWeight = FontWeight.ExtraBold
                 )
-
                 Text(
-                    text = user.email,
+                    text = "${user.email} • ${user.role}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f)
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f)
                 )
-
                 Spacer(modifier = Modifier.height(12.dp))
-
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -104,74 +146,91 @@ fun ProfileScreen(
             }
         }
 
-        // 2. Statistics grid section
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = user.joinedEventCount.toString(),
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = "Katılımlar",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                    )
-                }
-            }
+            MetricCard(title = "Katılımlar", value = user.joinedEventCount.toString(), accent = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+            MetricCard(title = "Oluşturduklarım", value = user.createdEventCount.toString(), accent = MaterialTheme.colorScheme.secondary, modifier = Modifier.weight(1f))
+        }
 
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier.weight(1f)
+        if (invitations.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(24.dp))
+            SectionTitle("Etkinlik Davetleri")
+            Column(
+                modifier = Modifier.padding(horizontal = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = user.createdEventCount.toString(),
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.secondary
-                    )
-                    Text(
-                        text = "Sunucu/Lider",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                invitations.take(5).forEach { invitation ->
+                    InvitationCard(
+                        invitation = invitation,
+                        onAccept = { viewModel.acceptInvitation(invitation.id) },
+                        onDecline = { viewModel.declineInvitation(invitation.id) }
                     )
                 }
             }
         }
 
-        // 3. User Active Reservations Section (Biletlerim / Rezervasyonlarım)
+        if (dashboard != null) {
+            Spacer(modifier = Modifier.height(24.dp))
+            SectionTitle("Mekan Sahibi Paneli")
+            Card(
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.42f)
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp)
+            ) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.14f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.Storefront, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Operasyon merkezi", fontWeight = FontWeight.ExtraBold)
+                            Text(
+                                "Doluluk, gelir ve rezervasyon takibini tam ekranda yönet.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Button(
+                        onClick = onOpenVenueOwnerDashboard,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                    ) {
+                        Icon(Icons.Default.Storefront, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Detaylı Paneli Aç", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            VenueOwnerDashboardSection(dashboard = dashboard!!)
+        }
+
         if (reservations.isNotEmpty()) {
             Spacer(modifier = Modifier.height(24.dp))
-            Text(
-                text = "Rezervasyonlarım & Biletlerim",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp),
-                color = MaterialTheme.colorScheme.onBackground
-            )
+            SectionTitle("Rezervasyonlarım")
             Column(
                 modifier = Modifier.padding(horizontal = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                reservations.forEach { res ->
+                reservations.take(6).forEach { res ->
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.05f)),
                         shape = RoundedCornerShape(16.dp),
@@ -192,13 +251,9 @@ fun ProfileScreen(
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(res.venueName, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                Text("Yarın, ${res.startTime} - ${res.endTime}", fontSize = 11.sp, color = Color.Gray)
+                                Text("${res.date} • ${res.startTime} - ${res.endTime}", fontSize = 11.sp, color = Color.Gray)
                             }
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = MaterialTheme.colorScheme.primary,
-                                contentColor = Color.White
-                            ) {
+                            Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.primary, contentColor = Color.White) {
                                 Text(res.status, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp))
                             }
                         }
@@ -207,15 +262,8 @@ fun ProfileScreen(
             }
         }
 
-        // 4. Settings toggle options item lists
         Spacer(modifier = Modifier.height(24.dp))
-        Text(
-            text = "Hesap Ayarları",
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-            modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 10.dp),
-            color = MaterialTheme.colorScheme.onBackground
-        )
-
+        SectionTitle("Hesap Ayarları")
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             shape = RoundedCornerShape(20.dp),
@@ -224,57 +272,24 @@ fun ProfileScreen(
                 .padding(horizontal = 24.dp)
         ) {
             Column {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Notifications, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Spacer(modifier = Modifier.width(14.dp))
-                        Text("Bildirim Al", style = MaterialTheme.typography.bodyMedium)
-                    }
-                    Switch(checked = notificationEnabled, onCheckedChange = { notificationEnabled = it })
-                }
-                
+                SettingsToggleRow(
+                    icon = Icons.Default.Notifications,
+                    title = "Bildirim Al",
+                    checked = notificationsEnabled,
+                    onCheckedChange = { viewModel.setNotificationsEnabled(it) }
+                )
                 HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.GpsFixed, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Spacer(modifier = Modifier.width(14.dp))
-                        Text("Konum Erişimi Paylaş", style = MaterialTheme.typography.bodyMedium)
+                SettingsToggleRow(
+                    icon = Icons.Default.GpsFixed,
+                    title = "Yakınındakileri Göster",
+                    checked = true,
+                    onCheckedChange = {
+                        Toast.makeText(context, "Yakındaki keşif akışı backend tarafında hazır; cihaz konumu entegrasyonu sonraki aşamada genişletilebilir.", Toast.LENGTH_SHORT).show()
                     }
-                    Switch(checked = locationSharingEnabled, onCheckedChange = { locationSharingEnabled = it })
-                }
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            Toast.makeText(context, "Sürüm: AktifBul v1.0.0 Stable", Toast.LENGTH_SHORT).show()
-                        }
-                        .padding(horizontal = 20.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Default.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Spacer(modifier = Modifier.width(14.dp))
-                    Text("Uygulama Bilgisi", style = MaterialTheme.typography.bodyMedium)
-                }
+                )
             }
         }
 
-        // 5. Explicit Red Logout button trigger
         Spacer(modifier = Modifier.height(24.dp))
         Button(
             onClick = {
@@ -298,5 +313,216 @@ fun ProfileScreen(
         }
 
         Spacer(modifier = Modifier.height(110.dp))
+    }
+}
+
+@Composable
+private fun MetricCard(title: String, value: String, accent: Color, modifier: Modifier = Modifier) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(20.dp),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(text = value, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = accent)
+            Text(text = title, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+        }
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+        modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp),
+        color = MaterialTheme.colorScheme.onBackground
+    )
+}
+
+@Composable
+private fun InvitationCard(
+    invitation: EventInvitation,
+    onAccept: () -> Unit,
+    onDecline: () -> Unit
+) {
+    ElevatedCard(
+        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Campaign, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(invitation.eventTitle, fontWeight = FontWeight.ExtraBold)
+                    Text(
+                        text = "${invitation.invitedByUserName} davet etti • ${invitation.createdAt}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                ) {
+                    Text(
+                        text = invitation.status,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+            if (!invitation.message.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = invitation.message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
+                )
+            }
+            if (invitation.status.equals("Pending", ignoreCase = true)) {
+                Spacer(modifier = Modifier.height(14.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(onClick = onAccept, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp)) {
+                        Text("Katıl")
+                    }
+                    Button(
+                        onClick = onDecline,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.error
+                        )
+                    ) {
+                        Text("Reddet")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VenueOwnerDashboardSection(dashboard: VenueOwnerDashboard) {
+    Column(
+        modifier = Modifier.padding(horizontal = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            MetricCard("Mekan", dashboard.venueCount.toString(), MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+            MetricCard("Aktif Slot", dashboard.activeSlotCount.toString(), MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            MetricCard("Bugünkü Rezervasyon", dashboard.todayReservationCount.toString(), MaterialTheme.colorScheme.secondary, Modifier.weight(1f))
+            MetricCard("Aylık Tahmini Gelir", "${dashboard.monthlyRevenueEstimate.toInt()} ₺", MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+        }
+
+        dashboard.venues.take(3).forEach { venue ->
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Default.Storefront, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(venue.name, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "${venue.type} • ${venue.reservedSlots}/${venue.totalSlots} dolu",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text(
+                        text = "${venue.pricePerHour.toInt()} ₺",
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
+
+        if (dashboard.recentReservations.isNotEmpty()) {
+            Text(
+                text = "Son Rezervasyonlar",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold
+            )
+            dashboard.recentReservations.take(4).forEach { reservation ->
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.QueryStats, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(reservation.venueName, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                text = "${reservation.startTime} - ${reservation.endTime}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("${reservation.totalAmount.toInt()} ₺", fontWeight = FontWeight.ExtraBold)
+                            Text(
+                                reservation.status,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsToggleRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(modifier = Modifier.width(14.dp))
+            Text(title, style = MaterialTheme.typography.bodyMedium)
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

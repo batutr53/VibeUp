@@ -49,6 +49,7 @@ public sealed class ChatMessage : BaseEntity
     public Guid? ReplyToMessageId { get; set; }
     public bool IsDeleted { get; set; }
     public DateTime? DeletedAt { get; set; }
+    public DateTime? EditedAt { get; set; }
     public DateTime CreatedAt { get; set; }
 
     public ChatRoom ChatRoom { get; set; } = null!;

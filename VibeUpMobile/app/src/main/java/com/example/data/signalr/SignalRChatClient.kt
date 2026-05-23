@@ -28,11 +28,13 @@ class SignalRChatClient(
     private val scope = CoroutineScope(Dispatchers.IO)
 
     private val _messages = MutableSharedFlow<ChatMessage>(extraBufferCapacity = 100)
+    private val _updatedMessages = MutableSharedFlow<ChatMessage>(extraBufferCapacity = 100)
     private val _messageDeleted = MutableSharedFlow<MessageDeletedEvent>(extraBufferCapacity = 10)
     private val _chatRead = MutableSharedFlow<String>(extraBufferCapacity = 10) // Emits chatRoomId
     private val _typingEvents = MutableSharedFlow<TypingEvent>(extraBufferCapacity = 20)
 
     fun observeMessages(): Flow<ChatMessage> = _messages.asSharedFlow()
+    fun observeUpdatedMessages(): Flow<ChatMessage> = _updatedMessages.asSharedFlow()
     fun observeMessageDeleted(): Flow<MessageDeletedEvent> = _messageDeleted.asSharedFlow()
     fun observeChatRead(): Flow<String> = _chatRead.asSharedFlow()
     fun observeTyping(): Flow<TypingEvent> = _typingEvents.asSharedFlow()
@@ -55,6 +57,16 @@ class SignalRChatClient(
                         _messages.emit(payload.toDomain(currentUserId))
                     } catch (e: Exception) {
                         Log.e("SignalRChatClient", "Error emitting message", e)
+                    }
+                }
+            }, ChatSignalRMessagePayloadDto::class.java)
+
+            hubConnection?.on("MessageUpdated", { payload ->
+                scope.launch {
+                    try {
+                        _updatedMessages.emit(payload.toDomain(currentUserId))
+                    } catch (e: Exception) {
+                        Log.e("SignalRChatClient", "Error emitting updated message", e)
                     }
                 }
             }, ChatSignalRMessagePayloadDto::class.java)

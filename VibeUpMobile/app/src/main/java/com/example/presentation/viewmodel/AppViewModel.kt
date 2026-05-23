@@ -13,11 +13,18 @@ class AppViewModel(
     private val loginUseCase: LoginUseCase,
     private val registerUseCase: RegisterUseCase,
     private val logoutUseCase: LogoutUseCase,
+    private val registerDeviceUseCase: RegisterDeviceUseCase,
+    private val unregisterDeviceUseCase: UnregisterDeviceUseCase,
     private val getCurrentUserUseCase: GetCurrentUserUseCase,
     private val getEventsUseCase: GetEventsUseCase,
     private val getEventByIdUseCase: GetEventByIdUseCase,
     private val createEventUseCase: CreateEventUseCase,
     private val joinEventUseCase: JoinEventUseCase,
+    private val joinEventWaitlistUseCase: JoinEventWaitlistUseCase,
+    private val leaveEventWaitlistUseCase: LeaveEventWaitlistUseCase,
+    private val getMyInvitationsUseCase: GetMyInvitationsUseCase,
+    private val acceptInvitationUseCase: AcceptInvitationUseCase,
+    private val declineInvitationUseCase: DeclineInvitationUseCase,
     private val getTeamsUseCase: GetTeamsUseCase,
     private val getTeamByIdUseCase: GetTeamByIdUseCase,
     private val createTeamUseCase: CreateTeamUseCase,
@@ -26,7 +33,8 @@ class AppViewModel(
     private val getVenuesUseCase: GetVenuesUseCase,
     private val getVenueByIdUseCase: GetVenueByIdUseCase,
     private val getReservationsUseCase: GetReservationsUseCase,
-    private val createReservationUseCase: CreateReservationUseCase
+    private val createReservationUseCase: CreateReservationUseCase,
+    private val getVenueOwnerDashboardUseCase: GetVenueOwnerDashboardUseCase
 ) : ViewModel() {
 
     // Global Reactive States matching Domain flows
@@ -46,6 +54,18 @@ class AppViewModel(
     private val _reservationStatus = MutableStateFlow<ReservationUiState>(ReservationUiState.Idle)
     val reservationStatus: StateFlow<ReservationUiState> = _reservationStatus.asStateFlow()
 
+    private val _eventInvitations = MutableStateFlow<List<EventInvitation>>(emptyList())
+    val eventInvitations: StateFlow<List<EventInvitation>> = _eventInvitations.asStateFlow()
+
+    private val _venueOwnerDashboard = MutableStateFlow<VenueOwnerDashboard?>(null)
+    val venueOwnerDashboard: StateFlow<VenueOwnerDashboard?> = _venueOwnerDashboard.asStateFlow()
+
+    private val _notificationsEnabled = MutableStateFlow(true)
+    val notificationsEnabled: StateFlow<Boolean> = _notificationsEnabled.asStateFlow()
+
+    private val _profileFeedback = MutableStateFlow<String?>(null)
+    val profileFeedback: StateFlow<String?> = _profileFeedback.asStateFlow()
+
     // 1. Splash check
     fun checkSession(onNavigate: (Boolean) -> Unit) {
         viewModelScope.launch {
@@ -62,6 +82,8 @@ class AppViewModel(
             result.fold(
                 onSuccess = {
                     _authState.value = AuthUiState.Success(it)
+                    viewModelScope.launch { registerDeviceUseCase() }
+                    refreshProfileFeatures()
                     onSuccess()
                 },
                 onFailure = {
@@ -78,6 +100,8 @@ class AppViewModel(
             result.fold(
                 onSuccess = {
                     _authState.value = AuthUiState.Success(it)
+                    viewModelScope.launch { registerDeviceUseCase() }
+                    refreshProfileFeatures()
                     onSuccess()
                 },
                 onFailure = {
@@ -89,6 +113,7 @@ class AppViewModel(
 
     fun logoutUser(onSuccess: () -> Unit) {
         viewModelScope.launch {
+            unregisterDeviceUseCase()
             logoutUseCase()
             onSuccess()
         }
@@ -107,15 +132,37 @@ class AppViewModel(
         viewModelScope.launch {
             val result = joinEventUseCase(eventId, user.id)
             if (result.isSuccess) {
-                _joinStatus.value = "Etkinliğe katılım sağlandı!"
+                _joinStatus.value = "Etkinlik durumu güncellendi."
             } else {
-                _joinStatus.value = "Hata oluştu."
+                _joinStatus.value = result.exceptionOrNull()?.message ?: "İşlem gerçekleştirilemedi."
             }
         }
     }
 
     fun clearJoinStatus() {
         _joinStatus.value = null
+    }
+
+    fun requestJoinEventWaitlist(eventId: String) {
+        viewModelScope.launch {
+            val result = joinEventWaitlistUseCase(eventId)
+            _joinStatus.value = if (result.isSuccess) {
+                "Bekleme listesine eklendin."
+            } else {
+                result.exceptionOrNull()?.message ?: "Bekleme listesi işlemi gerçekleştirilemedi."
+            }
+        }
+    }
+
+    fun requestLeaveEventWaitlist(eventId: String) {
+        viewModelScope.launch {
+            val result = leaveEventWaitlistUseCase(eventId)
+            _joinStatus.value = if (result.isSuccess) {
+                "Bekleme listesinden ayrıldın."
+            } else {
+                result.exceptionOrNull()?.message ?: "Bekleme listesi işlemi gerçekleştirilemedi."
+            }
+        }
     }
 
     // 4. Teams Flow
@@ -181,7 +228,95 @@ class AppViewModel(
     fun refreshAll() {
         viewModelScope.launch {
             appRepository.refresh()
+            refreshProfileFeatures()
         }
+    }
+
+    fun refreshNearby(latitude: Double, longitude: Double) {
+        viewModelScope.launch {
+            appRepository.refreshNearby(latitude, longitude)
+        }
+    }
+
+    fun refreshProfileFeatures() {
+        viewModelScope.launch {
+            loadInvitations()
+            loadVenueOwnerDashboard()
+        }
+    }
+
+    fun loadInvitations() {
+        viewModelScope.launch {
+            getMyInvitationsUseCase().fold(
+                onSuccess = { _eventInvitations.value = it },
+                onFailure = { _profileFeedback.value = it.message ?: "Davetler alınamadı." }
+            )
+        }
+    }
+
+    fun acceptInvitation(invitationId: String) {
+        viewModelScope.launch {
+            acceptInvitationUseCase(invitationId).fold(
+                onSuccess = { accepted ->
+                    _eventInvitations.update { list -> list.map { if (it.id == accepted.id) accepted else it } }
+                    _profileFeedback.value = "Davet kabul edildi."
+                    refreshAll()
+                },
+                onFailure = { _profileFeedback.value = it.message ?: "Davet kabul edilemedi." }
+            )
+        }
+    }
+
+    fun declineInvitation(invitationId: String) {
+        viewModelScope.launch {
+            declineInvitationUseCase(invitationId).fold(
+                onSuccess = { declined ->
+                    _eventInvitations.update { list -> list.map { if (it.id == declined.id) declined else it } }
+                    _profileFeedback.value = "Davet reddedildi."
+                },
+                onFailure = { _profileFeedback.value = it.message ?: "Davet reddedilemedi." }
+            )
+        }
+    }
+
+    fun setNotificationsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            val result = if (enabled) registerDeviceUseCase() else unregisterDeviceUseCase()
+            result.fold(
+                onSuccess = {
+                    _notificationsEnabled.value = enabled
+                    _profileFeedback.value = if (enabled) "Bildirimler bu cihaz için açıldı." else "Bildirimler bu cihaz için kapatıldı."
+                },
+                onFailure = {
+                    _profileFeedback.value = it.message ?: "Bildirim tercihi güncellenemedi."
+                }
+            )
+        }
+    }
+
+    fun ensureDeviceRegistered() {
+        viewModelScope.launch {
+            registerDeviceUseCase()
+        }
+    }
+
+    private fun loadVenueOwnerDashboard() {
+        val role = currentUser.value?.role ?: return
+        if (role != "VenueOwner" && role != "Admin") {
+            _venueOwnerDashboard.value = null
+            return
+        }
+
+        viewModelScope.launch {
+            getVenueOwnerDashboardUseCase().fold(
+                onSuccess = { _venueOwnerDashboard.value = it },
+                onFailure = { _profileFeedback.value = it.message ?: "Mekan sahibi paneli alınamadı." }
+            )
+        }
+    }
+
+    fun clearProfileFeedback() {
+        _profileFeedback.value = null
     }
 
     // Factory Class for explicit ViewModel creation in NavHost
@@ -195,11 +330,18 @@ class AppViewModel(
                         loginUseCase = container.loginUseCase,
                         registerUseCase = container.registerUseCase,
                         logoutUseCase = container.logoutUseCase,
+                        registerDeviceUseCase = container.registerDeviceUseCase,
+                        unregisterDeviceUseCase = container.unregisterDeviceUseCase,
                         getCurrentUserUseCase = container.getCurrentUserUseCase,
                         getEventsUseCase = container.getEventsUseCase,
                         getEventByIdUseCase = container.getEventByIdUseCase,
                         createEventUseCase = container.createEventUseCase,
                         joinEventUseCase = container.joinEventUseCase,
+                        joinEventWaitlistUseCase = container.joinEventWaitlistUseCase,
+                        leaveEventWaitlistUseCase = container.leaveEventWaitlistUseCase,
+                        getMyInvitationsUseCase = container.getMyInvitationsUseCase,
+                        acceptInvitationUseCase = container.acceptInvitationUseCase,
+                        declineInvitationUseCase = container.declineInvitationUseCase,
                         getTeamsUseCase = container.getTeamsUseCase,
                         getTeamByIdUseCase = container.getTeamByIdUseCase,
                         createTeamUseCase = container.createTeamUseCase,
@@ -208,7 +350,8 @@ class AppViewModel(
                         getVenuesUseCase = container.getVenuesUseCase,
                         getVenueByIdUseCase = container.getVenueByIdUseCase,
                         getReservationsUseCase = container.getReservationsUseCase,
-                        createReservationUseCase = container.createReservationUseCase
+                        createReservationUseCase = container.createReservationUseCase,
+                        getVenueOwnerDashboardUseCase = container.getVenueOwnerDashboardUseCase
                     ) as T
                 }
             }

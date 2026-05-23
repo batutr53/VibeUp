@@ -33,6 +33,7 @@ import com.example.presentation.screens.create_event.CreateEventScreen
 import com.example.presentation.screens.discover.DiscoverScreen
 import com.example.presentation.screens.event_detail.EventDetailScreen
 import com.example.presentation.screens.home.HomeScreen
+import com.example.presentation.screens.owner.VenueOwnerDashboardScreen
 import com.example.presentation.screens.profile.ProfileScreen
 import com.example.presentation.screens.reservation.ReservationScreen
 import com.example.presentation.screens.teams.TeamDetailScreen
@@ -70,6 +71,13 @@ fun MainAppContainer(viewModel: AppViewModel) {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route ?: Screen.Splash.route
+    val currentUser by viewModel.currentUser.collectAsState()
+
+    LaunchedEffect(currentUser?.id) {
+        if (currentUser != null) {
+            viewModel.ensureDeviceRegistered()
+        }
+    }
 
     // Define items for the bottom navigation bar
     val navigationItems = listOf(
@@ -383,6 +391,19 @@ fun AppNavigationHost(
                     navController.navigate(Screen.Login.route) {
                         popUpTo(Screen.Home.route) { inclusive = true }
                     }
+                },
+                onOpenVenueOwnerDashboard = {
+                    navController.navigate(Screen.VenueOwnerDashboard.route)
+                }
+            )
+        }
+
+        composable(Screen.VenueOwnerDashboard.route) {
+            VenueOwnerDashboardScreen(
+                viewModel = viewModel,
+                onBackClick = { navController.popBackStack() },
+                onVenueClick = { venueId ->
+                    navController.navigate(Screen.VenueDetail.createRoute(venueId))
                 }
             )
         }

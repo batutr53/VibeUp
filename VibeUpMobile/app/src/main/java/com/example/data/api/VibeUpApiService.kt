@@ -2,14 +2,19 @@ package com.example.data.api
 
 import com.example.domain.model.Event
 import com.example.domain.model.EventParticipantSummary
+import com.example.domain.model.EventInvitation
 import com.example.domain.model.Reservation
 import com.example.domain.model.SportDetails
 import com.example.domain.model.Team
 import com.example.domain.model.TeamMemberSummary
 import com.example.domain.model.User
 import com.example.domain.model.Venue
+import com.example.domain.model.VenueOwnerDashboard
+import com.example.domain.model.VenueOwnerReservation
+import com.example.domain.model.VenueOwnerVenue
 import com.example.domain.model.VenueSlot
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.POST
 import retrofit2.http.PUT
@@ -51,7 +56,11 @@ interface VibeUpApiService {
         @Query("dateTo") dateTo: String? = null,
         @Query("onlyAvailable") onlyAvailable: Boolean? = null,
         @Query("search") search: String? = null,
-        @Query("level") level: String? = null
+        @Query("level") level: String? = null,
+        @Query("latitude") latitude: Double? = null,
+        @Query("longitude") longitude: Double? = null,
+        @Query("radiusKm") radiusKm: Double? = null,
+        @Query("sortByDistance") sortByDistance: Boolean? = null
     ): ApiResponse<PagedResponseDto<EventListItemResponseDto>>
 
     @GET("api/events/{id}")
@@ -65,6 +74,30 @@ interface VibeUpApiService {
 
     @POST("api/events/{id}/cancel-join")
     suspend fun cancelJoinEvent(@Path("id") id: String): ApiResponse<Unit?>
+
+    @POST("api/events/{id}/waitlist")
+    suspend fun joinEventWaitlist(@Path("id") id: String): ApiResponse<Unit?>
+
+    @DELETE("api/events/{id}/waitlist")
+    suspend fun leaveEventWaitlist(@Path("id") id: String): ApiResponse<Unit?>
+
+    @GET("api/events/invitations/my")
+    suspend fun getMyInvitations(
+        @Query("page") page: Int = 1,
+        @Query("pageSize") pageSize: Int = 20
+    ): ApiResponse<PagedResponseDto<EventInvitationResponseDto>>
+
+    @POST("api/events/{id}/invite")
+    suspend fun inviteToEvent(
+        @Path("id") id: String,
+        @Body request: CreateEventInvitationRequestDto
+    ): ApiResponse<EventInvitationResponseDto>
+
+    @POST("api/events/invitations/{invitationId}/accept")
+    suspend fun acceptInvitation(@Path("invitationId") invitationId: String): ApiResponse<EventInvitationResponseDto>
+
+    @POST("api/events/invitations/{invitationId}/decline")
+    suspend fun declineInvitation(@Path("invitationId") invitationId: String): ApiResponse<EventInvitationResponseDto>
 
     @GET("api/teams")
     suspend fun getTeams(
@@ -100,7 +133,11 @@ interface VibeUpApiService {
         @Query("minPrice") minPrice: Double? = null,
         @Query("maxPrice") maxPrice: Double? = null,
         @Query("hasAvailableSlot") hasAvailableSlot: Boolean? = null,
-        @Query("search") search: String? = null
+        @Query("search") search: String? = null,
+        @Query("latitude") latitude: Double? = null,
+        @Query("longitude") longitude: Double? = null,
+        @Query("radiusKm") radiusKm: Double? = null,
+        @Query("sortByDistance") sortByDistance: Boolean? = null
     ): ApiResponse<PagedResponseDto<VenueListItemResponseDto>>
 
     @GET("api/venues/{id}")
@@ -129,6 +166,15 @@ interface VibeUpApiService {
 
     @PUT("api/profile/me")
     suspend fun updateProfile(@Body user: UpdateProfileRequestDto): ApiResponse<UserResponseDto>
+
+    @POST("api/notifications/device-token")
+    suspend fun registerDeviceToken(@Body request: RegisterDeviceTokenRequestDto): ApiResponse<Unit?>
+
+    @DELETE("api/notifications/device-token")
+    suspend fun removeDeviceToken(@Body request: RemoveDeviceTokenRequestDto): ApiResponse<Unit?>
+
+    @GET("api/venue-owner/dashboard")
+    suspend fun getVenueOwnerDashboard(): ApiResponse<VenueOwnerDashboardResponseDto>
 }
 
 data class ApiResponse<T>(
@@ -218,6 +264,21 @@ data class CreateReservationRequestDto(
     val eventId: String? = null
 )
 
+data class CreateEventInvitationRequestDto(
+    val invitedUserId: String,
+    val message: String? = null
+)
+
+data class RegisterDeviceTokenRequestDto(
+    val token: String,
+    val platform: String,
+    val deviceName: String? = null
+)
+
+data class RemoveDeviceTokenRequestDto(
+    val token: String
+)
+
 data class UserResponseDto(
     val id: String,
     val fullName: String,
@@ -227,7 +288,8 @@ data class UserResponseDto(
     val trustScore: Int?,
     val rating: Double?,
     val joinedEventCount: Int?,
-    val createdEventCount: Int?
+    val createdEventCount: Int?,
+    val role: String?
 )
 
 data class AuthResponseDto(
@@ -255,6 +317,8 @@ data class EventListItemResponseDto(
     val city: String,
     val district: String,
     val locationName: String,
+    val latitude: Double,
+    val longitude: Double,
     val startDate: String,
     val endDate: String,
     val maxParticipants: Int,
@@ -264,7 +328,10 @@ data class EventListItemResponseDto(
     val requiresApproval: Boolean,
     val level: String,
     val status: String,
-    val isJoinedByCurrentUser: Boolean
+    val isJoinedByCurrentUser: Boolean,
+    val waitlistCount: Int,
+    val isInWaitlistByCurrentUser: Boolean,
+    val distanceKm: Double?
 )
 
 data class EventDetailResponseDto(
@@ -287,7 +354,10 @@ data class EventDetailResponseDto(
     val level: String,
     val status: String,
     val sportDetails: SportDetailsResponseDto?,
-    val participants: List<EventParticipantResponseDto>
+    val participants: List<EventParticipantResponseDto>,
+    val waitlistCount: Int,
+    val isInWaitlistByCurrentUser: Boolean,
+    val distanceKm: Double?
 )
 
 data class SportDetailsResponseDto(
@@ -363,10 +433,13 @@ data class VenueListItemResponseDto(
     val city: String,
     val district: String,
     val address: String,
+    val latitude: Double,
+    val longitude: Double,
     val imageUrl: String?,
     val rating: Double?,
     val pricePerHour: Double?,
-    val hasAvailableSlotToday: Boolean
+    val hasAvailableSlotToday: Boolean,
+    val distanceKm: Double?
 )
 
 data class VenueDetailResponseDto(
@@ -382,7 +455,8 @@ data class VenueDetailResponseDto(
     val imageUrl: String?,
     val rating: Double?,
     val pricePerHour: Double?,
-    val availableSlots: List<VenueSlotResponseDto>
+    val availableSlots: List<VenueSlotResponseDto>,
+    val distanceKm: Double?
 )
 
 data class ReservationResponseDto(
@@ -399,6 +473,49 @@ data class ReservationResponseDto(
     val paymentStatus: String
 )
 
+data class EventInvitationResponseDto(
+    val id: String,
+    val eventId: String,
+    val eventTitle: String,
+    val invitedUserId: String,
+    val invitedUserName: String,
+    val invitedByUserId: String,
+    val invitedByUserName: String,
+    val message: String?,
+    val status: String,
+    val createdAt: String
+)
+
+data class VenueOwnerDashboardResponseDto(
+    val venueCount: Int,
+    val activeSlotCount: Int,
+    val todayReservationCount: Int,
+    val monthlyRevenueEstimate: Double,
+    val venues: List<VenueOwnerVenueResponseDto>,
+    val recentReservations: List<VenueOwnerReservationResponseDto>
+)
+
+data class VenueOwnerVenueResponseDto(
+    val id: String,
+    val name: String,
+    val type: String,
+    val isActive: Boolean,
+    val totalSlots: Int,
+    val reservedSlots: Int,
+    val pricePerHour: Double
+)
+
+data class VenueOwnerReservationResponseDto(
+    val id: String,
+    val venueId: String,
+    val venueName: String,
+    val startTime: String,
+    val endTime: String,
+    val totalAmount: Double,
+    val status: String,
+    val paymentStatus: String
+)
+
 fun UserResponseDto.toDomain() = User(
     id = id,
     fullName = fullName,
@@ -408,7 +525,8 @@ fun UserResponseDto.toDomain() = User(
     trustScore = trustScore ?: 80,
     rating = rating ?: 0.0,
     joinedEventCount = joinedEventCount ?: 0,
-    createdEventCount = createdEventCount ?: 0
+    createdEventCount = createdEventCount ?: 0,
+    role = role ?: "User"
 )
 
 fun User.toUpdateProfileRequest() = UpdateProfileRequestDto(
@@ -428,6 +546,8 @@ fun EventListItemResponseDto.toDomain() = Event(
     city = city,
     district = district,
     locationName = locationName,
+    latitude = latitude,
+    longitude = longitude,
     startDate = startDate.toDisplayDateTime(),
     endDate = endDate.toDisplayDateTime(),
     maxParticipants = maxParticipants,
@@ -438,7 +558,10 @@ fun EventListItemResponseDto.toDomain() = Event(
     status = status.toUiEventStatus(),
     sportDetails = null,
     participants = emptyList(),
-    participantIds = emptyList()
+    participantIds = emptyList(),
+    waitlistCount = waitlistCount,
+    isInWaitlistByCurrentUser = isInWaitlistByCurrentUser,
+    distanceKm = distanceKm
 )
 
 fun EventDetailResponseDto.toDomain() = Event(
@@ -452,6 +575,8 @@ fun EventDetailResponseDto.toDomain() = Event(
     city = city,
     district = district,
     locationName = locationName,
+    latitude = latitude,
+    longitude = longitude,
     startDate = startDate.toDisplayDateTime(),
     endDate = endDate.toDisplayDateTime(),
     maxParticipants = maxParticipants,
@@ -462,7 +587,10 @@ fun EventDetailResponseDto.toDomain() = Event(
     status = status.toUiEventStatus(),
     sportDetails = sportDetails?.toDomain(),
     participants = participants.map { it.toDomain() },
-    participantIds = participants.map { it.userId }
+    participantIds = participants.map { it.userId },
+    waitlistCount = waitlistCount,
+    isInWaitlistByCurrentUser = isInWaitlistByCurrentUser,
+    distanceKm = distanceKm
 )
 
 fun EventParticipantResponseDto.toDomain() = EventParticipantSummary(
@@ -544,11 +672,14 @@ fun VenueListItemResponseDto.toDomain() = Venue(
     city = city,
     district = district,
     address = address,
+    latitude = latitude,
+    longitude = longitude,
     imageUrl = imageUrl.orEmpty(),
     rating = rating ?: 0.0,
     pricePerHour = pricePerHour ?: 0.0,
     hasAvailableSlotToday = hasAvailableSlotToday,
-    availableSlots = emptyList()
+    availableSlots = emptyList(),
+    distanceKm = distanceKm
 )
 
 fun VenueDetailResponseDto.toDomain() = Venue(
@@ -559,11 +690,14 @@ fun VenueDetailResponseDto.toDomain() = Venue(
     city = city,
     district = district,
     address = address,
+    latitude = latitude,
+    longitude = longitude,
     imageUrl = imageUrl.orEmpty(),
     rating = rating ?: 0.0,
     pricePerHour = pricePerHour ?: 0.0,
     hasAvailableSlotToday = availableSlots.any { it.isAvailable && !it.isReserved },
-    availableSlots = availableSlots.map { it.toDomain() }
+    availableSlots = availableSlots.map { it.toDomain() },
+    distanceKm = distanceKm
 )
 
 fun VenueSlotResponseDto.toDomain() = VenueSlot(
@@ -612,6 +746,49 @@ fun SportDetails.toCreateRequest() = CreateEventSportDetailsRequestDto(
     missingPlayerCount = missingPlayerCount,
     skillLevel = skillLevel.toBackendEventLevel(),
     venueId = venueId
+)
+
+fun EventInvitationResponseDto.toDomain() = EventInvitation(
+    id = id,
+    eventId = eventId,
+    eventTitle = eventTitle,
+    invitedUserId = invitedUserId,
+    invitedUserName = invitedUserName,
+    invitedByUserId = invitedByUserId,
+    invitedByUserName = invitedByUserName,
+    message = message,
+    status = status,
+    createdAt = createdAt.toDisplayDateTime()
+)
+
+fun VenueOwnerDashboardResponseDto.toDomain() = VenueOwnerDashboard(
+    venueCount = venueCount,
+    activeSlotCount = activeSlotCount,
+    todayReservationCount = todayReservationCount,
+    monthlyRevenueEstimate = monthlyRevenueEstimate,
+    venues = venues.map { it.toDomain() },
+    recentReservations = recentReservations.map { it.toDomain() }
+)
+
+fun VenueOwnerVenueResponseDto.toDomain() = VenueOwnerVenue(
+    id = id,
+    name = name,
+    type = type.toUiVenueType(),
+    isActive = isActive,
+    totalSlots = totalSlots,
+    reservedSlots = reservedSlots,
+    pricePerHour = pricePerHour
+)
+
+fun VenueOwnerReservationResponseDto.toDomain() = VenueOwnerReservation(
+    id = id,
+    venueId = venueId,
+    venueName = venueName,
+    startTime = startTime.toDisplayTime(),
+    endTime = endTime.toDisplayTime(),
+    totalAmount = totalAmount,
+    status = status.toUiReservationStatus(),
+    paymentStatus = paymentStatus.toUiPaymentStatus()
 )
 
 private fun String.toApiIsoDateTime(): String {

@@ -57,6 +57,7 @@ builder.Services.AddRateLimiter(_ => { });
 var app = builder.Build();
 
 app.UseSerilogRequestLogging();
+app.UseMiddleware<RequestResponseLoggingMiddleware>();
 app.UseMiddleware<GlobalExceptionMiddleware>();
 app.UseCors("MobileClients");
 

@@ -47,29 +47,39 @@ fun ChatMemberDto.toDomain() = ChatMember(
 fun ChatMessageDto.toDomain(currentUserId: String) = ChatMessage(
     id = id,
     chatRoomId = chatRoomId,
-    senderUserId = senderUserId.orEmpty(),
+    senderUserId = senderUserId,
     senderFullName = senderFullName.orEmpty(),
     senderAvatarUrl = senderAvatarUrl,
     type = type,
     text = if (isDeleted) "Bu mesaj silindi." else text,
     attachmentUrl = attachmentUrl,
     replyToMessageId = replyToMessageId,
+    replyToMessagePreview = replyToMessagePreview,
     isMine = isMine || (senderUserId == currentUserId),
     isDeleted = isDeleted,
+    isEdited = isEdited,
+    editedAt = editedAt,
+    readByCount = readByCount,
+    isSeenByOthers = isSeenByOthers,
     createdAt = createdAt
 )
 
 fun ChatSignalRMessagePayloadDto.toDomain(currentUserId: String) = ChatMessage(
     id = message.id,
     chatRoomId = chatRoomId,
-    senderUserId = message.senderUserId.orEmpty(),
+    senderUserId = message.senderUserId,
     senderFullName = message.senderFullName.orEmpty(),
     senderAvatarUrl = message.senderAvatarUrl,
     type = message.type,
     text = if (message.isDeleted) "Bu mesaj silindi." else message.text,
     attachmentUrl = message.attachmentUrl,
     replyToMessageId = message.replyToMessageId,
+    replyToMessagePreview = message.replyToMessagePreview,
     isMine = message.senderUserId == currentUserId,
     isDeleted = message.isDeleted,
+    isEdited = message.isEdited,
+    editedAt = message.editedAt,
+    readByCount = message.readByCount,
+    isSeenByOthers = message.isSeenByOthers,
     createdAt = message.createdAt
 )

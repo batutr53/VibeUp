@@ -18,6 +18,14 @@ class LogoutUseCase(private val repository: AppRepository) {
     suspend operator fun invoke(): Result<Unit> = repository.logout()
 }
 
+class RegisterDeviceUseCase(private val repository: AppRepository) {
+    suspend operator fun invoke(): Result<Unit> = repository.registerDevice()
+}
+
+class UnregisterDeviceUseCase(private val repository: AppRepository) {
+    suspend operator fun invoke(): Result<Unit> = repository.unregisterDevice()
+}
+
 class GetCurrentUserUseCase(private val repository: AppRepository) {
     operator fun invoke(): StateFlow<User?> = repository.currentUserState
 }
@@ -37,6 +45,28 @@ class CreateEventUseCase(private val repository: AppRepository) {
 class JoinEventUseCase(private val repository: AppRepository) {
     suspend operator fun invoke(eventId: String, userId: String): Result<Event> =
         repository.joinEvent(eventId, userId)
+}
+
+class JoinEventWaitlistUseCase(private val repository: AppRepository) {
+    suspend operator fun invoke(eventId: String): Result<Event> =
+        repository.joinEventWaitlist(eventId)
+}
+
+class LeaveEventWaitlistUseCase(private val repository: AppRepository) {
+    suspend operator fun invoke(eventId: String): Result<Event> =
+        repository.leaveEventWaitlist(eventId)
+}
+
+class GetMyInvitationsUseCase(private val repository: AppRepository) {
+    suspend operator fun invoke(): Result<List<EventInvitation>> = repository.getMyInvitations()
+}
+
+class AcceptInvitationUseCase(private val repository: AppRepository) {
+    suspend operator fun invoke(invitationId: String): Result<EventInvitation> = repository.acceptInvitation(invitationId)
+}
+
+class DeclineInvitationUseCase(private val repository: AppRepository) {
+    suspend operator fun invoke(invitationId: String): Result<EventInvitation> = repository.declineInvitation(invitationId)
 }
 
 class GetTeamsUseCase(private val repository: AppRepository) {
@@ -83,4 +113,8 @@ class CreateReservationUseCase(private val repository: AppRepository) {
         slotId = slotId,
         eventId = eventId
     )
+}
+
+class GetVenueOwnerDashboardUseCase(private val repository: AppRepository) {
+    suspend operator fun invoke(): Result<VenueOwnerDashboard> = repository.getVenueOwnerDashboard()
 }

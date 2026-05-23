@@ -11,6 +11,7 @@ public sealed class UserResponse
     public decimal Rating { get; set; }
     public int JoinedEventCount { get; set; }
     public int CreatedEventCount { get; set; }
+    public string Role { get; set; } = string.Empty;
 }
 
 public sealed class AuthResponse

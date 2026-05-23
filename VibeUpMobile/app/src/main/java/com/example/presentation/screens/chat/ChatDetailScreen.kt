@@ -40,6 +40,8 @@ fun ChatDetailScreen(
     val messages by viewModel.messages.collectAsState()
     val messageText by viewModel.messageText.collectAsState()
     val messageTextError by viewModel.messageTextError.collectAsState()
+    val editingMessage by viewModel.editingMessage.collectAsState()
+    val replyingToMessage by viewModel.replyingToMessage.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val isSending by viewModel.isSending.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
@@ -127,6 +129,10 @@ fun ChatDetailScreen(
                 value = messageText,
                 onValueChange = { viewModel.onMessageTextChanged(it) },
                 onSendClick = { viewModel.sendMessage() },
+                editingMessage = editingMessage,
+                onCancelEdit = { viewModel.cancelEditing() },
+                replyingToMessage = replyingToMessage,
+                onCancelReply = { viewModel.cancelReplying() },
                 isReadOnly = isReadOnly,
                 canSendMessage = canSendMessage,
                 isSending = isSending,
@@ -190,7 +196,9 @@ fun ChatDetailScreen(
 
                         MessageBubble(
                             message = message,
-                            onDeleteClick = { viewModel.deleteMessage(message.id) }
+                            onDeleteClick = { viewModel.deleteMessage(message.id) },
+                            onEditClick = { viewModel.startEditing(message) },
+                            onReplyClick = { viewModel.startReplying(message) }
                         )
                     }
                 }

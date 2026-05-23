@@ -94,6 +94,24 @@ class ChatRepositoryImpl(
         }
     }
 
+    override suspend fun updateMessage(
+        chatRoomId: String,
+        messageId: String,
+        text: String
+    ): NetworkResult<ChatMessage> {
+        return try {
+            val myId = getCurrentUserId()
+            val apiResponse = chatApi.updateMessage(chatRoomId, messageId, UpdateChatMessageRequestDto(text))
+            if (apiResponse.success && apiResponse.data != null) {
+                NetworkResult.Success(apiResponse.data.toDomain(myId))
+            } else {
+                NetworkResult.Error(apiResponse.message ?: "Mesaj güncellenemedi.", apiResponse.errors ?: emptyList())
+            }
+        } catch (e: Exception) {
+            NetworkResult.Error(ApiCallHandler.parseException(e))
+        }
+    }
+
     override suspend fun markAsRead(
         chatRoomId: String,
         lastReadMessageId: String

@@ -6,7 +6,9 @@ import com.example.data.api.CategoryResponseDto
 import com.example.data.api.CreateTeamJoinRequestDto
 import com.example.data.api.LoginRequestDto
 import com.example.data.api.RefreshTokenRequestDto
+import com.example.data.api.RegisterDeviceTokenRequestDto
 import com.example.data.api.RegisterRequestDto
+import com.example.data.api.RemoveDeviceTokenRequestDto
 import com.example.data.api.VibeUpApiService
 import com.example.data.api.toCreateRequest
 import com.example.data.api.toDomain
@@ -14,11 +16,14 @@ import com.example.data.api.toNormalizedKey
 import com.example.data.api.toUpdateProfileRequest
 import com.example.data.preference.SessionManager
 import com.example.domain.model.Event
+import com.example.domain.model.EventInvitation
 import com.example.domain.model.Reservation
 import com.example.domain.model.Team
 import com.example.domain.model.User
 import com.example.domain.model.Venue
+import com.example.domain.model.VenueOwnerDashboard
 import com.example.domain.repository.AppRepository
+import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +32,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 
 class AppRepositoryImpl(
     private val sessionManager: SessionManager? = null,
@@ -35,6 +42,8 @@ class AppRepositoryImpl(
 
     private val scope = CoroutineScope(Dispatchers.IO)
     private var cachedCategories: List<CategoryResponseDto> = emptyList()
+    private var nearbyLatitude: Double? = null
+    private var nearbyLongitude: Double? = null
 
     init {
         sessionManager?.let { sm ->
@@ -77,7 +86,12 @@ class AppRepositoryImpl(
         }
 
         try {
-            val eventsRes = apiService?.getEvents()
+            val eventsRes = apiService?.getEvents(
+                latitude = nearbyLatitude,
+                longitude = nearbyLongitude,
+                radiusKm = if (nearbyLatitude != null && nearbyLongitude != null) 20.0 else null,
+                sortByDistance = nearbyLatitude != null && nearbyLongitude != null
+            )
             if (eventsRes?.success == true && eventsRes.data != null) {
                 _eventsState.value = eventsRes.data.items.map { it.toDomain() }
             }
@@ -95,7 +109,12 @@ class AppRepositoryImpl(
         }
 
         try {
-            val venuesRes = apiService?.getVenues()
+            val venuesRes = apiService?.getVenues(
+                latitude = nearbyLatitude,
+                longitude = nearbyLongitude,
+                radiusKm = if (nearbyLatitude != null && nearbyLongitude != null) 20.0 else null,
+                sortByDistance = nearbyLatitude != null && nearbyLongitude != null
+            )
             if (venuesRes?.success == true && venuesRes.data != null) {
                 _venuesState.value = venuesRes.data.items.map { it.toDomain() }
             }
@@ -217,6 +236,44 @@ class AppRepositoryImpl(
         }
     }
 
+    override suspend fun registerDevice(): Result<Unit> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+
+        return try {
+            val token = resolveBestNotificationToken()
+            val response = apiService.registerDeviceToken(
+                RegisterDeviceTokenRequestDto(
+                    token = token,
+                    platform = "Android",
+                    deviceName = android.os.Build.MODEL
+                )
+            )
+            if (response.success) {
+                Result.success(Unit)
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Bildirim cihaz kaydı yapılamadı.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun unregisterDevice(): Result<Unit> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+
+        return try {
+            val token = resolveBestNotificationToken()
+            val response = apiService.removeDeviceToken(RemoveDeviceTokenRequestDto(token))
+            if (response.success) {
+                Result.success(Unit)
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Bildirim cihaz kaydı kaldırılamadı.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
     override suspend fun getEventById(eventId: String): Event? {
         if (apiService == null) return null
 
@@ -271,6 +328,115 @@ class AppRepositoryImpl(
                 Result.success(updatedEvent)
             } else {
                 Result.failure(Exception(getApiErrorMessage(response, "İşlem gerçekleştirilemedi.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun joinEventWaitlist(eventId: String): Result<Event> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+
+        return try {
+            val response = apiService.joinEventWaitlist(eventId)
+            if (response.success) {
+                val updatedEvent = getEventById(eventId)
+                    ?: return Result.failure(Exception("Güncel etkinlik detayı alınamadı."))
+
+                _eventsState.update { list ->
+                    list.map { if (it.id == eventId) updatedEvent else it }
+                }
+                Result.success(updatedEvent)
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Bekleme listesine eklenemedi.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun leaveEventWaitlist(eventId: String): Result<Event> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+
+        return try {
+            val response = apiService.leaveEventWaitlist(eventId)
+            if (response.success) {
+                val updatedEvent = getEventById(eventId)
+                    ?: return Result.failure(Exception("Güncel etkinlik detayı alınamadı."))
+
+                _eventsState.update { list ->
+                    list.map { if (it.id == eventId) updatedEvent else it }
+                }
+                Result.success(updatedEvent)
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Bekleme listesinden çıkılamadı.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun getMyInvitations(): Result<List<EventInvitation>> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+
+        return try {
+            val response = apiService.getMyInvitations()
+            if (response.success && response.data != null) {
+                Result.success(response.data.items.map { it.toDomain() })
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Davetler alınamadı.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun acceptInvitation(invitationId: String): Result<EventInvitation> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+
+        return try {
+            val response = apiService.acceptInvitation(invitationId)
+            if (response.success && response.data != null) {
+                scope.launch { loadInitialData() }
+                Result.success(response.data.toDomain())
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Davet kabul edilemedi.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun declineInvitation(invitationId: String): Result<EventInvitation> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+
+        return try {
+            val response = apiService.declineInvitation(invitationId)
+            if (response.success && response.data != null) {
+                Result.success(response.data.toDomain())
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Davet reddedilemedi.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun inviteToEvent(eventId: String, invitedUserId: String, message: String?): Result<EventInvitation> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+
+        return try {
+            val response = apiService.inviteToEvent(
+                eventId,
+                com.example.data.api.CreateEventInvitationRequestDto(
+                    invitedUserId = invitedUserId,
+                    message = message
+                )
+            )
+            if (response.success && response.data != null) {
+                Result.success(response.data.toDomain())
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Davet gönderilemedi.")))
             }
         } catch (e: Exception) {
             Result.failure(Exception(ApiCallHandler.parseException(e)))
@@ -398,6 +564,27 @@ class AppRepositoryImpl(
         }
     }
 
+    override suspend fun getVenueOwnerDashboard(): Result<VenueOwnerDashboard> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+
+        return try {
+            val response = apiService.getVenueOwnerDashboard()
+            if (response.success && response.data != null) {
+                Result.success(response.data.toDomain())
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Mekan sahibi paneli alınamadı.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun refreshNearby(latitude: Double, longitude: Double): Result<Unit> {
+        nearbyLatitude = latitude
+        nearbyLongitude = longitude
+        return refresh()
+    }
+
     override suspend fun refresh(): Result<Unit> {
         return try {
             if (apiService != null) {
@@ -421,5 +608,29 @@ class AppRepositoryImpl(
             it.name.toNormalizedKey() == categoryName.toNormalizedKey() ||
                 it.slug.toNormalizedKey() == categoryName.toNormalizedKey()
         }?.id
+    }
+
+    private suspend fun resolveBestNotificationToken(): String {
+        val firebaseToken = runCatching { awaitFirebaseToken() }.getOrNull()
+        if (!firebaseToken.isNullOrBlank()) {
+            return firebaseToken
+        }
+
+        return sessionManager?.getInstallationId()
+            ?: throw IllegalStateException("Cihaz kimliği üretilemedi.")
+    }
+
+    private suspend fun awaitFirebaseToken(): String? = suspendCancellableCoroutine { continuation ->
+        FirebaseMessaging.getInstance().token
+            .addOnSuccessListener { token ->
+                if (continuation.isActive) {
+                    continuation.resume(token)
+                }
+            }
+            .addOnFailureListener {
+                if (continuation.isActive) {
+                    continuation.resume(null)
+                }
+            }
     }
 }

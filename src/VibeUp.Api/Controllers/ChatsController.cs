@@ -34,6 +34,10 @@ public sealed class ChatsController : BaseApiController
     public async Task<ActionResult<ApiResponse<ChatMessageResponse>>> SendMessage(Guid chatRoomId, [FromBody] SendChatMessageRequest request, CancellationToken cancellationToken)
         => Ok(await _chatService.SendMessageAsync(chatRoomId, request, cancellationToken));
 
+    [HttpPut("{chatRoomId:guid}/messages/{messageId:guid}")]
+    public async Task<ActionResult<ApiResponse<ChatMessageResponse>>> UpdateMessage(Guid chatRoomId, Guid messageId, [FromBody] UpdateChatMessageRequest request, CancellationToken cancellationToken)
+        => Ok(await _chatService.UpdateMessageAsync(chatRoomId, messageId, request, cancellationToken));
+
     [HttpPost("{chatRoomId:guid}/mark-as-read")]
     public async Task<ActionResult<ApiResponse<object?>>> MarkAsRead(Guid chatRoomId, [FromBody] MarkChatAsReadRequest request, CancellationToken cancellationToken)
         => Ok(await _chatService.MarkAsReadAsync(chatRoomId, request, cancellationToken));

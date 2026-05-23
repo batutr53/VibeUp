@@ -4,6 +4,7 @@ import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
 
@@ -29,6 +30,13 @@ interface ChatApi {
     suspend fun sendMessage(
         @Path("chatRoomId") chatRoomId: String,
         @Body request: SendChatMessageRequestDto
+    ): ApiResponse<ChatMessageDto>
+
+    @PUT("api/chats/{chatRoomId}/messages/{messageId}")
+    suspend fun updateMessage(
+        @Path("chatRoomId") chatRoomId: String,
+        @Path("messageId") messageId: String,
+        @Body request: UpdateChatMessageRequestDto
     ): ApiResponse<ChatMessageDto>
 
     @POST("api/chats/{chatRoomId}/mark-as-read")
@@ -107,12 +115,21 @@ data class ChatMessageDto(
     val replyToMessageId: String?,
     val isMine: Boolean,
     val isDeleted: Boolean,
+    val isEdited: Boolean,
+    val editedAt: String?,
+    val replyToMessagePreview: String?,
+    val readByCount: Int,
+    val isSeenByOthers: Boolean,
     val createdAt: String
 )
 
 data class SendChatMessageRequestDto(
     val text: String,
     val replyToMessageId: String? = null
+)
+
+data class UpdateChatMessageRequestDto(
+    val text: String
 )
 
 data class MarkChatAsReadRequestDto(

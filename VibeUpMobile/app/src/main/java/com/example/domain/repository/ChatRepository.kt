@@ -26,6 +26,7 @@ interface ChatRepository {
     suspend fun getChatRoomDetail(chatRoomId: String): NetworkResult<ChatRoomDetail>
     suspend fun getMessages(chatRoomId: String, page: Int, pageSize: Int): NetworkResult<PagedResult<ChatMessage>>
     suspend fun sendMessage(chatRoomId: String, text: String, replyToMessageId: String?): NetworkResult<ChatMessage>
+    suspend fun updateMessage(chatRoomId: String, messageId: String, text: String): NetworkResult<ChatMessage>
     suspend fun markAsRead(chatRoomId: String, lastReadMessageId: String): NetworkResult<Unit>
     suspend fun mute(chatRoomId: String): NetworkResult<Unit>
     suspend fun unmute(chatRoomId: String): NetworkResult<Unit>

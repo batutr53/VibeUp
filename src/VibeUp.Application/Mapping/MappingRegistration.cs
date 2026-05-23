@@ -8,7 +8,8 @@ public static class MappingRegistration
 {
     public static void Register(TypeAdapterConfig config)
     {
-        config.NewConfig<User, UserResponse>();
+        config.NewConfig<User, UserResponse>()
+            .Map(dest => dest.Role, src => src.Role.ToString());
         config.NewConfig<Category, CategoryResponse>()
             .Map(dest => dest.Type, src => src.Type.ToString());
         config.NewConfig<Review, ReviewResponse>()

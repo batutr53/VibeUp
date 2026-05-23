@@ -21,9 +21,11 @@ public static class DependencyInjection
         var jwtSection = configuration.GetSection(JwtOptions.SectionName);
         services.Configure<JwtOptions>(jwtSection);
         services.Configure<ChatModuleOptions>(configuration.GetSection(ChatModuleOptions.SectionName));
+        services.Configure<PushNotificationOptions>(configuration.GetSection(PushNotificationOptions.SectionName));
         var jwtOptions = jwtSection.Get<JwtOptions>() ?? new JwtOptions();
 
         services.AddHttpContextAccessor();
+        services.AddHttpClient(nameof(NotificationSender));
         services.AddScoped<ICurrentUserService, CurrentUserService>();
         services.AddScoped<IDateTimeProvider, DateTimeProvider>();
         services.AddScoped<IPasswordHasher, BcryptPasswordHasher>();

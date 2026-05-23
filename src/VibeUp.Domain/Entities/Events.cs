@@ -37,6 +37,7 @@ public sealed class Event : AuditableEntity
     public Category Category { get; set; } = null!;
     public EventSportDetail? SportDetail { get; set; }
     public ICollection<EventParticipant> Participants { get; set; } = new List<EventParticipant>();
+    public ICollection<EventWaitlistEntry> WaitlistEntries { get; set; } = new List<EventWaitlistEntry>();
 }
 
 public sealed class EventSportDetail : AuditableEntity
@@ -59,6 +60,20 @@ public sealed class EventParticipant : AuditableEntity
     public DateTime JoinedAt { get; set; }
     public DateTime? ApprovedAt { get; set; }
     public DateTime? RejectedAt { get; set; }
+
+    public Event Event { get; set; } = null!;
+    public User User { get; set; } = null!;
+}
+
+public sealed class EventWaitlistEntry : AuditableEntity
+{
+    public Guid EventId { get; set; }
+    public Guid UserId { get; set; }
+    public int Position { get; set; }
+    public bool IsActive { get; set; } = true;
+    public DateTime JoinedAt { get; set; }
+    public DateTime? PromotedAt { get; set; }
+    public DateTime? RemovedAt { get; set; }
 
     public Event Event { get; set; } = null!;
     public User User { get; set; } = null!;

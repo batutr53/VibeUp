@@ -17,6 +17,8 @@ public sealed class EventService : ServiceBase, IEventService
     private readonly IRepository<Event> _events;
     private readonly IRepository<Category> _categories;
     private readonly IRepository<EventParticipant> _participants;
+    private readonly IRepository<EventWaitlistEntry> _waitlistEntries;
+    private readonly IRepository<EventInvitation> _invitations;
     private readonly IRepository<EventSportDetail> _sportDetails;
     private readonly IRepository<Notification> _notifications;
     private readonly IRepository<Venue> _venues;
@@ -25,17 +27,20 @@ public sealed class EventService : ServiceBase, IEventService
     private readonly ICurrentUserService _currentUserService;
     private readonly IDateTimeProvider _dateTimeProvider;
     private readonly IChatAutomationService _chatAutomationService;
+    private readonly INotificationSender _notificationSender;
     private readonly IValidator<CreateEventRequest> _createValidator;
     private readonly IValidator<UpdateEventRequest> _updateValidator;
 
-    public EventService(IRepository<Event> events, IRepository<Category> categories, IRepository<EventParticipant> participants,
+    public EventService(IRepository<Event> events, IRepository<Category> categories, IRepository<EventParticipant> participants, IRepository<EventWaitlistEntry> waitlistEntries, IRepository<EventInvitation> invitations,
         IRepository<EventSportDetail> sportDetails, IRepository<Notification> notifications, IRepository<Venue> venues,
         IRepository<User> users, IUnitOfWork unitOfWork, ICurrentUserService currentUserService, IDateTimeProvider dateTimeProvider,
-        IChatAutomationService chatAutomationService, IValidator<CreateEventRequest> createValidator, IValidator<UpdateEventRequest> updateValidator)
+        IChatAutomationService chatAutomationService, INotificationSender notificationSender, IValidator<CreateEventRequest> createValidator, IValidator<UpdateEventRequest> updateValidator)
     {
         _events = events;
         _categories = categories;
         _participants = participants;
+        _waitlistEntries = waitlistEntries;
+        _invitations = invitations;
         _sportDetails = sportDetails;
         _notifications = notifications;
         _venues = venues;
@@ -44,6 +49,7 @@ public sealed class EventService : ServiceBase, IEventService
         _currentUserService = currentUserService;
         _dateTimeProvider = dateTimeProvider;
         _chatAutomationService = chatAutomationService;
+        _notificationSender = notificationSender;
         _createValidator = createValidator;
         _updateValidator = updateValidator;
     }
@@ -56,6 +62,7 @@ public sealed class EventService : ServiceBase, IEventService
             .Include(x => x.Category)
             .Include(x => x.OrganizerUser)
             .Include(x => x.Participants)
+            .Include(x => x.WaitlistEntries)
             .Where(x => x.Status == EventStatus.Published);
 
         if (request.CategoryId.HasValue) query = query.Where(x => x.CategoryId == request.CategoryId.Value);
@@ -71,34 +78,97 @@ public sealed class EventService : ServiceBase, IEventService
             query = query.Where(x => x.Level == level);
         }
 
-        var totalCount = await query.CountAsync(cancellationToken);
-        var items = await query
-            .OrderBy(x => x.StartDate)
-            .Skip((request.Page - 1) * request.PageSize)
-            .Take(request.PageSize)
-            .Select(x => new EventListItemResponse
-            {
-                Id = x.Id,
-                Title = x.Title,
-                CategoryName = x.Category.Name,
-                CategoryIconName = x.Category.IconName,
-                OrganizerName = x.OrganizerUser.FullName,
-                OrganizerRating = x.OrganizerUser.Rating,
-                City = x.City,
-                District = x.District,
-                LocationName = x.LocationName,
-                StartDate = x.StartDate,
-                EndDate = x.EndDate,
-                MaxParticipants = x.MaxParticipants,
-                CurrentParticipants = x.CurrentParticipants,
-                RemainingParticipantCount = x.MaxParticipants - x.CurrentParticipants,
-                PricePerPerson = x.PricePerPerson,
-                RequiresApproval = x.RequiresApproval,
-                Level = x.Level.ToString(),
-                Status = x.Status.ToString(),
-                IsJoinedByCurrentUser = userId.HasValue && x.Participants.Any(p => p.UserId == userId && p.Status != EventParticipantStatus.Rejected && p.Status != EventParticipantStatus.Cancelled)
-            })
-            .ToListAsync(cancellationToken);
+        var hasDistanceFilter = request.Latitude.HasValue && request.Longitude.HasValue;
+        List<EventListItemResponse> items;
+        int totalCount;
+
+        if (hasDistanceFilter)
+        {
+            var radiusKm = request.RadiusKm.GetValueOrDefault(25m);
+            var latitude = request.Latitude!.Value;
+            var longitude = request.Longitude!.Value;
+            var latitudeDelta = radiusKm / 111m;
+            var longitudeDelta = radiusKm / (decimal)(111d * Math.Cos((double)latitude * Math.PI / 180d));
+
+            var candidates = await query
+                .Where(x => x.Latitude >= latitude - latitudeDelta && x.Latitude <= latitude + latitudeDelta &&
+                            x.Longitude >= longitude - longitudeDelta && x.Longitude <= longitude + longitudeDelta)
+                .OrderBy(x => x.StartDate)
+                .Take(250)
+                .Select(x => new EventListItemResponse
+                {
+                    Id = x.Id,
+                    Title = x.Title,
+                    CategoryName = x.Category.Name,
+                    CategoryIconName = x.Category.IconName,
+                    OrganizerName = x.OrganizerUser.FullName,
+                    OrganizerRating = x.OrganizerUser.Rating,
+                    City = x.City,
+                    District = x.District,
+                    LocationName = x.LocationName,
+                    Latitude = x.Latitude,
+                    Longitude = x.Longitude,
+                    StartDate = x.StartDate,
+                    EndDate = x.EndDate,
+                    MaxParticipants = x.MaxParticipants,
+                    CurrentParticipants = x.CurrentParticipants,
+                    RemainingParticipantCount = x.MaxParticipants - x.CurrentParticipants,
+                    PricePerPerson = x.PricePerPerson,
+                    RequiresApproval = x.RequiresApproval,
+                    Level = x.Level.ToString(),
+                    Status = x.Status.ToString(),
+                    IsJoinedByCurrentUser = userId.HasValue && x.Participants.Any(p => p.UserId == userId && p.Status != EventParticipantStatus.Rejected && p.Status != EventParticipantStatus.Cancelled),
+                    WaitlistCount = x.WaitlistEntries.Count(w => w.IsActive),
+                    IsInWaitlistByCurrentUser = userId.HasValue && x.WaitlistEntries.Any(w => w.UserId == userId && w.IsActive),
+                    DistanceKm = CalculateDistanceKm(latitude, longitude, x.Latitude, x.Longitude)
+                })
+                .ToListAsync(cancellationToken);
+
+            var filtered = candidates
+                .Where(x => !x.DistanceKm.HasValue || x.DistanceKm.Value <= radiusKm)
+                .ToList();
+            filtered = request.SortByDistance == true
+                ? filtered.OrderBy(x => x.DistanceKm ?? decimal.MaxValue).ThenBy(x => x.StartDate).ToList()
+                : filtered.OrderBy(x => x.StartDate).ToList();
+
+            totalCount = filtered.Count;
+            items = filtered.Skip((request.Page - 1) * request.PageSize).Take(request.PageSize).ToList();
+        }
+        else
+        {
+            totalCount = await query.CountAsync(cancellationToken);
+            items = await query
+                .OrderBy(x => x.StartDate)
+                .Skip((request.Page - 1) * request.PageSize)
+                .Take(request.PageSize)
+                .Select(x => new EventListItemResponse
+                {
+                    Id = x.Id,
+                    Title = x.Title,
+                    CategoryName = x.Category.Name,
+                    CategoryIconName = x.Category.IconName,
+                    OrganizerName = x.OrganizerUser.FullName,
+                    OrganizerRating = x.OrganizerUser.Rating,
+                    City = x.City,
+                    District = x.District,
+                    LocationName = x.LocationName,
+                    Latitude = x.Latitude,
+                    Longitude = x.Longitude,
+                    StartDate = x.StartDate,
+                    EndDate = x.EndDate,
+                    MaxParticipants = x.MaxParticipants,
+                    CurrentParticipants = x.CurrentParticipants,
+                    RemainingParticipantCount = x.MaxParticipants - x.CurrentParticipants,
+                    PricePerPerson = x.PricePerPerson,
+                    RequiresApproval = x.RequiresApproval,
+                    Level = x.Level.ToString(),
+                    Status = x.Status.ToString(),
+                    IsJoinedByCurrentUser = userId.HasValue && x.Participants.Any(p => p.UserId == userId && p.Status != EventParticipantStatus.Rejected && p.Status != EventParticipantStatus.Cancelled),
+                    WaitlistCount = x.WaitlistEntries.Count(w => w.IsActive),
+                    IsInWaitlistByCurrentUser = userId.HasValue && x.WaitlistEntries.Any(w => w.UserId == userId && w.IsActive)
+                })
+                .ToListAsync(cancellationToken);
+        }
 
         return new PagedResult<EventListItemResponse> { Items = items, Page = request.Page, PageSize = request.PageSize, TotalCount = totalCount };
     }
@@ -218,7 +288,7 @@ public sealed class EventService : ServiceBase, IEventService
 
         if (evt.OrganizerUserId == userId) throw new BusinessException("Organizator kendi etkinligine katilamaz.");
         if (evt.Status is EventStatus.Cancelled or EventStatus.Completed) throw new BusinessException("Bu etkinlige katilim kapali.");
-        if (evt.CurrentParticipants >= evt.MaxParticipants) throw new BusinessException("Etkinlik dolu.");
+        if (evt.CurrentParticipants >= evt.MaxParticipants) throw new BusinessException("Etkinlik dolu. Bekleme listesine katilabilirsiniz.");
         if (await _participants.Query().AnyAsync(x => x.EventId == id && x.UserId == userId && x.Status != EventParticipantStatus.Cancelled, cancellationToken))
         {
             throw new BusinessException("Bu etkinlige zaten katildiniz.");
@@ -255,6 +325,7 @@ public sealed class EventService : ServiceBase, IEventService
         }, cancellationToken);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _notificationSender.SendAsync(evt.OrganizerUserId, "Yeni katilim", $"{user.FullName} etkinlige katilim gonderdi.", "EventJoin", cancellationToken);
         if (status == EventParticipantStatus.Approved)
         {
             await _chatAutomationService.AddUserToEventChatAsync(id, userId, cancellationToken);
@@ -286,6 +357,139 @@ public sealed class EventService : ServiceBase, IEventService
         _participants.Update(participant);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         await _chatAutomationService.RemoveUserFromEventChatAsync(id, userId, cancellationToken);
+        await PromoteWaitlistEntryIfPossibleAsync(id, cancellationToken);
+    }
+
+    public async Task JoinWaitlistAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var userId = RequireUserId(_currentUserService);
+        var evt = await _events.Query().AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
+            ?? throw new NotFoundException("Etkinlik bulunamadi.");
+
+        if (evt.OrganizerUserId == userId) throw new BusinessException("Organizator bekleme listesine giremez.");
+        if (evt.Status is EventStatus.Cancelled or EventStatus.Completed) throw new BusinessException("Bu etkinlige katilim kapali.");
+        if (evt.CurrentParticipants < evt.MaxParticipants) throw new BusinessException("Etkinlikte yer var, dogrudan katilabilirsiniz.");
+        if (await _participants.Query().AnyAsync(x => x.EventId == id && x.UserId == userId && x.Status != EventParticipantStatus.Cancelled && x.Status != EventParticipantStatus.Rejected, cancellationToken))
+        {
+            throw new BusinessException("Bu etkinlikte zaten aktif katiliminiz var.");
+        }
+
+        var existingEntry = await _waitlistEntries.Query()
+            .FirstOrDefaultAsync(x => x.EventId == id && x.UserId == userId, cancellationToken);
+        if (existingEntry is not null)
+        {
+            if (existingEntry.IsActive)
+            {
+                throw new BusinessException("Zaten bekleme listesindesiniz.");
+            }
+
+            existingEntry.IsActive = true;
+            existingEntry.RemovedAt = null;
+            existingEntry.PromotedAt = null;
+            existingEntry.Position = await GetNextWaitlistPositionAsync(id, cancellationToken);
+            _waitlistEntries.Update(existingEntry);
+        }
+        else
+        {
+            await _waitlistEntries.AddAsync(new EventWaitlistEntry
+            {
+                EventId = id,
+                UserId = userId,
+                Position = await GetNextWaitlistPositionAsync(id, cancellationToken),
+                IsActive = true,
+                JoinedAt = _dateTimeProvider.UtcNow
+            }, cancellationToken);
+        }
+
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<EventInvitationResponse> InviteAsync(Guid id, CreateEventInvitationRequest request, CancellationToken cancellationToken = default)
+    {
+        var userId = RequireUserId(_currentUserService);
+        var evt = await _events.GetByIdAsync(id, cancellationToken) ?? throw new NotFoundException("Etkinlik bulunamadi.");
+        if (evt.OrganizerUserId != userId && !string.Equals(_currentUserService.Role, nameof(UserRole.Admin), StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ForbiddenException("Bu etkinlik icin davet gonderemezsiniz.");
+        }
+
+        if (evt.OrganizerUserId == request.InvitedUserId)
+        {
+            throw new BusinessException("Organizator kendini davet edemez.");
+        }
+
+        if (await _participants.Query().AnyAsync(x => x.EventId == id && x.UserId == request.InvitedUserId && x.Status != EventParticipantStatus.Cancelled && x.Status != EventParticipantStatus.Rejected, cancellationToken))
+        {
+            throw new BusinessException("Kullanici zaten etkinlikle iliskili.");
+        }
+
+        if (await _invitations.Query().AnyAsync(x => x.EventId == id && x.InvitedUserId == request.InvitedUserId && x.Status == EventInvitationStatus.Pending, cancellationToken))
+        {
+            throw new BusinessException("Bekleyen davet zaten var.");
+        }
+
+        var invitedUser = await _users.GetByIdAsync(request.InvitedUserId, cancellationToken) ?? throw new NotFoundException("Kullanici bulunamadi.");
+        var inviter = await _users.GetByIdAsync(userId, cancellationToken) ?? throw new NotFoundException("Kullanici bulunamadi.");
+
+        var invitation = new EventInvitation
+        {
+            EventId = id,
+            InvitedUserId = request.InvitedUserId,
+            InvitedByUserId = userId,
+            Message = request.Message,
+            Status = EventInvitationStatus.Pending
+        };
+
+        await _invitations.AddAsync(invitation, cancellationToken);
+        await _notifications.AddAsync(new Notification
+        {
+            UserId = invitedUser.Id,
+            Title = "Etkinlik daveti",
+            Body = $"{inviter.FullName} sizi {evt.Title} etkinligine davet etti.",
+            Type = "EventInvitation"
+        }, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _notificationSender.SendAsync(invitedUser.Id, "Etkinlik daveti", $"{inviter.FullName} sizi {evt.Title} etkinligine davet etti.", "EventInvitation", cancellationToken);
+
+        return await GetInvitationResponseAsync(invitation.Id, cancellationToken);
+    }
+
+    public async Task<PagedResult<EventInvitationResponse>> GetMyInvitationsAsync(int page, int pageSize, CancellationToken cancellationToken = default)
+    {
+        var userId = RequireUserId(_currentUserService);
+        var query = _invitations.Query()
+            .AsNoTracking()
+            .Include(x => x.Event)
+            .Include(x => x.InvitedUser)
+            .Include(x => x.InvitedByUser)
+            .Where(x => x.InvitedUserId == userId)
+            .OrderByDescending(x => x.CreatedAt);
+
+        var total = await query.CountAsync(cancellationToken);
+        var items = await query.Skip((page - 1) * pageSize).Take(pageSize)
+            .Select(MapInvitation())
+            .ToListAsync(cancellationToken);
+
+        return new PagedResult<EventInvitationResponse> { Items = items, Page = page, PageSize = pageSize, TotalCount = total };
+    }
+
+    public async Task<EventInvitationResponse> AcceptInvitationAsync(Guid invitationId, CancellationToken cancellationToken = default)
+        => await RespondInvitationAsync(invitationId, true, cancellationToken);
+
+    public async Task<EventInvitationResponse> DeclineInvitationAsync(Guid invitationId, CancellationToken cancellationToken = default)
+        => await RespondInvitationAsync(invitationId, false, cancellationToken);
+
+    public async Task LeaveWaitlistAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var userId = RequireUserId(_currentUserService);
+        var entry = await _waitlistEntries.Query()
+            .FirstOrDefaultAsync(x => x.EventId == id && x.UserId == userId && x.IsActive, cancellationToken)
+            ?? throw new NotFoundException("Bekleme listesi kaydi bulunamadi.");
+
+        entry.IsActive = false;
+        entry.RemovedAt = _dateTimeProvider.UtcNow;
+        _waitlistEntries.Update(entry);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
     }
 
     public Task<EventParticipantResponse> ApproveParticipantAsync(Guid id, Guid participantId, CancellationToken cancellationToken = default)
@@ -338,7 +542,8 @@ public sealed class EventService : ServiceBase, IEventService
         .Include(x => x.Category)
         .Include(x => x.OrganizerUser)
         .Include(x => x.SportDetail).ThenInclude(x => x!.Venue)
-        .Include(x => x.Participants).ThenInclude(x => x.User);
+        .Include(x => x.Participants).ThenInclude(x => x.User)
+        .Include(x => x.WaitlistEntries);
 
     private static EventParticipantResponse MapParticipant(EventParticipant participant) => new()
     {
@@ -370,6 +575,8 @@ public sealed class EventService : ServiceBase, IEventService
         RequiresApproval = evt.RequiresApproval,
         Level = evt.Level.ToString(),
         Status = evt.Status.ToString(),
+        WaitlistCount = evt.WaitlistEntries.Count(x => x.IsActive),
+        IsInWaitlistByCurrentUser = _currentUserService.UserId.HasValue && evt.WaitlistEntries.Any(x => x.UserId == _currentUserService.UserId && x.IsActive),
         SportDetails = evt.SportDetail is null ? null : new SportDetailsResponse
         {
             MatchType = evt.SportDetail.MatchType,
@@ -380,6 +587,180 @@ public sealed class EventService : ServiceBase, IEventService
         },
         Participants = evt.Participants.Select(MapParticipant).ToList()
     };
+
+    private async Task<int> GetNextWaitlistPositionAsync(Guid eventId, CancellationToken cancellationToken)
+        => (await _waitlistEntries.Query()
+            .Where(x => x.EventId == eventId && x.IsActive)
+            .Select(x => (int?)x.Position)
+            .MaxAsync(cancellationToken) ?? 0) + 1;
+
+    private async Task PromoteWaitlistEntryIfPossibleAsync(Guid eventId, CancellationToken cancellationToken)
+    {
+        var evt = await _events.GetByIdAsync(eventId, cancellationToken) ?? throw new NotFoundException("Etkinlik bulunamadi.");
+        if (evt.CurrentParticipants >= evt.MaxParticipants || evt.Status is EventStatus.Cancelled or EventStatus.Completed)
+        {
+            return;
+        }
+
+        var nextEntry = await _waitlistEntries.Query()
+            .Where(x => x.EventId == eventId && x.IsActive)
+            .OrderBy(x => x.Position)
+            .ThenBy(x => x.JoinedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (nextEntry is null)
+        {
+            return;
+        }
+
+        nextEntry.IsActive = false;
+        nextEntry.PromotedAt = _dateTimeProvider.UtcNow;
+        nextEntry.RemovedAt = _dateTimeProvider.UtcNow;
+        _waitlistEntries.Update(nextEntry);
+
+        var promotedStatus = evt.RequiresApproval ? EventParticipantStatus.Pending : EventParticipantStatus.Approved;
+        var promotedParticipant = new EventParticipant
+        {
+            EventId = eventId,
+            UserId = nextEntry.UserId,
+            Status = promotedStatus,
+            JoinedAt = _dateTimeProvider.UtcNow,
+            ApprovedAt = promotedStatus == EventParticipantStatus.Approved ? _dateTimeProvider.UtcNow : null
+        };
+
+        await _participants.AddAsync(promotedParticipant, cancellationToken);
+
+        var promotedUser = await _users.GetByIdAsync(nextEntry.UserId, cancellationToken) ?? throw new NotFoundException("Kullanici bulunamadi.");
+        if (promotedStatus == EventParticipantStatus.Approved)
+        {
+            evt.CurrentParticipants += 1;
+            promotedUser.JoinedEventCount += 1;
+            _events.Update(evt);
+            _users.Update(promotedUser);
+        }
+
+        await _notifications.AddAsync(new Notification
+        {
+            UserId = promotedUser.Id,
+            Title = evt.RequiresApproval ? "Bekleme listesi sirasi geldi" : "Bekleme listesinden etkinlige alindiniz",
+            Body = evt.RequiresApproval
+                ? $"{evt.Title} etkinligi icin katilim isteginiz olusturuldu."
+                : $"{evt.Title} etkinliginde yer acildi ve katiliminiz onaylandi.",
+            Type = "EventWaitlist"
+        }, cancellationToken);
+
+        if (evt.RequiresApproval)
+        {
+            await _notifications.AddAsync(new Notification
+            {
+                UserId = evt.OrganizerUserId,
+                Title = "Bekleme listesinden yeni katilim istegi",
+                Body = $"{promotedUser.FullName} bekleme listesinden katilim istegi gonderdi.",
+                Type = "EventWaitlist"
+            }, cancellationToken);
+        }
+
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _notificationSender.SendAsync(
+            promotedUser.Id,
+            evt.RequiresApproval ? "Bekleme listesi sirasi geldi" : "Bekleme listesinden etkinlige alindiniz",
+            evt.RequiresApproval
+                ? $"{evt.Title} etkinligi icin katilim isteginiz olusturuldu."
+                : $"{evt.Title} etkinliginde yer acildi ve katiliminiz onaylandi.",
+            "EventWaitlist",
+            cancellationToken);
+        if (evt.RequiresApproval)
+        {
+            await _notificationSender.SendAsync(evt.OrganizerUserId, "Bekleme listesinden yeni katilim istegi", $"{promotedUser.FullName} bekleme listesinden katilim istegi gonderdi.", "EventWaitlist", cancellationToken);
+        }
+
+        if (promotedStatus == EventParticipantStatus.Approved)
+        {
+            await _chatAutomationService.AddUserToEventChatAsync(eventId, promotedUser.Id, cancellationToken);
+        }
+    }
+
+    private async Task<EventInvitationResponse> RespondInvitationAsync(Guid invitationId, bool accept, CancellationToken cancellationToken)
+    {
+        var userId = RequireUserId(_currentUserService);
+        var invitation = await _invitations.Query()
+            .Include(x => x.Event)
+            .Include(x => x.InvitedUser)
+            .Include(x => x.InvitedByUser)
+            .FirstOrDefaultAsync(x => x.Id == invitationId && x.InvitedUserId == userId, cancellationToken)
+            ?? throw new NotFoundException("Davet bulunamadi.");
+
+        if (invitation.Status != EventInvitationStatus.Pending)
+        {
+            throw new BusinessException("Bu davet zaten yanitlandi.");
+        }
+
+        if (accept)
+        {
+            await JoinAsync(invitation.EventId, cancellationToken);
+        }
+
+        invitation.Status = accept ? EventInvitationStatus.Accepted : EventInvitationStatus.Declined;
+        invitation.RespondedAt = _dateTimeProvider.UtcNow;
+        _invitations.Update(invitation);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _notifications.AddAsync(new Notification
+        {
+            UserId = invitation.InvitedByUserId,
+            Title = "Davet yanitlandi",
+            Body = $"{invitation.InvitedUser.FullName}, {invitation.Event.Title} davetine {(accept ? "katildi" : "katilmayacak")}.",
+            Type = "EventInvitation"
+        }, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _notificationSender.SendAsync(
+            invitation.InvitedByUserId,
+            "Davet yanitlandi",
+            $"{invitation.InvitedUser.FullName}, {invitation.Event.Title} davetine {(accept ? "katildi" : "katilmayacak")}.",
+            "EventInvitation",
+            cancellationToken);
+
+        return invitation.Adapt<EventInvitationResponse>();
+    }
+
+    private async Task<EventInvitationResponse> GetInvitationResponseAsync(Guid invitationId, CancellationToken cancellationToken)
+        => await _invitations.Query()
+            .AsNoTracking()
+            .Include(x => x.Event)
+            .Include(x => x.InvitedUser)
+            .Include(x => x.InvitedByUser)
+            .Where(x => x.Id == invitationId)
+            .Select(MapInvitation())
+            .FirstAsync(cancellationToken);
+
+    private static System.Linq.Expressions.Expression<Func<EventInvitation, EventInvitationResponse>> MapInvitation() => x => new EventInvitationResponse
+    {
+        Id = x.Id,
+        EventId = x.EventId,
+        EventTitle = x.Event.Title,
+        InvitedUserId = x.InvitedUserId,
+        InvitedUserName = x.InvitedUser.FullName,
+        InvitedByUserId = x.InvitedByUserId,
+        InvitedByUserName = x.InvitedByUser.FullName,
+        Message = x.Message,
+        Status = x.Status.ToString(),
+        CreatedAt = x.CreatedAt
+    };
+
+    private static decimal CalculateDistanceKm(decimal originLatitude, decimal originLongitude, decimal targetLatitude, decimal targetLongitude)
+    {
+        const double earthRadiusKm = 6371d;
+        var dLat = ToRadians((double)(targetLatitude - originLatitude));
+        var dLon = ToRadians((double)(targetLongitude - originLongitude));
+        var lat1 = ToRadians((double)originLatitude);
+        var lat2 = ToRadians((double)targetLatitude);
+        var a = Math.Sin(dLat / 2d) * Math.Sin(dLat / 2d) +
+                Math.Cos(lat1) * Math.Cos(lat2) *
+                Math.Sin(dLon / 2d) * Math.Sin(dLon / 2d);
+        var c = 2d * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1d - a));
+        return Math.Round((decimal)(earthRadiusKm * c), 1);
+    }
+
+    private static double ToRadians(double angle) => angle * Math.PI / 180d;
 }
 
 public sealed class TeamService : ServiceBase, ITeamService
@@ -629,24 +1010,69 @@ public sealed class VenueService : ServiceBase, IVenueService
         if (!string.IsNullOrWhiteSpace(request.Search)) query = query.Where(x => x.Name.Contains(request.Search) || x.Address.Contains(request.Search));
         if (request.HasAvailableSlot == true) query = query.Where(x => x.Slots.Any(s => s.IsAvailable && !s.IsReserved));
 
-        var total = await query.CountAsync(cancellationToken);
         var today = DateTime.UtcNow.Date;
-        var items = await query.OrderBy(x => x.Name)
-            .Skip((request.Page - 1) * request.PageSize)
-            .Take(request.PageSize)
-            .Select(x => new VenueListItemResponse
-            {
-                Id = x.Id,
-                Name = x.Name,
-                Type = x.Type.ToString(),
-                City = x.City,
-                District = x.District,
-                Address = x.Address,
-                ImageUrl = x.ImageUrl,
-                Rating = x.Rating,
-                PricePerHour = x.PricePerHour,
-                HasAvailableSlotToday = x.Slots.Any(s => s.StartTime.Date == today && s.IsAvailable && !s.IsReserved)
-            }).ToListAsync(cancellationToken);
+        List<VenueListItemResponse> items;
+        int total;
+        if (request.Latitude.HasValue && request.Longitude.HasValue)
+        {
+            var radiusKm = request.RadiusKm.GetValueOrDefault(25m);
+            var latitude = request.Latitude.Value;
+            var longitude = request.Longitude.Value;
+            var latitudeDelta = radiusKm / 111m;
+            var longitudeDelta = radiusKm / (decimal)(111d * Math.Cos((double)latitude * Math.PI / 180d));
+
+            var candidates = await query
+                .Where(x => x.Latitude >= latitude - latitudeDelta && x.Latitude <= latitude + latitudeDelta &&
+                            x.Longitude >= longitude - longitudeDelta && x.Longitude <= longitude + longitudeDelta)
+                .Take(250)
+                .Select(x => new VenueListItemResponse
+                {
+                    Id = x.Id,
+                    Name = x.Name,
+                    Type = x.Type.ToString(),
+                    City = x.City,
+                    District = x.District,
+                    Address = x.Address,
+                    Latitude = x.Latitude,
+                    Longitude = x.Longitude,
+                    ImageUrl = x.ImageUrl,
+                    Rating = x.Rating,
+                    PricePerHour = x.PricePerHour,
+                    HasAvailableSlotToday = x.Slots.Any(s => s.StartTime.Date == today && s.IsAvailable && !s.IsReserved),
+                    DistanceKm = CalculateDistanceKm(latitude, longitude, x.Latitude, x.Longitude)
+                }).ToListAsync(cancellationToken);
+
+            var filtered = candidates
+                .Where(x => !x.DistanceKm.HasValue || x.DistanceKm.Value <= radiusKm)
+                .ToList();
+            filtered = request.SortByDistance == true
+                ? filtered.OrderBy(x => x.DistanceKm ?? decimal.MaxValue).ThenBy(x => x.Name).ToList()
+                : filtered.OrderBy(x => x.Name).ToList();
+            total = filtered.Count;
+            items = filtered.Skip((request.Page - 1) * request.PageSize).Take(request.PageSize).ToList();
+        }
+        else
+        {
+            total = await query.CountAsync(cancellationToken);
+            items = await query.OrderBy(x => x.Name)
+                .Skip((request.Page - 1) * request.PageSize)
+                .Take(request.PageSize)
+                .Select(x => new VenueListItemResponse
+                {
+                    Id = x.Id,
+                    Name = x.Name,
+                    Type = x.Type.ToString(),
+                    City = x.City,
+                    District = x.District,
+                    Address = x.Address,
+                    Latitude = x.Latitude,
+                    Longitude = x.Longitude,
+                    ImageUrl = x.ImageUrl,
+                    Rating = x.Rating,
+                    PricePerHour = x.PricePerHour,
+                    HasAvailableSlotToday = x.Slots.Any(s => s.StartTime.Date == today && s.IsAvailable && !s.IsReserved)
+                }).ToListAsync(cancellationToken);
+        }
 
         return new PagedResult<VenueListItemResponse> { Items = items, Page = request.Page, PageSize = request.PageSize, TotalCount = total };
     }
@@ -783,4 +1209,23 @@ public sealed class VenueService : ServiceBase, IVenueService
         IsAvailable = slot.IsAvailable,
         IsReserved = slot.IsReserved
     };
+
+    private static decimal CalculateDistanceKm(decimal originLatitude, decimal originLongitude, decimal destinationLatitude, decimal destinationLongitude)
+    {
+        const double earthRadiusKm = 6371d;
+        var lat1 = ToRadians((double)originLatitude);
+        var lon1 = ToRadians((double)originLongitude);
+        var lat2 = ToRadians((double)destinationLatitude);
+        var lon2 = ToRadians((double)destinationLongitude);
+
+        var dLat = lat2 - lat1;
+        var dLon = lon2 - lon1;
+        var a = Math.Sin(dLat / 2d) * Math.Sin(dLat / 2d) +
+                Math.Cos(lat1) * Math.Cos(lat2) *
+                Math.Sin(dLon / 2d) * Math.Sin(dLon / 2d);
+        var c = 2d * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1d - a));
+        return Math.Round((decimal)(earthRadiusKm * c), 1);
+    }
+
+    private static double ToRadians(double angle) => angle * Math.PI / 180d;
 }

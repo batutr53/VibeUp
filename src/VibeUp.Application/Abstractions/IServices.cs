@@ -35,6 +35,12 @@ public interface IEventService
     Task DeleteAsync(Guid id, CancellationToken cancellationToken = default);
     Task<EventParticipantResponse> JoinAsync(Guid id, CancellationToken cancellationToken = default);
     Task CancelJoinAsync(Guid id, CancellationToken cancellationToken = default);
+    Task JoinWaitlistAsync(Guid id, CancellationToken cancellationToken = default);
+    Task LeaveWaitlistAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<EventInvitationResponse> InviteAsync(Guid id, CreateEventInvitationRequest request, CancellationToken cancellationToken = default);
+    Task<PagedResult<EventInvitationResponse>> GetMyInvitationsAsync(int page, int pageSize, CancellationToken cancellationToken = default);
+    Task<EventInvitationResponse> AcceptInvitationAsync(Guid invitationId, CancellationToken cancellationToken = default);
+    Task<EventInvitationResponse> DeclineInvitationAsync(Guid invitationId, CancellationToken cancellationToken = default);
     Task<EventParticipantResponse> ApproveParticipantAsync(Guid id, Guid participantId, CancellationToken cancellationToken = default);
     Task<EventParticipantResponse> RejectParticipantAsync(Guid id, Guid participantId, CancellationToken cancellationToken = default);
 }
@@ -84,6 +90,8 @@ public interface INotificationService
 {
     Task<PagedResult<NotificationResponse>> GetMineAsync(int page, int pageSize, CancellationToken cancellationToken = default);
     Task MarkAsReadAsync(Guid id, CancellationToken cancellationToken = default);
+    Task RegisterDeviceTokenAsync(RegisterDeviceTokenRequest request, CancellationToken cancellationToken = default);
+    Task RemoveDeviceTokenAsync(RemoveDeviceTokenRequest request, CancellationToken cancellationToken = default);
 }
 
 public interface IAdminService
@@ -102,6 +110,7 @@ public interface IChatService
     Task<ApiResponse<ChatRoomDetailResponse>> GetChatRoomDetailAsync(Guid chatRoomId, CancellationToken cancellationToken = default);
     Task<ApiResponse<PagedResponse<ChatMessageResponse>>> GetMessagesAsync(Guid chatRoomId, ChatMessagesQuery query, CancellationToken cancellationToken = default);
     Task<ApiResponse<ChatMessageResponse>> SendMessageAsync(Guid chatRoomId, SendChatMessageRequest request, CancellationToken cancellationToken = default);
+    Task<ApiResponse<ChatMessageResponse>> UpdateMessageAsync(Guid chatRoomId, Guid messageId, UpdateChatMessageRequest request, CancellationToken cancellationToken = default);
     Task<ApiResponse<object?>> MarkAsReadAsync(Guid chatRoomId, MarkChatAsReadRequest request, CancellationToken cancellationToken = default);
     Task<ApiResponse<object?>> MuteAsync(Guid chatRoomId, CancellationToken cancellationToken = default);
     Task<ApiResponse<object?>> UnmuteAsync(Guid chatRoomId, CancellationToken cancellationToken = default);
@@ -118,4 +127,9 @@ public interface IChatAutomationService
     Task AddUserToTeamChatAsync(Guid teamId, Guid userId, CancellationToken cancellationToken = default);
     Task RemoveUserFromTeamChatAsync(Guid teamId, Guid userId, CancellationToken cancellationToken = default);
     Task CreateSystemMessageAsync(Guid chatRoomId, string text, CancellationToken cancellationToken = default);
+}
+
+public interface IVenueOwnerService
+{
+    Task<VenueOwnerDashboardResponse> GetDashboardAsync(CancellationToken cancellationToken = default);
 }

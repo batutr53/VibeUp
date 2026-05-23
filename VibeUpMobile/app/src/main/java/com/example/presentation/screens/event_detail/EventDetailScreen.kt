@@ -80,6 +80,8 @@ fun EventDetailScreen(
     val isOrganizer = remember(eventDetail, currentUser) {
         currentUser?.id == eventDetail.organizerId
     }
+    val isFull = remember(eventDetail) { eventDetail.currentParticipants >= eventDetail.maxParticipants }
+    val isInWaitlist = remember(eventDetail) { eventDetail.isInWaitlistByCurrentUser }
 
     val themeColor = getCategoryColor(eventDetail.category)
 
@@ -165,23 +167,56 @@ fun EventDetailScreen(
                             }
                         }
                     } else {
-                        Button(
-                            onClick = {
-                                viewModel.requestJoinEvent(eventDetail.id)
-                            },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = themeColor,
-                                contentColor = Color.White
-                            ),
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier
+                        Column(horizontalAlignment = Alignment.End) {
+                            if (isFull) {
+                                Button(
+                                    onClick = {
+                                        if (isInWaitlist) {
+                                            viewModel.requestLeaveEventWaitlist(eventDetail.id)
+                                        } else {
+                                            viewModel.requestJoinEventWaitlist(eventDetail.id)
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (isInWaitlist) MaterialTheme.colorScheme.secondaryContainer else themeColor,
+                                        contentColor = if (isInWaitlist) MaterialTheme.colorScheme.onSecondaryContainer else Color.White
+                                    ),
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier
                                         .width(180.dp)
                                         .height(52.dp)
-                        ) {
-                            Text(
-                                text = if (eventDetail.requiresApproval) "Katılım İsteği Gönder" else "Hemen Katıl",
-                                fontWeight = FontWeight.Bold
-                            )
+                                ) {
+                                    Text(
+                                        text = if (isInWaitlist) "Sıradan Çık" else "Sıraya Gir",
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Text(
+                                    text = "${eventDetail.waitlistCount} kişi bekliyor",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
+                                    modifier = Modifier.padding(top = 6.dp, end = 6.dp)
+                                )
+                            } else {
+                                Button(
+                                    onClick = {
+                                        viewModel.requestJoinEvent(eventDetail.id)
+                                    },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = themeColor,
+                                        contentColor = Color.White
+                                    ),
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier
+                                                .width(180.dp)
+                                                .height(52.dp)
+                                ) {
+                                    Text(
+                                        text = if (eventDetail.requiresApproval) "Katılım İsteği Gönder" else "Hemen Katıl",
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -325,6 +360,14 @@ fun EventDetailScreen(
                                         .height(6.dp)
                                         .clip(RoundedCornerShape(3.dp))
                                 )
+                                if (eventDetail.waitlistCount > 0) {
+                                    Text(
+                                        text = "Bekleme listesi: ${eventDetail.waitlistCount}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(top = 6.dp)
+                                    )
+                                }
                             }
                         }
                     }

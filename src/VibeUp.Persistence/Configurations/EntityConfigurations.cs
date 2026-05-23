@@ -75,6 +75,17 @@ public sealed class EventParticipantConfiguration : IEntityTypeConfiguration<Eve
     }
 }
 
+public sealed class EventWaitlistEntryConfiguration : IEntityTypeConfiguration<EventWaitlistEntry>
+{
+    public void Configure(EntityTypeBuilder<EventWaitlistEntry> builder)
+    {
+        builder.HasIndex(x => new { x.EventId, x.UserId }).IsUnique();
+        builder.HasIndex(x => new { x.EventId, x.Position }).IsUnique();
+        builder.HasOne(x => x.Event).WithMany(x => x.WaitlistEntries).HasForeignKey(x => x.EventId);
+        builder.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
 public sealed class TeamConfiguration : IEntityTypeConfiguration<Team>
 {
     public void Configure(EntityTypeBuilder<Team> builder)
@@ -191,6 +202,31 @@ public sealed class NotificationConfiguration : IEntityTypeConfiguration<Notific
     }
 }
 
+public sealed class DeviceTokenConfiguration : IEntityTypeConfiguration<DeviceToken>
+{
+    public void Configure(EntityTypeBuilder<DeviceToken> builder)
+    {
+        builder.Property(x => x.Token).HasMaxLength(500).IsRequired();
+        builder.Property(x => x.Platform).HasMaxLength(50).IsRequired();
+        builder.Property(x => x.DeviceName).HasMaxLength(200);
+        builder.HasIndex(x => x.Token).IsUnique();
+        builder.HasIndex(x => new { x.UserId, x.Platform });
+        builder.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public sealed class EventInvitationConfiguration : IEntityTypeConfiguration<EventInvitation>
+{
+    public void Configure(EntityTypeBuilder<EventInvitation> builder)
+    {
+        builder.Property(x => x.Message).HasMaxLength(500);
+        builder.HasIndex(x => new { x.EventId, x.InvitedUserId, x.Status });
+        builder.HasOne(x => x.Event).WithMany().HasForeignKey(x => x.EventId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(x => x.InvitedUser).WithMany().HasForeignKey(x => x.InvitedUserId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(x => x.InvitedByUser).WithMany().HasForeignKey(x => x.InvitedByUserId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
 public sealed class ChatRoomConfiguration : IEntityTypeConfiguration<ChatRoom>
 {
     public void Configure(EntityTypeBuilder<ChatRoom> builder)
@@ -229,6 +265,7 @@ public sealed class ChatMessageConfiguration : IEntityTypeConfiguration<ChatMess
         builder.Property(x => x.Text).HasMaxLength(1000).IsRequired();
         builder.Property(x => x.AttachmentUrl).HasMaxLength(500);
         builder.HasIndex(x => new { x.ChatRoomId, x.CreatedAt });
+        builder.HasIndex(x => x.EditedAt);
         builder.HasIndex(x => x.SenderUserId);
         builder.HasIndex(x => x.ReplyToMessageId);
         builder.HasOne(x => x.ChatRoom).WithMany(x => x.Messages).HasForeignKey(x => x.ChatRoomId);

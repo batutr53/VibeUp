@@ -74,7 +74,8 @@ fun CreateEventScreen(
     var priceError by remember { mutableStateOf<String?>(null) }
     var isSubmitting by remember { mutableStateOf(false) }
 
-    val categories = listOf("Futbol", "Voleybol", "Tenis", "Masa Tenisi", "Sinema", "Kahve", "Date", "Yürüyüş")
+    val categories = listOf("Futbol", "Voleybol", "Basketbol", "Tenis", "Masa Tenisi", "Sinema", "Kahve", "Date", "Yürüyüş")
+    val isSportCategory = category in listOf("Futbol", "Voleybol", "Basketbol", "Tenis", "Masa Tenisi")
 
     Box(
         modifier = Modifier
@@ -306,14 +307,14 @@ fun CreateEventScreen(
                             }
 
                             // Dinamik Futbol Alanları
-                            if (category == "Futbol") {
+                            if (isSportCategory) {
                                 Card(
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.05f)),
                                     shape = RoundedCornerShape(16.dp),
                                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
                                 ) {
                                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        Text("Futbol Maç Özellikleri", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                        Text("Spor Etkinliği Özellikleri", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                         
                                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                             Box(modifier = Modifier.weight(1f)) {
@@ -510,7 +511,7 @@ fun CreateEventScreen(
                             val limit = maxParticipants.toIntOrNull() ?: 12
                             
                             val user = currentUser ?: return@AppPrimaryButton
-                            val isFutbol = category == "Futbol"
+                            val hasSportDetails = isSportCategory
                             
                             // Autocompletes 1-2 hours offset based on selection
                             val suggestedEndHour = ((time.substringBefore(":").toIntOrNull() ?: 20) + 1) % 24
@@ -537,7 +538,7 @@ fun CreateEventScreen(
                                 requiresApproval = requiresApproval,
                                 level = level,
                                 status = "Açık",
-                                sportDetails = if (isFutbol) {
+                                sportDetails = if (hasSportDetails) {
                                     SportDetails(
                                         matchType = matchType,
                                         missingPlayerCount = missingPlayers.toIntOrNull() ?: 3,

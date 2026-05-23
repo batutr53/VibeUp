@@ -18,10 +18,13 @@ public sealed class VenueListItemResponse
     public string City { get; set; } = string.Empty;
     public string District { get; set; } = string.Empty;
     public string Address { get; set; } = string.Empty;
+    public decimal Latitude { get; set; }
+    public decimal Longitude { get; set; }
     public string? ImageUrl { get; set; }
     public decimal Rating { get; set; }
     public decimal PricePerHour { get; set; }
     public bool HasAvailableSlotToday { get; set; }
+    public decimal? DistanceKm { get; set; }
 }
 
 public sealed class VenueDetailResponse
@@ -39,4 +42,5 @@ public sealed class VenueDetailResponse
     public decimal Rating { get; set; }
     public decimal PricePerHour { get; set; }
     public IReadOnlyCollection<VenueSlotResponse> AvailableSlots { get; set; } = Array.Empty<VenueSlotResponse>();
+    public decimal? DistanceKm { get; set; }
 }

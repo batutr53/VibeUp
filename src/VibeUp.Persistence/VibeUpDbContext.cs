@@ -25,6 +25,7 @@ public sealed class VibeUpDbContext : DbContext, IUnitOfWork
     public DbSet<Event> Events => Set<Event>();
     public DbSet<EventSportDetail> EventSportDetails => Set<EventSportDetail>();
     public DbSet<EventParticipant> EventParticipants => Set<EventParticipant>();
+    public DbSet<EventWaitlistEntry> EventWaitlistEntries => Set<EventWaitlistEntry>();
     public DbSet<Team> Teams => Set<Team>();
     public DbSet<TeamMember> TeamMembers => Set<TeamMember>();
     public DbSet<TeamJoinRequest> TeamJoinRequests => Set<TeamJoinRequest>();
@@ -35,6 +36,8 @@ public sealed class VibeUpDbContext : DbContext, IUnitOfWork
     public DbSet<Review> Reviews => Set<Review>();
     public DbSet<Complaint> Complaints => Set<Complaint>();
     public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<DeviceToken> DeviceTokens => Set<DeviceToken>();
+    public DbSet<EventInvitation> EventInvitations => Set<EventInvitation>();
     public DbSet<ChatRoom> ChatRooms => Set<ChatRoom>();
     public DbSet<ChatMember> ChatMembers => Set<ChatMember>();
     public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
@@ -91,6 +94,7 @@ public sealed class VibeUpDbContext : DbContext, IUnitOfWork
         modelBuilder.Entity<Event>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<EventSportDetail>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<EventParticipant>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<EventWaitlistEntry>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<Team>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<TeamMember>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<TeamJoinRequest>().HasQueryFilter(x => !x.IsDeleted);
@@ -101,6 +105,8 @@ public sealed class VibeUpDbContext : DbContext, IUnitOfWork
         modelBuilder.Entity<Review>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<Complaint>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<Notification>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<DeviceToken>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<EventInvitation>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<ChatRoom>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<ChatMember>().HasQueryFilter(x => !x.IsDeleted);
     }

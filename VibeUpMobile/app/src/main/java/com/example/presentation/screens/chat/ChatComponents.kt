@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Reply
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -250,6 +251,8 @@ fun ChatRoomListItem(
 fun MessageBubble(
     message: ChatMessage,
     onDeleteClick: () -> Unit,
+    onEditClick: () -> Unit,
+    onReplyClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     when (message.type.lowercase()) {
@@ -260,7 +263,7 @@ fun MessageBubble(
             AnnouncementMessageCard(text = message.text, senderName = message.senderFullName, modifier = modifier)
         }
         else -> {
-            NormalMessageBubble(message = message, onDeleteClick = onDeleteClick, modifier = modifier)
+            NormalMessageBubble(message = message, onDeleteClick = onDeleteClick, onEditClick = onEditClick, onReplyClick = onReplyClick, modifier = modifier)
         }
     }
 }
@@ -269,6 +272,8 @@ fun MessageBubble(
 fun NormalMessageBubble(
     message: ChatMessage,
     onDeleteClick: () -> Unit,
+    onEditClick: () -> Unit,
+    onReplyClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val bubbleColor = if (message.isMine) {
@@ -345,6 +350,31 @@ fun NormalMessageBubble(
                         )
                     }
                 } else {
+                    if (!message.replyToMessagePreview.isNullOrBlank()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(textColor.copy(alpha = 0.08f))
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = "Yanıtlanan mesaj",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = textColor.copy(alpha = 0.75f)
+                            )
+                            Text(
+                                text = message.replyToMessagePreview,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = textColor.copy(alpha = 0.75f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                    }
+
                     Text(
                         text = message.text,
                         style = MaterialTheme.typography.bodyMedium,
@@ -354,13 +384,35 @@ fun NormalMessageBubble(
 
                 Spacer(modifier = Modifier.height(2.dp))
 
-                Text(
-                    text = formattedTime,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontSize = 10.sp,
-                    color = textColor.copy(alpha = 0.6f),
-                    modifier = Modifier.align(Alignment.End)
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = buildString {
+                            append(formattedTime)
+                            if (message.isEdited) {
+                                append(" • düzenlendi")
+                            }
+                            if (message.isMine && message.isSeenByOthers) {
+                                append(" • görüldü")
+                            }
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 10.sp,
+                        color = textColor.copy(alpha = 0.6f)
+                    )
+                    if (message.isMine && message.readByCount > 0) {
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "${message.readByCount} okudu",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 10.sp,
+                            color = textColor.copy(alpha = 0.55f)
+                        )
+                    }
+                }
             }
 
             // Dropdown Menu to delete mine message
@@ -368,6 +420,24 @@ fun NormalMessageBubble(
                 expanded = showDeleteMenu,
                 onDismissRequest = { showDeleteMenu = false }
             ) {
+                DropdownMenuItem(
+                    text = { Text("Mesajı Düzenle") },
+                    leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                    enabled = message.isMine && !message.isDeleted && message.type.lowercase() == "text",
+                    onClick = {
+                        showDeleteMenu = false
+                        onEditClick()
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text("Yanıtla") },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Reply, contentDescription = null) },
+                    enabled = !message.isDeleted,
+                    onClick = {
+                        showDeleteMenu = false
+                        onReplyClick()
+                    }
+                )
                 DropdownMenuItem(
                     text = { Text("Mesajı Sil") },
                     leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
@@ -461,6 +531,10 @@ fun ChatInputBar(
     value: String,
     onValueChange: (String) -> Unit,
     onSendClick: () -> Unit,
+    editingMessage: ChatMessage? = null,
+    onCancelEdit: () -> Unit = {},
+    replyingToMessage: ChatMessage? = null,
+    onCancelReply: () -> Unit = {},
     maxLength: Int = 1000,
     isReadOnly: Boolean = false,
     canSendMessage: Boolean = true,
@@ -478,6 +552,55 @@ fun ChatInputBar(
             .windowInsetsPadding(WindowInsets.navigationBars)
             .padding(8.dp)
     ) {
+        if (editingMessage != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 12.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Mesaj düzenleniyor",
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                TextButton(onClick = onCancelEdit) {
+                    Text("Vazgeç")
+                }
+            }
+        }
+
+        if (replyingToMessage != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 12.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Yanıtlanıyor",
+                        color = MaterialTheme.colorScheme.secondary,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = replyingToMessage.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                TextButton(onClick = onCancelReply) {
+                    Text("Kaldır")
+                }
+            }
+        }
+
         errorText?.let {
             Text(
                 text = it,
@@ -498,6 +621,7 @@ fun ChatInputBar(
                     val ph = when {
                         isReadOnly -> "Bu sohbet kapalı."
                         !canSendMessage -> "Bu sohbete mesaj gönderemezsin."
+                        editingMessage != null -> "Mesajını güncelle..."
                         else -> "Mesaj yazın..."
                     }
                     Text(text = ph)

@@ -10,10 +10,9 @@ import com.example.domain.model.User
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.withTimeoutOrNull
+import java.util.UUID
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "vibeup_session")
 
@@ -25,6 +24,7 @@ class SessionManager(private val context: Context) {
         private val KEY_USER_JSON = stringPreferencesKey("user_json")
         private val KEY_AUTH_TOKEN = stringPreferencesKey("auth_token")
         private val KEY_REFRESH_TOKEN = stringPreferencesKey("refresh_token")
+        private val KEY_INSTALLATION_ID = stringPreferencesKey("installation_id")
     }
 
     val userFlow: Flow<User?> = context.dataStore.data.map { preferences ->
@@ -54,6 +54,19 @@ class SessionManager(private val context: Context) {
 
     suspend fun getRefreshToken(): String? {
         return context.dataStore.data.map { it[KEY_REFRESH_TOKEN] }.firstOrNull()
+    }
+
+    suspend fun getInstallationId(): String {
+        val existing = context.dataStore.data.map { it[KEY_INSTALLATION_ID] }.firstOrNull()
+        if (!existing.isNullOrBlank()) {
+            return existing
+        }
+
+        val installationId = "android-${UUID.randomUUID()}"
+        context.dataStore.edit { preferences ->
+            preferences[KEY_INSTALLATION_ID] = installationId
+        }
+        return installationId
     }
 
     suspend fun saveSession(user: User, token: String = "vibeup-session-token-abc", refresh: String = "vibeup-refresh-token") {

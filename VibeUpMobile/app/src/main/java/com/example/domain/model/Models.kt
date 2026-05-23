@@ -9,7 +9,8 @@ data class User(
     val trustScore: Int, // e.g., 98/100
     val rating: Double,  // e.g., 4.9
     val joinedEventCount: Int,
-    val createdEventCount: Int
+    val createdEventCount: Int,
+    val role: String = "User"
 )
 
 data class SportDetails(
@@ -38,6 +39,8 @@ data class Event(
     val city: String,
     val district: String,
     val locationName: String,
+    val latitude: Double = 0.0,
+    val longitude: Double = 0.0,
     val startDate: String, // e.g., "2026-05-22 19:30"
     val endDate: String,
     val maxParticipants: Int,
@@ -48,7 +51,10 @@ data class Event(
     val status: String, // "Açık", "Dolu", "İptal"
     val sportDetails: SportDetails? = null,
     val participants: List<EventParticipantSummary> = emptyList(),
-    val participantIds: List<String> = emptyList() // User tracking
+    val participantIds: List<String> = emptyList(), // User tracking
+    val waitlistCount: Int = 0,
+    val isInWaitlistByCurrentUser: Boolean = false,
+    val distanceKm: Double? = null
 )
 
 data class TeamMemberSummary(
@@ -94,11 +100,14 @@ data class Venue(
     val city: String,
     val district: String,
     val address: String,
+    val latitude: Double = 0.0,
+    val longitude: Double = 0.0,
     val imageUrl: String,
     val rating: Double,
     val pricePerHour: Double,
     val hasAvailableSlotToday: Boolean = false,
-    val availableSlots: List<VenueSlot>
+    val availableSlots: List<VenueSlot>,
+    val distanceKm: Double? = null
 )
 
 data class Reservation(
@@ -160,14 +169,62 @@ data class ChatMember(
 data class ChatMessage(
     val id: String,
     val chatRoomId: String,
-    val senderUserId: String,
+    val senderUserId: String?,
     val senderFullName: String,
     val senderAvatarUrl: String? = null,
     val type: String, // "Text", "System", "Announcement"
     val text: String,
     val attachmentUrl: String? = null,
     val replyToMessageId: String? = null,
+    val replyToMessagePreview: String? = null,
     val isMine: Boolean = false,
     val isDeleted: Boolean = false,
+    val isEdited: Boolean = false,
+    val editedAt: String? = null,
+    val readByCount: Int = 0,
+    val isSeenByOthers: Boolean = false,
     val createdAt: String
+)
+
+data class EventInvitation(
+    val id: String,
+    val eventId: String,
+    val eventTitle: String,
+    val invitedUserId: String,
+    val invitedUserName: String,
+    val invitedByUserId: String,
+    val invitedByUserName: String,
+    val message: String?,
+    val status: String,
+    val createdAt: String
+)
+
+data class VenueOwnerDashboard(
+    val venueCount: Int,
+    val activeSlotCount: Int,
+    val todayReservationCount: Int,
+    val monthlyRevenueEstimate: Double,
+    val venues: List<VenueOwnerVenue> = emptyList(),
+    val recentReservations: List<VenueOwnerReservation> = emptyList()
+)
+
+data class VenueOwnerVenue(
+    val id: String,
+    val name: String,
+    val type: String,
+    val isActive: Boolean,
+    val totalSlots: Int,
+    val reservedSlots: Int,
+    val pricePerHour: Double
+)
+
+data class VenueOwnerReservation(
+    val id: String,
+    val venueId: String,
+    val venueName: String,
+    val startTime: String,
+    val endTime: String,
+    val totalAmount: Double,
+    val status: String,
+    val paymentStatus: String
 )

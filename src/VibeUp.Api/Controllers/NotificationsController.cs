@@ -1,5 +1,6 @@
 using VibeUp.Application.Abstractions;
 using VibeUp.Contracts.Common;
+using VibeUp.Contracts.Requests;
 using VibeUp.Contracts.Responses;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -26,5 +27,19 @@ public sealed class NotificationsController : BaseApiController
     {
         await _notificationService.MarkAsReadAsync(id, cancellationToken);
         return OkResponse<object?>(null, "Bildirim okundu olarak isaretlendi");
+    }
+
+    [HttpPost("device-token")]
+    public async Task<ActionResult<ApiResponse<object?>>> RegisterDeviceToken([FromBody] RegisterDeviceTokenRequest request, CancellationToken cancellationToken)
+    {
+        await _notificationService.RegisterDeviceTokenAsync(request, cancellationToken);
+        return OkResponse<object?>(null, "Cihaz tokeni kaydedildi");
+    }
+
+    [HttpDelete("device-token")]
+    public async Task<ActionResult<ApiResponse<object?>>> RemoveDeviceToken([FromBody] RemoveDeviceTokenRequest request, CancellationToken cancellationToken)
+    {
+        await _notificationService.RemoveDeviceTokenAsync(request, cancellationToken);
+        return OkResponse<object?>(null, "Cihaz tokeni kaldirildi");
     }
 }

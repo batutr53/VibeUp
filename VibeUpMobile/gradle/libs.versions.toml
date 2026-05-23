@@ -41,6 +41,9 @@ secretsGradlePlugin = "2.0.1"
 hilt = "2.53"
 hiltNavigationCompose = "1.2.0"
 signalr = "8.0.0"
+mapsCompose = "6.1.1"
+playServicesMaps = "19.2.0"
+firebaseMessaging = "24.1.2"
 
 [libraries]
 signalr = { group = "com.microsoft.signalr", name = "signalr", version.ref = "signalr" }
@@ -94,6 +97,9 @@ firebase-ai = { group = "com.google.firebase", name = "firebase-ai" }
 hilt-android = { group = "com.google.dagger", name = "hilt-android", version.ref = "hilt" }
 hilt-compiler = { group = "com.google.dagger", name = "hilt-compiler", version.ref = "hilt" }
 androidx-hilt-navigation-compose = { group = "androidx.hilt", name = "hilt-navigation-compose", version.ref = "hiltNavigationCompose" }
+maps-compose = { group = "com.google.maps.android", name = "maps-compose", version.ref = "mapsCompose" }
+play-services-maps = { group = "com.google.android.gms", name = "play-services-maps", version.ref = "playServicesMaps" }
+firebase-messaging = { group = "com.google.firebase", name = "firebase-messaging", version.ref = "firebaseMessaging" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

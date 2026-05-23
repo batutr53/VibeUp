@@ -11,12 +11,20 @@ interface AppRepository {
     suspend fun register(fullName: String, email: String, phone: String, password: String): Result<User>
     suspend fun logout(): Result<Unit>
     suspend fun updateProfile(user: User): Result<Unit>
+    suspend fun registerDevice(): Result<Unit>
+    suspend fun unregisterDevice(): Result<Unit>
 
     // Events
     val eventsState: StateFlow<List<Event>>
     suspend fun getEventById(eventId: String): Event?
     suspend fun createEvent(event: Event): Result<Event>
     suspend fun joinEvent(eventId: String, userId: String): Result<Event>
+    suspend fun joinEventWaitlist(eventId: String): Result<Event>
+    suspend fun leaveEventWaitlist(eventId: String): Result<Event>
+    suspend fun getMyInvitations(): Result<List<EventInvitation>>
+    suspend fun acceptInvitation(invitationId: String): Result<EventInvitation>
+    suspend fun declineInvitation(invitationId: String): Result<EventInvitation>
+    suspend fun inviteToEvent(eventId: String, invitedUserId: String, message: String?): Result<EventInvitation>
 
     // Teams
     val teamsState: StateFlow<List<Team>>
@@ -34,6 +42,8 @@ interface AppRepository {
         slotId: String,
         eventId: String? = null
     ): Result<Reservation>
+    suspend fun getVenueOwnerDashboard(): Result<VenueOwnerDashboard>
+    suspend fun refreshNearby(latitude: Double, longitude: Double): Result<Unit>
 
     suspend fun refresh(): Result<Unit>
 }
