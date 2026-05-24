@@ -28,6 +28,25 @@ public sealed class VenueOwnerController : BaseApiController
         CancellationToken cancellationToken)
         => OkResponse((await _venueOwnerService.GetReservationsAsync(request, cancellationToken)).ToResponse(), "Mekan rezervasyonlari listelendi");
 
+    [HttpPost("reservations/{reservationId:guid}/cancel")]
+    public async Task<ActionResult<ApiResponse<ReservationResponse>>> CancelReservation(
+        Guid reservationId,
+        [FromBody] CancelVenueOwnerReservationRequest request,
+        CancellationToken cancellationToken)
+        => OkResponse(await _venueOwnerService.CancelReservationAsync(reservationId, request, cancellationToken), "Rezervasyon mekan sahibi tarafindan iptal edildi");
+
+    [HttpPost("reservations/{reservationId:guid}/collect-remaining-payment")]
+    public async Task<ActionResult<ApiResponse<ReservationResponse>>> CollectRemainingPayment(
+        Guid reservationId,
+        CancellationToken cancellationToken)
+        => OkResponse(await _venueOwnerService.CollectRemainingPaymentAsync(reservationId, cancellationToken), "Kalan odeme tahsil edildi");
+
+    [HttpPost("reservations/{reservationId:guid}/complete")]
+    public async Task<ActionResult<ApiResponse<ReservationResponse>>> CompleteReservation(
+        Guid reservationId,
+        CancellationToken cancellationToken)
+        => OkResponse(await _venueOwnerService.CompleteReservationAsync(reservationId, cancellationToken), "Rezervasyon tamamlandi");
+
     [HttpGet("calendar")]
     public async Task<ActionResult<ApiResponse<IReadOnlyCollection<VenueOwnerCalendarDayResponse>>>> Calendar(
         [FromQuery] VenueOwnerCalendarQueryRequest request,

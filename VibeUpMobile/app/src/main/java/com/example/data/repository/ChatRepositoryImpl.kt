@@ -54,10 +54,16 @@ class ChatRepositoryImpl(
     override suspend fun getMessages(
         chatRoomId: String,
         page: Int,
-        pageSize: Int
+        pageSize: Int,
+        search: String?
     ): NetworkResult<PagedResult<ChatMessage>> {
         return try {
-            val apiResponse = chatApi.getMessages(chatRoomId, page, pageSize)
+            val apiResponse = chatApi.getMessages(
+                chatRoomId = chatRoomId,
+                page = page,
+                pageSize = pageSize,
+                search = search?.takeIf { it.isNotBlank() }
+            )
             if (apiResponse.success && apiResponse.data != null) {
                 val myId = getCurrentUserId()
                 val mappedItems = apiResponse.data.items.map { it.toDomain(myId) }

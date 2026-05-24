@@ -26,6 +26,7 @@ interface ChatApi {
         @Path("chatRoomId") chatRoomId: String,
         @Query("page") page: Int,
         @Query("pageSize") pageSize: Int,
+        @Query("search") search: String? = null,
         @Query("beforeMessageId") beforeMessageId: String? = null,
         @Query("beforeDate") beforeDate: String? = null
     ): ApiResponse<PagedResponseDto<ChatMessageDto>>
@@ -122,6 +123,8 @@ data class ChatRoomDetailDto(
     val members: List<ChatMemberDto>?,
     val lastMessageText: String?,
     val lastMessageAt: String?,
+    val unreadCount: Int,
+    val currentUserLastReadMessageId: String?,
     val pinnedMessage: ChatMessageDto?
 )
 

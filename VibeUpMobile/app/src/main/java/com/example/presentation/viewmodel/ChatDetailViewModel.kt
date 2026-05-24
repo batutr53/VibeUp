@@ -60,12 +60,16 @@ class ChatDetailViewModel(
     private val _typingUsers = MutableStateFlow<List<String>>(emptyList())
     val typingUsers: StateFlow<List<String>> = _typingUsers.asStateFlow()
 
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
     private val _hasMoreMessages = MutableStateFlow(false)
     val hasMoreMessages: StateFlow<Boolean> = _hasMoreMessages.asStateFlow()
 
     private var currentPage = 1
     private val pageSize = 30
     private var activeRoomId: String? = null
+    private var searchJob: Job? = null
 
     // SignalR subscription jobs
     private var messagesJob: Job? = null
@@ -110,7 +114,7 @@ class ChatDetailViewModel(
         }
 
         viewModelScope.launch {
-            when (val result = chatRepository.getMessages(chatRoomId, currentPage, pageSize)) {
+            when (val result = chatRepository.getMessages(chatRoomId, currentPage, pageSize, _searchQuery.value)) {
                 is NetworkResult.Success -> {
                     val paged = result.data
                     if (reset) {
@@ -141,6 +145,21 @@ class ChatDetailViewModel(
 
         currentPage++
         loadMessages(roomId)
+    }
+
+    fun onSearchQueryChanged(value: String) {
+        _searchQuery.value = value
+        val roomId = activeRoomId ?: return
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch {
+            delay(250)
+            loadMessages(roomId, reset = true)
+        }
+    }
+
+    fun clearSearch() {
+        _searchQuery.value = ""
+        activeRoomId?.let { loadMessages(it, reset = true) }
     }
 
     fun onMessageTextChanged(value: String) {
@@ -484,6 +503,7 @@ class ChatDetailViewModel(
         readJob?.cancel()
         pinnedJob?.cancel()
         typingThrottleJob?.cancel()
+        searchJob?.cancel()
     }
 
     override fun onCleared() {

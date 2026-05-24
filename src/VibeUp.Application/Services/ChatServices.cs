@@ -130,6 +130,7 @@ public sealed class ChatService : ServiceBase, IChatService
                         currentMember?.Role is ChatMemberRole.Owner or ChatMemberRole.Moderator;
         var canSend = string.Equals(_currentUserService.Role, nameof(UserRole.Admin), StringComparison.OrdinalIgnoreCase) ||
                       (currentMember is not null && currentMember.LeftAt == null && currentMember.CanSendMessage && room.IsActive && !room.IsReadOnly);
+        var unreadCount = await CalculateUnreadCountAsync(room.Id, userId, currentMember, cancellationToken);
 
         var response = new ChatRoomDetailResponse
         {
@@ -146,6 +147,8 @@ public sealed class ChatService : ServiceBase, IChatService
             CurrentUserRole = string.Equals(_currentUserService.Role, nameof(UserRole.Admin), StringComparison.OrdinalIgnoreCase)
                 ? nameof(UserRole.Admin)
                 : currentMember?.Role.ToString(),
+            UnreadCount = unreadCount,
+            CurrentUserLastReadMessageId = currentMember?.LastReadMessageId,
             LastMessageText = room.LastMessageText,
             LastMessageAt = room.LastMessageAt,
             PinnedMessage = room.PinnedMessage is null ? null : MapMessage(room.PinnedMessage, userId, new[] { room.PinnedMessage }),
@@ -180,6 +183,14 @@ public sealed class ChatService : ServiceBase, IChatService
         if (query.BeforeDate.HasValue)
         {
             messagesQuery = messagesQuery.Where(x => x.CreatedAt < query.BeforeDate.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            var search = query.Search.Trim();
+            messagesQuery = messagesQuery.Where(x =>
+                x.Text.Contains(search) ||
+                (x.SenderUser != null && x.SenderUser.FullName.Contains(search)));
         }
 
         var totalCount = await messagesQuery.CountAsync(cancellationToken);
@@ -735,6 +746,30 @@ public sealed class ChatService : ServiceBase, IChatService
 
     private static string TrimPreview(string text)
         => text.Length <= 80 ? text : $"{text[..80]}...";
+
+    private async Task<int> CalculateUnreadCountAsync(Guid chatRoomId, Guid userId, ChatMember? member, CancellationToken cancellationToken)
+    {
+        if (member is null)
+        {
+            return 0;
+        }
+
+        var lastReadCreatedAt = member.LastReadMessageId == null
+            ? null
+            : await _chatMessages.Query()
+                .AsNoTracking()
+                .Where(m => m.Id == member.LastReadMessageId)
+                .Select(m => (DateTime?)m.CreatedAt)
+                .FirstOrDefaultAsync(cancellationToken);
+
+        return await _chatMessages.Query().AsNoTracking().CountAsync(m =>
+            m.ChatRoomId == chatRoomId &&
+            !m.IsDeleted &&
+            m.SenderUserId != userId &&
+            (m.Type == ChatMessageType.Text || m.Type == ChatMessageType.Announcement || m.Type == ChatMessageType.Image || (member.LastReadMessageId == null && m.Type == ChatMessageType.System)) &&
+            m.CreatedAt >= member.JoinedAt &&
+            (lastReadCreatedAt == null || m.CreatedAt > lastReadCreatedAt.Value), cancellationToken);
+    }
 }
 
 public sealed class ChatAutomationService : IChatAutomationService

@@ -11,6 +11,13 @@ namespace VibeUp.Api.Controllers;
 [Route("api/chats")]
 public sealed class ChatsController : BaseApiController
 {
+    public sealed class SendChatAttachmentForm
+    {
+        public IFormFile File { get; set; } = default!;
+        public string? Text { get; set; }
+        public Guid? ReplyToMessageId { get; set; }
+    }
+
     private readonly IChatService _chatService;
 
     public ChatsController(IChatService chatService)
@@ -38,11 +45,10 @@ public sealed class ChatsController : BaseApiController
     [Consumes("multipart/form-data")]
     public async Task<ActionResult<ApiResponse<ChatMessageResponse>>> SendAttachment(
         Guid chatRoomId,
-        [FromForm] IFormFile file,
-        [FromForm] string? text,
-        [FromForm] Guid? replyToMessageId,
+        [FromForm] SendChatAttachmentForm request,
         CancellationToken cancellationToken)
     {
+        var file = request.File;
         if (file.Length <= 0)
         {
             return BadRequest(ApiResponse<ChatMessageResponse>.Fail("Gecerli bir dosya secilmelidir."));
@@ -64,8 +70,8 @@ public sealed class ChatsController : BaseApiController
             file.ContentType,
             new SendChatAttachmentRequest
             {
-                Text = text,
-                ReplyToMessageId = replyToMessageId
+                Text = request.Text,
+                ReplyToMessageId = request.ReplyToMessageId
             },
             cancellationToken));
     }

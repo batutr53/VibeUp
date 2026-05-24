@@ -158,3 +158,18 @@ class SetVenueOwnerSlotAvailabilityUseCase(private val repository: AppRepository
     suspend operator fun invoke(slotId: String, isAvailable: Boolean): Result<List<VenueSlot>> =
         repository.setVenueOwnerSlotAvailability(slotId, isAvailable)
 }
+
+class CancelVenueOwnerReservationUseCase(private val repository: AppRepository) {
+    suspend operator fun invoke(reservationId: String, reason: String?): Result<Reservation> =
+        repository.cancelVenueOwnerReservation(reservationId, reason)
+}
+
+class CollectVenueOwnerRemainingPaymentUseCase(private val repository: AppRepository) {
+    suspend operator fun invoke(reservationId: String): Result<Reservation> =
+        repository.collectVenueOwnerRemainingPayment(reservationId)
+}
+
+class CompleteVenueOwnerReservationUseCase(private val repository: AppRepository) {
+    suspend operator fun invoke(reservationId: String): Result<Reservation> =
+        repository.completeVenueOwnerReservation(reservationId)
+}

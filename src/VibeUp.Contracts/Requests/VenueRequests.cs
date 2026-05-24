@@ -61,3 +61,8 @@ public sealed class SetVenueSlotAvailabilityRequest
 {
     public bool IsAvailable { get; set; }
 }
+
+public sealed class CancelVenueOwnerReservationRequest
+{
+    public string? Reason { get; set; }
+}

@@ -693,6 +693,57 @@ class AppRepositoryImpl(
         }
     }
 
+    override suspend fun cancelVenueOwnerReservation(reservationId: String, reason: String?): Result<Reservation> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+
+        return try {
+            val response = apiService.cancelVenueOwnerReservation(
+                reservationId,
+                com.example.data.api.CancelVenueOwnerReservationRequestDto(reason)
+            )
+            if (response.success && response.data != null) {
+                val currentUserId = sessionManager?.userFlow?.firstOrNull()?.id.orEmpty()
+                Result.success(response.data.toDomain(currentUserId))
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Rezervasyon iptal edilemedi.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun collectVenueOwnerRemainingPayment(reservationId: String): Result<Reservation> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+
+        return try {
+            val response = apiService.collectVenueOwnerRemainingPayment(reservationId)
+            if (response.success && response.data != null) {
+                val currentUserId = sessionManager?.userFlow?.firstOrNull()?.id.orEmpty()
+                Result.success(response.data.toDomain(currentUserId))
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Kalan ödeme tahsil edilemedi.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun completeVenueOwnerReservation(reservationId: String): Result<Reservation> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+
+        return try {
+            val response = apiService.completeVenueOwnerReservation(reservationId)
+            if (response.success && response.data != null) {
+                val currentUserId = sessionManager?.userFlow?.firstOrNull()?.id.orEmpty()
+                Result.success(response.data.toDomain(currentUserId))
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Rezervasyon tamamlanamadı.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
     override suspend fun refreshNearby(latitude: Double, longitude: Double, radiusKm: Double): Result<Unit> {
         nearbyLatitude = latitude
         nearbyLongitude = longitude

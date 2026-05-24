@@ -138,6 +138,9 @@ public interface IVenueOwnerService
 {
     Task<VenueOwnerDashboardResponse> GetDashboardAsync(CancellationToken cancellationToken = default);
     Task<PagedResult<VenueOwnerReservationListItemResponse>> GetReservationsAsync(VenueOwnerReservationQueryRequest request, CancellationToken cancellationToken = default);
+    Task<ReservationResponse> CancelReservationAsync(Guid reservationId, CancelVenueOwnerReservationRequest request, CancellationToken cancellationToken = default);
+    Task<ReservationResponse> CollectRemainingPaymentAsync(Guid reservationId, CancellationToken cancellationToken = default);
+    Task<ReservationResponse> CompleteReservationAsync(Guid reservationId, CancellationToken cancellationToken = default);
     Task<IReadOnlyCollection<VenueOwnerCalendarDayResponse>> GetCalendarAsync(VenueOwnerCalendarQueryRequest request, CancellationToken cancellationToken = default);
     Task<IReadOnlyCollection<VenueSlotResponse>> GetSlotsAsync(Guid venueId, VenueAvailabilityQueryRequest request, CancellationToken cancellationToken = default);
     Task<IReadOnlyCollection<VenueSlotResponse>> CreateSlotAsync(Guid venueId, CreateVenueSlotRequest request, CancellationToken cancellationToken = default);

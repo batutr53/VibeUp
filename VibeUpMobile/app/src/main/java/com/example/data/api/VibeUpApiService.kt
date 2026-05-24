@@ -193,6 +193,22 @@ interface VibeUpApiService {
         @Query("pageSize") pageSize: Int = 20
     ): ApiResponse<PagedResponseDto<VenueOwnerReservationOperationResponseDto>>
 
+    @POST("api/venue-owner/reservations/{reservationId}/cancel")
+    suspend fun cancelVenueOwnerReservation(
+        @Path("reservationId") reservationId: String,
+        @Body request: CancelVenueOwnerReservationRequestDto
+    ): ApiResponse<ReservationResponseDto>
+
+    @POST("api/venue-owner/reservations/{reservationId}/collect-remaining-payment")
+    suspend fun collectVenueOwnerRemainingPayment(
+        @Path("reservationId") reservationId: String
+    ): ApiResponse<ReservationResponseDto>
+
+    @POST("api/venue-owner/reservations/{reservationId}/complete")
+    suspend fun completeVenueOwnerReservation(
+        @Path("reservationId") reservationId: String
+    ): ApiResponse<ReservationResponseDto>
+
     @GET("api/venue-owner/calendar")
     suspend fun getVenueOwnerCalendar(
         @Query("year") year: Int,
@@ -605,10 +621,21 @@ data class VenueOwnerReservationOperationResponseDto(
     val endTime: String,
     val totalAmount: Double,
     val depositAmount: Double,
+    val remainingAmount: Double,
     val status: String,
     val paymentStatus: String,
     val isToday: Boolean,
-    val isUpcoming: Boolean
+    val isUpcoming: Boolean,
+    val canCancel: Boolean,
+    val canCollectRemainingPayment: Boolean,
+    val canComplete: Boolean,
+    val isFullyPaid: Boolean,
+    val refundAmount: Double,
+    val operationHint: String
+)
+
+data class CancelVenueOwnerReservationRequestDto(
+    val reason: String?
 )
 
 data class VenueOwnerCalendarDayResponseDto(
@@ -933,10 +960,17 @@ fun VenueOwnerReservationOperationResponseDto.toDomain() = com.example.domain.mo
     endTime = endTime.toDisplayDateTime(),
     totalAmount = totalAmount,
     depositAmount = depositAmount,
+    remainingAmount = remainingAmount,
     status = status.toUiReservationStatus(),
     paymentStatus = paymentStatus.toUiPaymentStatus(),
     isToday = isToday,
-    isUpcoming = isUpcoming
+    isUpcoming = isUpcoming,
+    canCancel = canCancel,
+    canCollectRemainingPayment = canCollectRemainingPayment,
+    canComplete = canComplete,
+    isFullyPaid = isFullyPaid,
+    refundAmount = refundAmount,
+    operationHint = operationHint
 )
 
 fun VenueOwnerCalendarDayResponseDto.toDomain() = com.example.domain.model.VenueOwnerCalendarDay(

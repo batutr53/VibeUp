@@ -54,6 +54,9 @@ interface AppRepository {
     suspend fun getVenueOwnerSlots(venueId: String, date: String? = null): Result<List<VenueSlot>>
     suspend fun createVenueOwnerSlot(venueId: String, startTimeIso: String, endTimeIso: String, price: Double): Result<List<VenueSlot>>
     suspend fun setVenueOwnerSlotAvailability(slotId: String, isAvailable: Boolean): Result<List<VenueSlot>>
+    suspend fun cancelVenueOwnerReservation(reservationId: String, reason: String?): Result<Reservation>
+    suspend fun collectVenueOwnerRemainingPayment(reservationId: String): Result<Reservation>
+    suspend fun completeVenueOwnerReservation(reservationId: String): Result<Reservation>
     suspend fun refreshNearby(latitude: Double, longitude: Double, radiusKm: Double = 20.0): Result<Unit>
 
     suspend fun refresh(): Result<Unit>

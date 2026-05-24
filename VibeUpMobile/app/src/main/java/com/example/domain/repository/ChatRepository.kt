@@ -24,7 +24,12 @@ data class PagedResult<T>(
 interface ChatRepository {
     suspend fun getMyChats(): NetworkResult<List<ChatRoom>>
     suspend fun getChatRoomDetail(chatRoomId: String): NetworkResult<ChatRoomDetail>
-    suspend fun getMessages(chatRoomId: String, page: Int, pageSize: Int): NetworkResult<PagedResult<ChatMessage>>
+    suspend fun getMessages(
+        chatRoomId: String,
+        page: Int,
+        pageSize: Int,
+        search: String? = null
+    ): NetworkResult<PagedResult<ChatMessage>>
     suspend fun sendMessage(chatRoomId: String, text: String, replyToMessageId: String?): NetworkResult<ChatMessage>
     suspend fun sendImageMessage(
         chatRoomId: String,

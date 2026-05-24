@@ -749,6 +749,7 @@ fun ChatInputBar(
 @Composable
 fun PinnedMessageBanner(
     message: ChatMessage,
+    subtitle: String,
     canManageRoom: Boolean,
     onUnpinClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -772,7 +773,7 @@ fun PinnedMessageBanner(
             Spacer(modifier = Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Sabit Mesaj",
+                    text = subtitle,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.secondary
@@ -790,6 +791,38 @@ fun PinnedMessageBanner(
                 }
             }
         }
+    }
+}
+
+@Composable
+fun UnreadMessagesSeparator(
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(1.dp)
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
+        )
+        Text(
+            text = "Okunmamış mesajlar",
+            modifier = Modifier.padding(horizontal = 10.dp),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary
+        )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(1.dp)
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
+        )
     }
 }
 

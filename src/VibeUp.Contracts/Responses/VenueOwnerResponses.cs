@@ -75,10 +75,17 @@ public sealed class VenueOwnerReservationListItemResponse
     public DateTime EndTime { get; set; }
     public decimal TotalAmount { get; set; }
     public decimal DepositAmount { get; set; }
+    public decimal RemainingAmount { get; set; }
     public string Status { get; set; } = string.Empty;
     public string PaymentStatus { get; set; } = string.Empty;
     public bool IsToday { get; set; }
     public bool IsUpcoming { get; set; }
+    public bool CanCancel { get; set; }
+    public bool CanCollectRemainingPayment { get; set; }
+    public bool CanComplete { get; set; }
+    public bool IsFullyPaid { get; set; }
+    public decimal RefundAmount { get; set; }
+    public string OperationHint { get; set; } = string.Empty;
 }
 
 public sealed class VenueOwnerCalendarDayResponse

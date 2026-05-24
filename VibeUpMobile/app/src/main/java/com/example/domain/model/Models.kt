@@ -156,6 +156,8 @@ data class ChatRoomDetail(
     val members: List<ChatMember> = emptyList(),
     val lastMessageText: String? = null,
     val lastMessageAt: String? = null,
+    val unreadCount: Int = 0,
+    val currentUserLastReadMessageId: String? = null,
     val pinnedMessage: ChatMessage? = null
 )
 
@@ -271,10 +273,17 @@ data class VenueOwnerReservationOperation(
     val endTime: String,
     val totalAmount: Double,
     val depositAmount: Double,
+    val remainingAmount: Double,
     val status: String,
     val paymentStatus: String,
     val isToday: Boolean,
-    val isUpcoming: Boolean
+    val isUpcoming: Boolean,
+    val canCancel: Boolean,
+    val canCollectRemainingPayment: Boolean,
+    val canComplete: Boolean,
+    val isFullyPaid: Boolean,
+    val refundAmount: Double,
+    val operationHint: String
 )
 
 data class VenueOwnerCalendarDay(

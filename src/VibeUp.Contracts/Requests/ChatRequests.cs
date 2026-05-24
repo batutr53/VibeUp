@@ -6,6 +6,7 @@ public sealed class ChatMessagesQuery : PagedRequest
 {
     public Guid? BeforeMessageId { get; set; }
     public DateTime? BeforeDate { get; set; }
+    public string? Search { get; set; }
 }
 
 public sealed class SendChatMessageRequest

@@ -42,6 +42,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -51,6 +52,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -172,7 +174,10 @@ fun VenueOwnerDashboardScreen(
                     onLoadOperations = viewModel::loadVenueOwnerOperations,
                     onSelectOwnerVenue = viewModel::selectOwnerVenue,
                     onCreateOwnerSlot = viewModel::createOwnerSlot,
-                    onSetOwnerSlotAvailability = viewModel::setOwnerSlotAvailability
+                    onSetOwnerSlotAvailability = viewModel::setOwnerSlotAvailability,
+                    onCancelReservation = viewModel::cancelOwnerReservation,
+                    onCollectRemainingPayment = viewModel::collectOwnerRemainingPayment,
+                    onCompleteReservation = viewModel::completeOwnerReservation
                 )
             }
         }
@@ -192,7 +197,10 @@ private fun VenueOwnerDashboardContent(
     onLoadOperations: (String?, String?, String?, Boolean?) -> Unit,
     onSelectOwnerVenue: (String, String?) -> Unit,
     onCreateOwnerSlot: (String, String, String, Double, String?) -> Unit,
-    onSetOwnerSlotAvailability: (String, Boolean, String, String?) -> Unit
+    onSetOwnerSlotAvailability: (String, Boolean, String, String?) -> Unit,
+    onCancelReservation: (String, String?, String?, String?) -> Unit,
+    onCollectRemainingPayment: (String, String?, String?) -> Unit,
+    onCompleteReservation: (String, String?, String?) -> Unit
 ) {
     val sections = listOf("Özet", "Operasyon")
     val operationFilters = listOf("Bugün", "Yaklaşan", "Ödeme Bekleyen", "Tümü")
@@ -205,6 +213,8 @@ private fun VenueOwnerDashboardContent(
     val (slotStartHour, setSlotStartHour) = remember { mutableStateOf("18:00") }
     val (slotEndHour, setSlotEndHour) = remember { mutableStateOf("19:00") }
     val (slotPrice, setSlotPrice) = remember { mutableStateOf("1200") }
+    val (reservationToCancel, setReservationToCancel) = remember { mutableStateOf<VenueOwnerReservationOperation?>(null) }
+    val (cancelReason, setCancelReason) = remember { mutableStateOf("") }
 
     Column(
         modifier = modifier
@@ -406,7 +416,16 @@ private fun VenueOwnerDashboardContent(
                     )
                 } else {
                     reservations.forEach { reservation ->
-                        VenueOwnerOperationCard(reservation = reservation)
+                        VenueOwnerOperationCard(
+                            reservation = reservation,
+                            onCancelReservation = { setReservationToCancel(reservation) },
+                            onCollectRemainingPayment = {
+                                onCollectRemainingPayment(reservation.id, reservation.venueId, null)
+                            },
+                            onCompleteReservation = {
+                                onCompleteReservation(reservation.id, reservation.venueId, null)
+                            }
+                        )
                     }
                 }
 
@@ -447,6 +466,65 @@ private fun VenueOwnerDashboardContent(
 
             Spacer(modifier = Modifier.height(104.dp))
         }
+    }
+
+    reservationToCancel?.let { reservation ->
+        AlertDialog(
+            onDismissRequest = {
+                setReservationToCancel(null)
+                setCancelReason("")
+            },
+            title = { Text("Rezervasyonu iptal et") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = "${reservation.customerFullName} için ${reservation.venueName} rezervasyonu iptal edilecek.",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    ReservationBadge(
+                        label = if (reservation.refundAmount > 0) {
+                            "${reservation.refundAmount.toInt()} ₺ kapora iadesi işlenecek"
+                        } else {
+                            "Henüz ödeme alınmadı, slot doğrudan açılacak"
+                        },
+                        tone = if (reservation.refundAmount > 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
+                    )
+                    OutlinedTextField(
+                        value = cancelReason,
+                        onValueChange = setCancelReason,
+                        label = { Text("Operasyon notu") },
+                        modifier = Modifier.fillMaxWidth(),
+                        supportingText = { Text("Bu not müşteriye bildirim mesajında gösterilebilir.") }
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onCancelReservation(
+                            reservation.id,
+                            cancelReason.takeIf { it.isNotBlank() },
+                            reservation.venueId,
+                            null
+                        )
+                        setReservationToCancel(null)
+                        setCancelReason("")
+                    }
+                ) {
+                    Text("İptal Et")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        setReservationToCancel(null)
+                        setCancelReason("")
+                    }
+                ) {
+                    Text("Vazgeç")
+                }
+            }
+        )
     }
 }
 
@@ -1126,7 +1204,12 @@ private fun OperationsCalendarCard(calendarDays: List<VenueOwnerCalendarDay>) {
 }
 
 @Composable
-private fun VenueOwnerOperationCard(reservation: VenueOwnerReservationOperation) {
+private fun VenueOwnerOperationCard(
+    reservation: VenueOwnerReservationOperation,
+    onCancelReservation: () -> Unit,
+    onCollectRemainingPayment: () -> Unit,
+    onCompleteReservation: () -> Unit
+) {
     Card(
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -1163,6 +1246,27 @@ private fun VenueOwnerOperationCard(reservation: VenueOwnerReservationOperation)
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium
             )
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                MiniStatChip(
+                    icon = Icons.Default.Payments,
+                    label = "Kapora",
+                    value = "${reservation.depositAmount.toInt()} ₺",
+                    modifier = Modifier.weight(1f)
+                )
+                MiniStatChip(
+                    icon = Icons.Default.CreditCard,
+                    label = "Kalan",
+                    value = "${reservation.remainingAmount.toInt()} ₺",
+                    modifier = Modifier.weight(1f)
+                )
+                MiniStatChip(
+                    icon = Icons.Default.WarningAmber,
+                    label = "İade",
+                    value = "${reservation.refundAmount.toInt()} ₺",
+                    modifier = Modifier.weight(1f)
+                )
+            }
             Spacer(modifier = Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ReservationBadge(
@@ -1178,6 +1282,46 @@ private fun VenueOwnerOperationCard(reservation: VenueOwnerReservationOperation)
                     ReservationBadge(label = "Bugün", tone = MaterialTheme.colorScheme.primary)
                 } else if (reservation.isUpcoming) {
                     ReservationBadge(label = "Yaklaşan", tone = MaterialTheme.colorScheme.tertiary)
+                }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = reservation.operationHint,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.64f)
+            )
+            if (reservation.isFullyPaid) {
+                Spacer(modifier = Modifier.height(10.dp))
+                ReservationBadge(label = "Tam ödeme alındı", tone = MaterialTheme.colorScheme.primary)
+            }
+            if (reservation.canCollectRemainingPayment || reservation.canComplete || reservation.canCancel) {
+                Spacer(modifier = Modifier.height(14.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (reservation.canCollectRemainingPayment) {
+                        Button(
+                            onClick = onCollectRemainingPayment,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Kalanı Tahsil Et")
+                        }
+                    }
+                    if (reservation.canComplete) {
+                        Button(
+                            onClick = onCompleteReservation,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Tamamlandı")
+                        }
+                    }
+                }
+            }
+            if (reservation.canCancel) {
+                Spacer(modifier = Modifier.height(14.dp))
+                Button(
+                    onClick = onCancelReservation,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (reservation.refundAmount > 0) "İptal Et ve İadeyi İşle" else "Rezervasyonu İptal Et")
                 }
             }
         }

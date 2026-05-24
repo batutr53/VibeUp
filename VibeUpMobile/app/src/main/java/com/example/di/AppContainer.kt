@@ -208,4 +208,7 @@ class AppContainer(private val context: Context) {
     val getVenueOwnerSlotsUseCase by lazy { GetVenueOwnerSlotsUseCase(appRepository) }
     val createVenueOwnerSlotUseCase by lazy { CreateVenueOwnerSlotUseCase(appRepository) }
     val setVenueOwnerSlotAvailabilityUseCase by lazy { SetVenueOwnerSlotAvailabilityUseCase(appRepository) }
+    val cancelVenueOwnerReservationUseCase by lazy { CancelVenueOwnerReservationUseCase(appRepository) }
+    val collectVenueOwnerRemainingPaymentUseCase by lazy { CollectVenueOwnerRemainingPaymentUseCase(appRepository) }
+    val completeVenueOwnerReservationUseCase by lazy { CompleteVenueOwnerReservationUseCase(appRepository) }
 }

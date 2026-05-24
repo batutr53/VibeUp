@@ -392,26 +392,38 @@ public sealed class VenueOwnerService : ServiceBase, IVenueOwnerService
     private readonly IRepository<Venue> _venues;
     private readonly IRepository<VenueSlot> _slots;
     private readonly IRepository<Reservation> _reservations;
+    private readonly IRepository<PaymentTransaction> _payments;
+    private readonly IRepository<Notification> _notifications;
     private readonly IRepository<User> _users;
     private readonly ICurrentUserService _currentUserService;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IDateTimeProvider _dateTimeProvider;
+    private readonly INotificationSender _notificationSender;
     private readonly IValidator<CreateVenueSlotRequest> _slotValidator;
 
     public VenueOwnerService(
         IRepository<Venue> venues,
         IRepository<VenueSlot> slots,
         IRepository<Reservation> reservations,
+        IRepository<PaymentTransaction> payments,
+        IRepository<Notification> notifications,
         IRepository<User> users,
         ICurrentUserService currentUserService,
         IUnitOfWork unitOfWork,
+        IDateTimeProvider dateTimeProvider,
+        INotificationSender notificationSender,
         IValidator<CreateVenueSlotRequest> slotValidator)
     {
         _venues = venues;
         _slots = slots;
         _reservations = reservations;
+        _payments = payments;
+        _notifications = notifications;
         _users = users;
         _currentUserService = currentUserService;
         _unitOfWork = unitOfWork;
+        _dateTimeProvider = dateTimeProvider;
+        _notificationSender = notificationSender;
         _slotValidator = slotValidator;
     }
 
@@ -584,10 +596,25 @@ public sealed class VenueOwnerService : ServiceBase, IVenueOwnerService
                 EndTime = x.EndTime,
                 TotalAmount = x.TotalAmount,
                 DepositAmount = x.DepositAmount,
+                RemainingAmount = x.RemainingAmount,
                 Status = x.Status.ToString(),
                 PaymentStatus = x.PaymentStatus.ToString(),
                 IsToday = x.StartTime.Date == DateTime.UtcNow.Date,
-                IsUpcoming = x.StartTime >= now
+                IsUpcoming = x.StartTime >= now,
+                CanCancel = x.Status == ReservationStatus.PendingPayment || x.Status == ReservationStatus.Confirmed,
+                CanCollectRemainingPayment = x.Status == ReservationStatus.Confirmed && x.RemainingAmount > 0 && x.PaymentStatus == PaymentStatus.Paid,
+                CanComplete = x.Status == ReservationStatus.Confirmed && x.RemainingAmount <= 0 && x.PaymentStatus == PaymentStatus.Paid,
+                IsFullyPaid = x.RemainingAmount <= 0 && x.PaymentStatus == PaymentStatus.Paid,
+                RefundAmount = x.PaymentStatus == PaymentStatus.Paid ? x.DepositAmount : 0,
+                OperationHint = x.Status == ReservationStatus.Cancelled
+                    ? "Bu rezervasyon daha once iptal edildi."
+                    : x.Status == ReservationStatus.Completed
+                        ? "Rezervasyon operasyonel olarak tamamlandi."
+                        : x.RemainingAmount > 0 && x.PaymentStatus == PaymentStatus.Paid
+                            ? $"Kalan {x.RemainingAmount:0.##} ₺ tahsil edilince rezervasyon tamamlanabilir."
+                    : x.PaymentStatus == PaymentStatus.Paid
+                        ? "Iptal edilirse kapora iadesi kayda gecilir ve slot tekrar acilir."
+                        : "Iptal edilirse slot tekrar acilir. Henuz odeme alinmadi."
             })
             .ToListAsync(cancellationToken);
 
@@ -598,6 +625,194 @@ public sealed class VenueOwnerService : ServiceBase, IVenueOwnerService
             PageSize = request.PageSize,
             TotalCount = totalCount
         };
+    }
+
+    public async Task<ReservationResponse> CancelReservationAsync(Guid reservationId, CancelVenueOwnerReservationRequest request, CancellationToken cancellationToken = default)
+    {
+        var userId = RequireVenueOwnerAccess();
+        var reservation = await _reservations.Query()
+            .Include(x => x.Slot)
+            .Include(x => x.Venue)
+            .FirstOrDefaultAsync(x => x.Id == reservationId, cancellationToken)
+            ?? throw new NotFoundException("Rezervasyon bulunamadi.");
+
+        if (reservation.Venue.OwnerUserId != userId)
+        {
+            throw new ForbiddenException("Bu rezervasyon icin yetkiniz yok.");
+        }
+
+        if (reservation.Status is not (ReservationStatus.PendingPayment or ReservationStatus.Confirmed))
+        {
+            throw new BusinessException("Bu rezervasyon artik iptal edilemez.");
+        }
+
+        reservation.Status = ReservationStatus.Cancelled;
+        reservation.CancelledAt = _dateTimeProvider.UtcNow;
+        reservation.Slot.IsReserved = false;
+        reservation.Slot.IsAvailable = true;
+
+        var refundAmount = 0m;
+        if (reservation.PaymentStatus == PaymentStatus.Paid)
+        {
+            refundAmount = reservation.DepositAmount;
+            reservation.PaymentStatus = PaymentStatus.Refunded;
+            await _payments.AddAsync(new PaymentTransaction
+            {
+                ReservationId = reservation.Id,
+                UserId = reservation.UserId,
+                Amount = refundAmount,
+                Status = PaymentStatus.Refunded,
+                Provider = "FakeProvider",
+                ProviderTransactionId = $"refund-{Guid.NewGuid():N}"
+            }, cancellationToken);
+        }
+
+        _reservations.Update(reservation);
+
+        var note = string.IsNullOrWhiteSpace(request.Reason)
+            ? "Mekan sahibi rezervasyonunuzu operasyonel sebeple iptal etti."
+            : $"Mekan sahibi rezervasyonunuzu iptal etti. Not: {request.Reason.Trim()}";
+
+        await _notifications.AddAsync(new Notification
+        {
+            UserId = reservation.UserId,
+            Title = "Rezervasyon iptal edildi",
+            Body = refundAmount > 0
+                ? $"{reservation.Venue.Name} rezervasyonunuz iptal edildi. {refundAmount:0.##} ₺ iade kayda gecirildi."
+                : $"{reservation.Venue.Name} rezervasyonunuz iptal edildi. Slot tekrar musait hale getirildi.",
+            Type = "ReservationCancelled"
+        }, cancellationToken);
+
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _notificationSender.SendAsync(
+            reservation.UserId,
+            "Rezervasyon iptal edildi",
+            refundAmount > 0
+                ? $"{reservation.Venue.Name} rezervasyonunuz iptal edildi. {refundAmount:0.##} ₺ iade kayda gecirildi."
+                : note,
+            "ReservationCancelled",
+            cancellationToken);
+
+        return new ReservationResponse
+        {
+            Id = reservation.Id,
+            VenueId = reservation.VenueId,
+            VenueName = reservation.Venue.Name,
+            SlotId = reservation.SlotId,
+            StartTime = reservation.StartTime,
+            EndTime = reservation.EndTime,
+            TotalAmount = reservation.TotalAmount,
+            DepositAmount = reservation.DepositAmount,
+            RemainingAmount = reservation.RemainingAmount,
+            Status = reservation.Status.ToString(),
+            PaymentStatus = reservation.PaymentStatus.ToString()
+        };
+    }
+
+    public async Task<ReservationResponse> CollectRemainingPaymentAsync(Guid reservationId, CancellationToken cancellationToken = default)
+    {
+        var userId = RequireVenueOwnerAccess();
+        var reservation = await _reservations.Query()
+            .Include(x => x.Venue)
+            .FirstOrDefaultAsync(x => x.Id == reservationId, cancellationToken)
+            ?? throw new NotFoundException("Rezervasyon bulunamadi.");
+
+        if (reservation.Venue.OwnerUserId != userId)
+        {
+            throw new ForbiddenException("Bu rezervasyon icin yetkiniz yok.");
+        }
+
+        if (reservation.Status != ReservationStatus.Confirmed)
+        {
+            throw new BusinessException("Sadece onayli rezervasyonlarda kalan odeme tahsil edilebilir.");
+        }
+
+        if (reservation.PaymentStatus != PaymentStatus.Paid)
+        {
+            throw new BusinessException("Kapora tahsil edilmeden kalan odeme islenemez.");
+        }
+
+        if (reservation.RemainingAmount <= 0)
+        {
+            throw new BusinessException("Bu rezervasyon icin tahsil edilecek kalan odeme yok.");
+        }
+
+        var collectedAmount = reservation.RemainingAmount;
+        reservation.RemainingAmount = 0;
+        _reservations.Update(reservation);
+
+        await _payments.AddAsync(new PaymentTransaction
+        {
+            ReservationId = reservation.Id,
+            UserId = reservation.UserId,
+            Amount = collectedAmount,
+            Status = PaymentStatus.Paid,
+            Provider = "FakeProvider",
+            ProviderTransactionId = $"remaining-{Guid.NewGuid():N}"
+        }, cancellationToken);
+
+        await _notifications.AddAsync(new Notification
+        {
+            UserId = reservation.UserId,
+            Title = "Kalan odeme tahsil edildi",
+            Body = $"{reservation.Venue.Name} rezervasyonunuz icin {collectedAmount:0.##} ₺ kalan odeme kayda gecirildi.",
+            Type = "ReservationPayment"
+        }, cancellationToken);
+
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _notificationSender.SendAsync(
+            reservation.UserId,
+            "Kalan odeme tahsil edildi",
+            $"{reservation.Venue.Name} rezervasyonunuz icin {collectedAmount:0.##} ₺ kalan odeme kayda gecirildi.",
+            "ReservationPayment",
+            cancellationToken);
+
+        return await BuildReservationResponseAsync(reservation.Id, cancellationToken);
+    }
+
+    public async Task<ReservationResponse> CompleteReservationAsync(Guid reservationId, CancellationToken cancellationToken = default)
+    {
+        var userId = RequireVenueOwnerAccess();
+        var reservation = await _reservations.Query()
+            .Include(x => x.Venue)
+            .FirstOrDefaultAsync(x => x.Id == reservationId, cancellationToken)
+            ?? throw new NotFoundException("Rezervasyon bulunamadi.");
+
+        if (reservation.Venue.OwnerUserId != userId)
+        {
+            throw new ForbiddenException("Bu rezervasyon icin yetkiniz yok.");
+        }
+
+        if (reservation.Status != ReservationStatus.Confirmed)
+        {
+            throw new BusinessException("Sadece onayli rezervasyonlar tamamlanabilir.");
+        }
+
+        if (reservation.PaymentStatus != PaymentStatus.Paid || reservation.RemainingAmount > 0)
+        {
+            throw new BusinessException("Rezervasyon tamamlanmadan once tum odeme tahsil edilmelidir.");
+        }
+
+        reservation.Status = ReservationStatus.Completed;
+        _reservations.Update(reservation);
+
+        await _notifications.AddAsync(new Notification
+        {
+            UserId = reservation.UserId,
+            Title = "Rezervasyon tamamlandi",
+            Body = $"{reservation.Venue.Name} rezervasyonunuz basariyla tamamlandi.",
+            Type = "ReservationCompleted"
+        }, cancellationToken);
+
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _notificationSender.SendAsync(
+            reservation.UserId,
+            "Rezervasyon tamamlandi",
+            $"{reservation.Venue.Name} rezervasyonunuz basariyla tamamlandi.",
+            "ReservationCompleted",
+            cancellationToken);
+
+        return await BuildReservationResponseAsync(reservation.Id, cancellationToken);
     }
 
     public async Task<IReadOnlyCollection<VenueOwnerCalendarDayResponse>> GetCalendarAsync(VenueOwnerCalendarQueryRequest request, CancellationToken cancellationToken = default)
@@ -745,6 +960,27 @@ public sealed class VenueOwnerService : ServiceBase, IVenueOwnerService
             .Where(x => x.OwnerUserId == userId)
             .Select(x => x.Id)
             .ToListAsync(cancellationToken);
+
+    private async Task<ReservationResponse> BuildReservationResponseAsync(Guid reservationId, CancellationToken cancellationToken)
+        => await _reservations.Query()
+            .AsNoTracking()
+            .Include(x => x.Venue)
+            .Where(x => x.Id == reservationId)
+            .Select(x => new ReservationResponse
+            {
+                Id = x.Id,
+                VenueId = x.VenueId,
+                VenueName = x.Venue.Name,
+                SlotId = x.SlotId,
+                StartTime = x.StartTime,
+                EndTime = x.EndTime,
+                TotalAmount = x.TotalAmount,
+                DepositAmount = x.DepositAmount,
+                RemainingAmount = x.RemainingAmount,
+                Status = x.Status.ToString(),
+                PaymentStatus = x.PaymentStatus.ToString()
+            })
+            .FirstAsync(cancellationToken);
 }
 
 public sealed class AdminService : ServiceBase, IAdminService

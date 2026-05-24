@@ -41,7 +41,10 @@ class AppViewModel(
     private val getVenueOwnerCalendarUseCase: GetVenueOwnerCalendarUseCase,
     private val getVenueOwnerSlotsUseCase: GetVenueOwnerSlotsUseCase,
     private val createVenueOwnerSlotUseCase: CreateVenueOwnerSlotUseCase,
-    private val setVenueOwnerSlotAvailabilityUseCase: SetVenueOwnerSlotAvailabilityUseCase
+    private val setVenueOwnerSlotAvailabilityUseCase: SetVenueOwnerSlotAvailabilityUseCase,
+    private val cancelVenueOwnerReservationUseCase: CancelVenueOwnerReservationUseCase,
+    private val collectVenueOwnerRemainingPaymentUseCase: CollectVenueOwnerRemainingPaymentUseCase,
+    private val completeVenueOwnerReservationUseCase: CompleteVenueOwnerReservationUseCase
 ) : ViewModel() {
 
     // Global Reactive States matching Domain flows
@@ -462,6 +465,46 @@ class AppViewModel(
         }
     }
 
+    fun cancelOwnerReservation(reservationId: String, reason: String?, venueId: String? = null, date: String? = null) {
+        viewModelScope.launch {
+            cancelVenueOwnerReservationUseCase(reservationId, reason).fold(
+                onSuccess = {
+                    _profileFeedback.value = if (it.paymentStatus == "Refunded") {
+                        "Rezervasyon iptal edildi ve kapora iadesi işlendi."
+                    } else {
+                        "Rezervasyon iptal edildi."
+                    }
+                    loadVenueOwnerOperations(venueId = venueId, date = date)
+                },
+                onFailure = { _profileFeedback.value = it.message ?: "Rezervasyon iptal edilemedi." }
+            )
+        }
+    }
+
+    fun collectOwnerRemainingPayment(reservationId: String, venueId: String? = null, date: String? = null) {
+        viewModelScope.launch {
+            collectVenueOwnerRemainingPaymentUseCase(reservationId).fold(
+                onSuccess = {
+                    _profileFeedback.value = "Kalan odeme tahsil edildi."
+                    loadVenueOwnerOperations(venueId = venueId, date = date)
+                },
+                onFailure = { _profileFeedback.value = it.message ?: "Kalan odeme tahsil edilemedi." }
+            )
+        }
+    }
+
+    fun completeOwnerReservation(reservationId: String, venueId: String? = null, date: String? = null) {
+        viewModelScope.launch {
+            completeVenueOwnerReservationUseCase(reservationId).fold(
+                onSuccess = {
+                    _profileFeedback.value = "Rezervasyon tamamlandi."
+                    loadVenueOwnerOperations(venueId = venueId, date = date)
+                },
+                onFailure = { _profileFeedback.value = it.message ?: "Rezervasyon tamamlanamadi." }
+            )
+        }
+    }
+
     fun clearProfileFeedback() {
         _profileFeedback.value = null
     }
@@ -505,7 +548,10 @@ class AppViewModel(
                         getVenueOwnerCalendarUseCase = container.getVenueOwnerCalendarUseCase,
                         getVenueOwnerSlotsUseCase = container.getVenueOwnerSlotsUseCase,
                         createVenueOwnerSlotUseCase = container.createVenueOwnerSlotUseCase,
-                        setVenueOwnerSlotAvailabilityUseCase = container.setVenueOwnerSlotAvailabilityUseCase
+                        setVenueOwnerSlotAvailabilityUseCase = container.setVenueOwnerSlotAvailabilityUseCase,
+                        cancelVenueOwnerReservationUseCase = container.cancelVenueOwnerReservationUseCase,
+                        collectVenueOwnerRemainingPaymentUseCase = container.collectVenueOwnerRemainingPaymentUseCase,
+                        completeVenueOwnerReservationUseCase = container.completeVenueOwnerReservationUseCase
                     ) as T
                 }
             }

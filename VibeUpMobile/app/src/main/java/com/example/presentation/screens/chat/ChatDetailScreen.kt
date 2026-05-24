@@ -10,7 +10,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -54,12 +56,26 @@ fun ChatDetailScreen(
     val hasMoreMessages by viewModel.hasMoreMessages.collectAsState()
     val canSendMessage by viewModel.canSendMessage.collectAsState()
     val isReadOnly by viewModel.isReadOnly.collectAsState()
+    val searchQuery by viewModel.searchQuery.collectAsState()
     var showAnnouncementDialog by remember { mutableStateOf(false) }
     var announcementText by remember { mutableStateOf("") }
     var pinAnnouncement by remember { mutableStateOf(true) }
+    var searchMode by remember { mutableStateOf(false) }
 
     val scope = rememberCoroutineScope()
     val lazyListState = rememberLazyListState()
+    val unreadSeparatorIndex = remember(messages, chatRoom?.unreadCount, searchQuery) {
+        if (searchQuery.isNotBlank()) {
+            -1
+        } else {
+            val unreadCount = chatRoom?.unreadCount ?: 0
+            if (unreadCount <= 0 || messages.isEmpty()) {
+                -1
+            } else {
+                (messages.size - unreadCount).coerceIn(0, messages.lastIndex)
+            }
+        }
+    }
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
@@ -102,22 +118,38 @@ fun ChatDetailScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text(
-                            text = chatRoom?.title ?: "Yükleniyor...",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                    if (searchMode) {
+                        TextField(
+                            value = searchQuery,
+                            onValueChange = viewModel::onSearchQueryChanged,
+                            singleLine = true,
+                            placeholder = { Text("Mesajlarda ara") },
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                                unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent
+                            ),
+                            modifier = Modifier.fillMaxWidth()
                         )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            val statusText = if (chatRoom?.isActive == false) "Sohbet arşivlendi" else "Aktif"
-                            val typeText = if (chatRoom?.type?.lowercase() == "team") "Takım Grubu" else "Etkinlik Grubu"
+                    } else {
+                        Column {
                             Text(
-                                text = "$typeText • $statusText",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                                text = chatRoom?.title ?: "Yükleniyor...",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
                             )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                val statusText = if (chatRoom?.isActive == false) "Sohbet arşivlendi" else "Aktif"
+                                val typeText = if (chatRoom?.type?.lowercase() == "team") "Takım Grubu" else "Etkinlik Grubu"
+                                Text(
+                                    text = "$typeText • $statusText",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                                )
+                            }
                         }
                     }
                 },
@@ -130,6 +162,18 @@ fun ChatDetailScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = {
+                        searchMode = !searchMode
+                        if (!searchMode) {
+                            viewModel.clearSearch()
+                        }
+                    }) {
+                        Icon(
+                            imageVector = if (searchMode) Icons.Default.Close else Icons.Default.Search,
+                            contentDescription = if (searchMode) "Aramayı kapat" else "Mesaj ara",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
                     IconButton(onClick = { onNavigateToInfo(chatRoomId) }) {
                         Icon(
                             imageVector = Icons.Default.Info,
@@ -177,6 +221,7 @@ fun ChatDetailScreen(
                 chatRoom?.pinnedMessage?.let { pinnedMessage ->
                     PinnedMessageBanner(
                         message = pinnedMessage,
+                        subtitle = if (pinnedMessage.type.lowercase() == "announcement") "Sabit duyuru" else "Sabit mesaj",
                         canManageRoom = chatRoom?.canManageRoom == true,
                         onUnpinClick = { viewModel.unpinMessage() }
                     )
@@ -222,6 +267,10 @@ fun ChatDetailScreen(
 
                         if (showDateSeparator) {
                             ChatDateSeparator(dateText = dateString)
+                        }
+
+                        if (index == unreadSeparatorIndex && unreadSeparatorIndex >= 0) {
+                            UnreadMessagesSeparator()
                         }
 
                         MessageBubble(
