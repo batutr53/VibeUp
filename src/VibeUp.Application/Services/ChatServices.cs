@@ -487,7 +487,7 @@ public sealed class ChatService : ServiceBase, IChatService
         var clearedPinnedMessage = room is not null && room.PinnedMessageId == messageId;
         if (clearedPinnedMessage)
         {
-            room.PinnedMessageId = null;
+            room!.PinnedMessageId = null;
             room.PinnedByUserId = null;
             room.PinnedAt = null;
             _chatRooms.Update(room);

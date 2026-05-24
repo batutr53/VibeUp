@@ -21,6 +21,7 @@ import kotlinx.coroutines.launch
 data class MessageDeletedEvent(val chatRoomId: String, val messageId: String)
 data class TypingEvent(val chatRoomId: String, val userId: String, val fullName: String, val isTyping: Boolean)
 data class PinnedMessageChangedEvent(val chatRoomId: String, val message: ChatMessage?)
+data class ChatReadEvent(val chatRoomId: String, val userId: String, val lastReadMessageId: String)
 
 class SignalRChatClient(
     private val hubUrl: String = "http://31.42.127.25/hubs/chat"
@@ -32,14 +33,14 @@ class SignalRChatClient(
     private val _messages = MutableSharedFlow<ChatMessage>(extraBufferCapacity = 100)
     private val _updatedMessages = MutableSharedFlow<ChatMessage>(extraBufferCapacity = 100)
     private val _messageDeleted = MutableSharedFlow<MessageDeletedEvent>(extraBufferCapacity = 10)
-    private val _chatRead = MutableSharedFlow<String>(extraBufferCapacity = 10) // Emits chatRoomId
+    private val _chatRead = MutableSharedFlow<ChatReadEvent>(extraBufferCapacity = 10)
     private val _typingEvents = MutableSharedFlow<TypingEvent>(extraBufferCapacity = 20)
     private val _pinnedMessageChanged = MutableSharedFlow<PinnedMessageChangedEvent>(extraBufferCapacity = 10)
 
     fun observeMessages(): Flow<ChatMessage> = _messages.asSharedFlow()
     fun observeUpdatedMessages(): Flow<ChatMessage> = _updatedMessages.asSharedFlow()
     fun observeMessageDeleted(): Flow<MessageDeletedEvent> = _messageDeleted.asSharedFlow()
-    fun observeChatRead(): Flow<String> = _chatRead.asSharedFlow()
+    fun observeChatRead(): Flow<ChatReadEvent> = _chatRead.asSharedFlow()
     fun observeTyping(): Flow<TypingEvent> = _typingEvents.asSharedFlow()
     fun observePinnedMessageChanged(): Flow<PinnedMessageChangedEvent> = _pinnedMessageChanged.asSharedFlow()
 
@@ -83,7 +84,13 @@ class SignalRChatClient(
 
             hubConnection?.on("ChatRead", { payload ->
                 scope.launch {
-                    _chatRead.emit(payload.chatRoomId)
+                    _chatRead.emit(
+                        ChatReadEvent(
+                            chatRoomId = payload.chatRoomId,
+                            userId = payload.userId,
+                            lastReadMessageId = payload.lastReadMessageId
+                        )
+                    )
                 }
             }, ChatReadSignalRPayloadDto::class.java)
 

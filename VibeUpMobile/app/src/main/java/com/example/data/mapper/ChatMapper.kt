@@ -33,6 +33,8 @@ fun ChatRoomDetailDto.toDomain() = ChatRoomDetail(
     members = members?.map { it.toDomain() } ?: emptyList(),
     lastMessageText = lastMessageText,
     lastMessageAt = lastMessageAt,
+    unreadCount = unreadCount,
+    currentUserLastReadMessageId = currentUserLastReadMessageId,
     pinnedMessage = pinnedMessage?.toDomain()
 )
 

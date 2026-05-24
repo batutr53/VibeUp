@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.VibeUpApp
@@ -61,18 +62,30 @@ fun ChatDetailScreen(
     var announcementText by remember { mutableStateOf("") }
     var pinAnnouncement by remember { mutableStateOf(true) }
     var searchMode by remember { mutableStateOf(false) }
+    var previewImageUrl by remember { mutableStateOf<String?>(null) }
+    var readInfoMessage by remember { mutableStateOf<com.example.domain.model.ChatMessage?>(null) }
 
     val scope = rememberCoroutineScope()
     val lazyListState = rememberLazyListState()
-    val unreadSeparatorIndex = remember(messages, chatRoom?.unreadCount, searchQuery) {
+    val unreadSeparatorIndex = remember(messages, chatRoom?.unreadCount, chatRoom?.currentUserLastReadMessageId, searchQuery) {
         if (searchQuery.isNotBlank()) {
             -1
         } else {
-            val unreadCount = chatRoom?.unreadCount ?: 0
-            if (unreadCount <= 0 || messages.isEmpty()) {
-                -1
+            val lastReadId = chatRoom?.currentUserLastReadMessageId
+            if (!lastReadId.isNullOrBlank()) {
+                val lastReadIndex = messages.indexOfFirst { it.id == lastReadId }
+                if (lastReadIndex >= 0 && lastReadIndex < messages.lastIndex) {
+                    lastReadIndex + 1
+                } else {
+                    -1
+                }
             } else {
-                (messages.size - unreadCount).coerceIn(0, messages.lastIndex)
+                val unreadCount = chatRoom?.unreadCount ?: 0
+                if (unreadCount <= 0 || messages.isEmpty()) {
+                    -1
+                } else {
+                    (messages.size - unreadCount).coerceIn(0, messages.lastIndex)
+                }
             }
         }
     }
@@ -223,7 +236,20 @@ fun ChatDetailScreen(
                         message = pinnedMessage,
                         subtitle = if (pinnedMessage.type.lowercase() == "announcement") "Sabit duyuru" else "Sabit mesaj",
                         canManageRoom = chatRoom?.canManageRoom == true,
+                        onClick = {
+                            val index = messages.indexOfFirst { it.id == pinnedMessage.id }
+                            if (index >= 0) {
+                                scope.launch { lazyListState.animateScrollToItem(index) }
+                            }
+                        },
                         onUnpinClick = { viewModel.unpinMessage() }
+                    )
+                }
+
+                if (searchQuery.isNotBlank()) {
+                    SearchResultsSummaryCard(
+                        query = searchQuery,
+                        resultCount = messages.size
                     )
                 }
 
@@ -270,7 +296,7 @@ fun ChatDetailScreen(
                         }
 
                         if (index == unreadSeparatorIndex && unreadSeparatorIndex >= 0) {
-                            UnreadMessagesSeparator()
+                            UnreadMessagesSeparator(unreadCount = chatRoom?.unreadCount ?: 0)
                         }
 
                         MessageBubble(
@@ -279,7 +305,25 @@ fun ChatDetailScreen(
                             onEditClick = { viewModel.startEditing(message) },
                             onReplyClick = { viewModel.startReplying(message) },
                             onPinClick = { viewModel.pinMessage(message.id) },
-                            canPinMessage = chatRoom?.canManageRoom == true
+                            onAttachmentClick = { previewImageUrl = it },
+                            onReadInfoClick = { readInfoMessage = it },
+                            canPinMessage = chatRoom?.canManageRoom == true,
+                            searchQuery = searchQuery
+                        )
+                    }
+                }
+
+                if (searchQuery.isNotBlank() && messages.isEmpty() && !isLoading) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 32.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Bu arama için mesaj bulunamadı.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -356,6 +400,65 @@ fun ChatDetailScreen(
                     ) {
                         Checkbox(checked = pinAnnouncement, onCheckedChange = { pinAnnouncement = it })
                         Text("Üstte sabit kalsın")
+                    }
+                }
+            }
+        )
+    }
+
+    previewImageUrl?.let { imageUrl ->
+        Dialog(onDismissRequest = { previewImageUrl = null }) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    androidx.compose.foundation.Image(
+                        painter = coil.compose.rememberAsyncImagePainter(model = imageUrl),
+                        contentDescription = "Tam ekran görsel",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(420.dp),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Fit
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    TextButton(
+                        onClick = { previewImageUrl = null },
+                        modifier = Modifier.align(Alignment.End)
+                    ) {
+                        Text("Kapat")
+                    }
+                }
+            }
+        }
+    }
+
+    readInfoMessage?.let { message ->
+        AlertDialog(
+            onDismissRequest = { readInfoMessage = null },
+            confirmButton = {
+                TextButton(onClick = { readInfoMessage = null }) {
+                    Text("Tamam")
+                }
+            },
+            title = { Text("Okunma durumu") },
+            text = {
+                Column {
+                    Text(
+                        text = if (message.readByCount > 0) {
+                            "Bu mesaj en az ${message.readByCount} katılımcı tarafından okundu."
+                        } else {
+                            "Bu mesaj henüz başkaları tarafından okunmadı."
+                        },
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    if (message.isSeenByOthers) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Görüldü bilgisi gerçek zamanlı güncellenir.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }

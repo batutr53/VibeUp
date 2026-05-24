@@ -126,7 +126,7 @@ class ChatDetailViewModel(
                     _isLoading.value = false
 
                     // Success mark view as read
-                    if (paged.items.isNotEmpty()) {
+                    if (paged.items.isNotEmpty() && _searchQuery.value.isBlank()) {
                         markAsRead(chatRoomId, paged.items.last().id)
                     }
                 }
@@ -377,7 +377,15 @@ class ChatDetailViewModel(
 
     private fun markAsRead(chatRoomId: String, lastReadMessageId: String) {
         viewModelScope.launch {
-            chatRepository.markAsRead(chatRoomId, lastReadMessageId)
+            when (chatRepository.markAsRead(chatRoomId, lastReadMessageId)) {
+                is NetworkResult.Success -> {
+                    _chatRoom.value = _chatRoom.value?.copy(
+                        unreadCount = 0,
+                        currentUserLastReadMessageId = lastReadMessageId
+                    )
+                }
+                else -> Unit
+            }
         }
     }
 
@@ -433,16 +441,19 @@ class ChatDetailViewModel(
         }
 
         readJob = viewModelScope.launch {
-            signalRChatClient.observeChatRead().collect { readChatRoomId ->
-                if (readChatRoomId == chatRoomId) {
-                    _messages.value = _messages.value.map { message ->
-                        if (message.isMine && !message.isDeleted) {
-                            message.copy(
-                                isSeenByOthers = true,
-                                readByCount = if (message.readByCount == 0) 1 else message.readByCount
-                            )
-                        } else {
-                            message
+            signalRChatClient.observeChatRead().collect { event ->
+                if (event.chatRoomId == chatRoomId) {
+                    val lastReadIndex = _messages.value.indexOfFirst { it.id == event.lastReadMessageId }
+                    if (lastReadIndex >= 0) {
+                        _messages.value = _messages.value.mapIndexed { index, message ->
+                            if (message.isMine && !message.isDeleted && index <= lastReadIndex) {
+                                message.copy(
+                                    isSeenByOthers = true,
+                                    readByCount = if (message.readByCount == 0) 1 else message.readByCount
+                                )
+                            } else {
+                                message
+                            }
                         }
                     }
                 }

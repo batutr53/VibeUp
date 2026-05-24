@@ -19,9 +19,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -254,7 +257,10 @@ fun MessageBubble(
     onEditClick: () -> Unit,
     onReplyClick: () -> Unit,
     onPinClick: () -> Unit,
+    onAttachmentClick: (String) -> Unit,
+    onReadInfoClick: (ChatMessage) -> Unit,
     canPinMessage: Boolean,
+    searchQuery: String = "",
     modifier: Modifier = Modifier
 ) {
     when (message.type.lowercase()) {
@@ -271,7 +277,10 @@ fun MessageBubble(
                 onEditClick = onEditClick,
                 onReplyClick = onReplyClick,
                 onPinClick = onPinClick,
+                onAttachmentClick = onAttachmentClick,
+                onReadInfoClick = onReadInfoClick,
                 canPinMessage = canPinMessage,
+                searchQuery = searchQuery,
                 modifier = modifier
             )
         }
@@ -285,7 +294,10 @@ fun NormalMessageBubble(
     onEditClick: () -> Unit,
     onReplyClick: () -> Unit,
     onPinClick: () -> Unit,
+    onAttachmentClick: (String) -> Unit,
+    onReadInfoClick: (ChatMessage) -> Unit,
     canPinMessage: Boolean,
+    searchQuery: String = "",
     modifier: Modifier = Modifier
 ) {
     val bubbleColor = if (message.isMine) {
@@ -387,9 +399,9 @@ fun NormalMessageBubble(
                         Spacer(modifier = Modifier.height(6.dp))
                     }
 
-                    Text(
+                    HighlightedMessageText(
                         text = message.text,
-                        style = MaterialTheme.typography.bodyMedium,
+                        query = searchQuery,
                         color = textColor
                     )
                     if (!message.attachmentUrl.isNullOrBlank() && message.type.lowercase() == "image") {
@@ -402,6 +414,7 @@ fun NormalMessageBubble(
                                 .fillMaxWidth()
                                 .height(180.dp)
                                 .clip(RoundedCornerShape(14.dp))
+                                .clickable { onAttachmentClick(message.attachmentUrl) }
                         )
                     }
                 }
@@ -433,7 +446,8 @@ fun NormalMessageBubble(
                             text = "${message.readByCount} okudu",
                             style = MaterialTheme.typography.labelSmall,
                             fontSize = 10.sp,
-                            color = textColor.copy(alpha = 0.55f)
+                            color = textColor.copy(alpha = 0.55f),
+                            modifier = Modifier.clickable { onReadInfoClick(message) }
                         )
                     }
                 }
@@ -751,6 +765,7 @@ fun PinnedMessageBanner(
     message: ChatMessage,
     subtitle: String,
     canManageRoom: Boolean,
+    onClick: () -> Unit,
     onUnpinClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -759,7 +774,8 @@ fun PinnedMessageBanner(
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp),
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+        onClick = onClick
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -796,6 +812,7 @@ fun PinnedMessageBanner(
 
 @Composable
 fun UnreadMessagesSeparator(
+    unreadCount: Int,
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -811,7 +828,7 @@ fun UnreadMessagesSeparator(
                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
         )
         Text(
-            text = "Okunmamış mesajlar",
+            text = if (unreadCount > 0) "$unreadCount okunmamış mesaj" else "Okunmamış mesajlar",
             modifier = Modifier.padding(horizontal = 10.dp),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
@@ -824,6 +841,85 @@ fun UnreadMessagesSeparator(
                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
         )
     }
+}
+
+@Composable
+fun SearchResultsSummaryCard(
+    query: String,
+    resultCount: Int,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.4f)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Default.Search, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
+            Spacer(modifier = Modifier.width(8.dp))
+            Column {
+                Text(
+                    text = "\"$query\" için arama",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = if (resultCount == 0) "Sonuç bulunamadı" else "$resultCount mesaj bulundu",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HighlightedMessageText(
+    text: String,
+    query: String,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    val highlightColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.28f)
+    val annotated = remember(text, query, color, highlightColor) {
+        if (query.isBlank()) {
+            buildAnnotatedString { append(text) }
+        } else {
+            val lowerText = text.lowercase()
+            val lowerQuery = query.lowercase()
+            val start = lowerText.indexOf(lowerQuery)
+            if (start < 0) {
+                buildAnnotatedString { append(text) }
+            } else {
+                buildAnnotatedString {
+                    append(text.substring(0, start))
+                    withStyle(
+                        SpanStyle(
+                            background = highlightColor,
+                            color = color,
+                            fontWeight = FontWeight.Bold
+                        )
+                    ) {
+                        append(text.substring(start, start + query.length))
+                    }
+                    append(text.substring(start + query.length))
+                }
+            }
+        }
+    }
+
+    Text(
+        text = annotated,
+        style = MaterialTheme.typography.bodyMedium,
+        color = color,
+        modifier = modifier
+    )
 }
 
 // 9. Floating Typing Indicator
