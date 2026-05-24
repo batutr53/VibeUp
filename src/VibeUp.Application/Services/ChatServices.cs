@@ -255,7 +255,7 @@ public sealed class ChatService : ServiceBase, IChatService
             throw new BusinessException("Sadece gorsel dosyalar yuklenebilir.");
         }
 
-        var attachmentUrl = await _fileStorageService.SaveAsync(stream, fileName, cancellationToken)
+        var attachmentUrl = await _fileStorageService.SaveAsync(stream, fileName, "chat", cancellationToken)
             ?? throw new BusinessException("Dosya kaydedilemedi.");
 
         var caption = string.IsNullOrWhiteSpace(request.Text) ? "Gorsel paylasildi." : request.Text.Trim();
@@ -399,6 +399,13 @@ public sealed class ChatService : ServiceBase, IChatService
             return ApiResponse<object?>.Ok(null, "Sabit mesaj zaten yok");
         }
 
+        var message = await _chatMessages.GetByIdAsync(room.PinnedMessageId.Value, cancellationToken);
+        if (message != null)
+        {
+            message.IsPinned = false;
+            _chatMessages.Update(message);
+        }
+
         room.PinnedMessageId = null;
         room.PinnedByUserId = null;
         room.PinnedAt = null;
@@ -406,6 +413,23 @@ public sealed class ChatService : ServiceBase, IChatService
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         await _chatRealtimeNotifier.PublishPinnedMessageChangedAsync(chatRoomId, null, cancellationToken);
         return ApiResponse<object?>.Ok(null, "Sabit mesaj kaldirildi");
+    }
+
+    public async Task<ApiResponse<IReadOnlyCollection<ChatMessageResponse>>> GetPinnedMessagesAsync(Guid chatRoomId, CancellationToken cancellationToken = default)
+    {
+        var userId = RequireUserId(_currentUserService);
+        await EnsureRoomAccessAsync(chatRoomId, userId, cancellationToken);
+
+        var messages = await _chatMessages.Query()
+            .AsNoTracking()
+            .Include(x => x.SenderUser)
+            .Include(x => x.ReplyToMessage)
+            .Where(x => x.ChatRoomId == chatRoomId && x.IsPinned && !x.IsDeleted)
+            .OrderByDescending(x => x.CreatedAt)
+            .ToListAsync(cancellationToken);
+
+        var response = messages.Select(x => MapMessage(x, userId, messages)).ToList();
+        return ApiResponse<IReadOnlyCollection<ChatMessageResponse>>.Ok(response, "Sabitlenmiş mesajlar listelendi");
     }
 
     public async Task<ApiResponse<object?>> MarkAsReadAsync(Guid chatRoomId, MarkChatAsReadRequest request, CancellationToken cancellationToken = default)
@@ -616,7 +640,10 @@ public sealed class ChatService : ServiceBase, IChatService
         room.PinnedMessageId = message.Id;
         room.PinnedByUserId = pinnedByUserId;
         room.PinnedAt = _dateTimeProvider.UtcNow;
+        message.IsPinned = true;
+
         _chatRooms.Update(room);
+        _chatMessages.Update(message);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         var response = MapMessage(message, RequireUserId(_currentUserService), new[] { message });
@@ -714,11 +741,16 @@ public sealed class ChatService : ServiceBase, IChatService
 
     private ChatMessageResponse MapMessage(ChatMessage message, Guid currentUserId, IEnumerable<ChatMessage> contextMessages)
     {
-        var readByCount = _chatMembers.Query().Count(member =>
-            member.ChatRoomId == message.ChatRoomId &&
-            member.UserId != message.SenderUserId &&
-            member.LastReadMessage != null &&
-            member.LastReadMessage.CreatedAt >= message.CreatedAt);
+        var readers = _chatMembers.Query()
+            .AsNoTracking()
+            .Include(x => x.User)
+            .Where(member =>
+                member.ChatRoomId == message.ChatRoomId &&
+                member.UserId != message.SenderUserId &&
+                member.LastReadMessage != null &&
+                member.LastReadMessage.CreatedAt >= message.CreatedAt)
+            .Select(x => x.User.FullName)
+            .ToList();
 
         return new ChatMessageResponse
         {
@@ -738,8 +770,9 @@ public sealed class ChatService : ServiceBase, IChatService
             IsDeleted = message.IsDeleted,
             IsEdited = message.EditedAt.HasValue,
             EditedAt = message.EditedAt,
-            ReadByCount = readByCount,
-            IsSeenByOthers = readByCount > 0,
+            ReadByCount = readers.Count,
+            IsSeenByOthers = readers.Count > 0,
+            ReadByUserNames = readers,
             CreatedAt = message.CreatedAt
         };
     }

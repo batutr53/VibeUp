@@ -63,6 +63,9 @@ class ChatDetailViewModel(
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
+    private val _pinnedMessages = MutableStateFlow<List<ChatMessage>>(emptyList())
+    val pinnedMessages: StateFlow<List<ChatMessage>> = _pinnedMessages.asStateFlow()
+
     private val _hasMoreMessages = MutableStateFlow(false)
     val hasMoreMessages: StateFlow<Boolean> = _hasMoreMessages.asStateFlow()
 
@@ -145,6 +148,21 @@ class ChatDetailViewModel(
 
         currentPage++
         loadMessages(roomId)
+    }
+
+    fun loadPinnedMessages() {
+        val roomId = activeRoomId ?: return
+        viewModelScope.launch {
+            when (val result = chatRepository.getPinnedMessages(roomId)) {
+                is NetworkResult.Success -> {
+                    _pinnedMessages.value = result.data
+                }
+                is NetworkResult.Error -> {
+                    _errorMessage.value = result.message ?: "Sabitlenen mesajlar yüklenemedi."
+                }
+                NetworkResult.Loading -> {}
+            }
+        }
     }
 
     fun onSearchQueryChanged(value: String) {

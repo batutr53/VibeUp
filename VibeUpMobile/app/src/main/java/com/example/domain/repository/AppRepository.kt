@@ -11,6 +11,7 @@ interface AppRepository {
     suspend fun register(fullName: String, email: String, phone: String, password: String): Result<User>
     suspend fun logout(): Result<Unit>
     suspend fun updateProfile(user: User): Result<Unit>
+    suspend fun updateAvatar(byteArray: ByteArray, fileName: String): Result<User>
     suspend fun registerDevice(): Result<Unit>
     suspend fun unregisterDevice(): Result<Unit>
 
@@ -60,4 +61,8 @@ interface AppRepository {
     suspend fun refreshNearby(latitude: Double, longitude: Double, radiusKm: Double = 20.0): Result<Unit>
 
     suspend fun refresh(): Result<Unit>
+
+    // Reviews
+    suspend fun getVenueReviews(venueId: String): NetworkResult<List<Review>>
+    suspend fun createReview(reviewedUserId: String?, venueId: String?, eventId: String?, rating: Int, comment: String): NetworkResult<Review>
 }

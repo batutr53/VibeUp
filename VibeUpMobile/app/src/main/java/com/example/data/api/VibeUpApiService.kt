@@ -174,6 +174,22 @@ interface VibeUpApiService {
     @PUT("api/profile/me")
     suspend fun updateProfile(@Body user: UpdateProfileRequestDto): ApiResponse<UserResponseDto>
 
+    @Multipart
+    @POST("api/profile/avatar")
+    suspend fun uploadAvatar(
+        @Part file: MultipartBody.Part
+    ): ApiResponse<UserResponseDto>
+
+    // Reviews
+    @GET("api/reviews/venue/{venueId}")
+    suspend fun getVenueReviews(@Path("venueId") venueId: String): ApiResponse<List<ReviewResponseDto>>
+
+    @GET("api/reviews/user/{userId}")
+    suspend fun getUserReviews(@Path("userId") userId: String): ApiResponse<List<ReviewResponseDto>>
+
+    @POST("api/reviews")
+    suspend fun createReview(@Body request: CreateReviewRequestDto): ApiResponse<ReviewResponseDto>
+
     @POST("api/notifications/device-token")
     suspend fun registerDeviceToken(@Body request: RegisterDeviceTokenRequestDto): ApiResponse<Unit?>
 
@@ -336,14 +352,30 @@ data class CreateEventInvitationRequestDto(
     val message: String? = null
 )
 
-data class RegisterDeviceTokenRequestDto(
-    val token: String,
-    val platform: String,
-    val deviceName: String? = null
+data class CreateReviewRequestDto(
+    val reviewedUserId: String?,
+    val venueId: String?,
+    val eventId: String?,
+    val rating: Int,
+    val comment: String
 )
 
-data class RemoveDeviceTokenRequestDto(
-    val token: String
+data class ReviewResponseDto(
+    val id: String,
+    val reviewerUserId: String,
+    val reviewedUserId: String?,
+    val venueId: String?,
+    val eventId: String?,
+    val rating: Int,
+    val comment: String,
+    val reviewerUser: UserSummaryDto,
+    val createdAt: String
+)
+
+data class UserSummaryDto(
+    val id: String,
+    val fullName: String,
+    val avatarUrl: String?
 )
 
 data class UserResponseDto(

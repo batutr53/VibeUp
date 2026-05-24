@@ -67,5 +67,6 @@ public sealed class ChatMessageResponse
     public DateTime? EditedAt { get; set; }
     public int ReadByCount { get; set; }
     public bool IsSeenByOthers { get; set; }
+    public IReadOnlyCollection<string> ReadByUserNames { get; set; } = Array.Empty<string>();
     public DateTime CreatedAt { get; set; }
 }

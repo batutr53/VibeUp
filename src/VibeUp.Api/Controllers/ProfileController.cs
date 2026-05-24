@@ -26,6 +26,13 @@ public sealed class ProfileController : BaseApiController
     public async Task<ActionResult<ApiResponse<UserResponse>>> UpdateMe([FromBody] UpdateProfileRequest request, CancellationToken cancellationToken)
         => OkResponse(await _profileService.UpdateMyProfileAsync(request, cancellationToken), "Profil guncellendi");
 
+    [HttpPost("avatar")]
+    public async Task<ActionResult<ApiResponse<UserResponse>>> UpdateAvatar(IFormFile file, CancellationToken cancellationToken)
+    {
+        using var stream = file.OpenReadStream();
+        return OkResponse(await _profileService.UpdateAvatarAsync(stream, file.FileName, file.ContentType, cancellationToken), "Profil fotografi guncellendi");
+    }
+
     [HttpGet("{userId:guid}")]
     [AllowAnonymous]
     public async Task<ActionResult<ApiResponse<UserResponse>>> GetById(Guid userId, CancellationToken cancellationToken)

@@ -53,6 +53,7 @@ public sealed class ChatMessage : BaseEntity
     public string? AttachmentUrl { get; set; }
     public Guid? ReplyToMessageId { get; set; }
     public bool IsDeleted { get; set; }
+    public bool IsPinned { get; set; }
     public DateTime? DeletedAt { get; set; }
     public DateTime? EditedAt { get; set; }
     public DateTime CreatedAt { get; set; }

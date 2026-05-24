@@ -43,6 +43,7 @@ interface ChatRepository {
     suspend fun updateMessage(chatRoomId: String, messageId: String, text: String): NetworkResult<ChatMessage>
     suspend fun pinMessage(chatRoomId: String, messageId: String): NetworkResult<ChatMessage?>
     suspend fun unpinMessage(chatRoomId: String): NetworkResult<Unit>
+    suspend fun getPinnedMessages(chatRoomId: String): NetworkResult<List<ChatMessage>>
     suspend fun markAsRead(chatRoomId: String, lastReadMessageId: String): NetworkResult<Unit>
     suspend fun mute(chatRoomId: String): NetworkResult<Unit>
     suspend fun unmute(chatRoomId: String): NetworkResult<Unit>

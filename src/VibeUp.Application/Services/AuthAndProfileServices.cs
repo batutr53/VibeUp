@@ -172,17 +172,20 @@ public sealed class ProfileService : ServiceBase, IProfileService
     private readonly IRepository<User> _users;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUserService _currentUserService;
+    private readonly IFileStorageService _fileStorageService;
     private readonly IValidator<UpdateProfileRequest> _validator;
 
     public ProfileService(
         IRepository<User> users,
         IUnitOfWork unitOfWork,
         ICurrentUserService currentUserService,
+        IFileStorageService fileStorageService,
         IValidator<UpdateProfileRequest> validator)
     {
         _users = users;
         _unitOfWork = unitOfWork;
         _currentUserService = currentUserService;
+        _fileStorageService = fileStorageService;
         _validator = validator;
     }
 
@@ -204,6 +207,26 @@ public sealed class ProfileService : ServiceBase, IProfileService
         user.FullName = request.FullName;
         user.Phone = request.Phone;
         user.AvatarUrl = request.AvatarUrl;
+        _users.Update(user);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return user.Adapt<UserResponse>();
+    }
+
+    public async Task<UserResponse> UpdateAvatarAsync(Stream stream, string fileName, string contentType, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(contentType) || !contentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new BusinessException("Sadece gorsel dosyalar yuklenebilir.");
+        }
+
+        var userId = RequireUserId(_currentUserService);
+        var user = await _users.GetByIdAsync(userId, cancellationToken) ?? throw new NotFoundException("Kullanici bulunamadi.");
+
+        var avatarUrl = await _fileStorageService.SaveAsync(stream, fileName, "profiles", cancellationToken)
+            ?? throw new BusinessException("Dosya kaydedilemedi.");
+
+        user.AvatarUrl = avatarUrl;
         _users.Update(user);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 

@@ -92,6 +92,10 @@ public sealed class ChatsController : BaseApiController
     public async Task<ActionResult<ApiResponse<object?>>> UnpinMessage(Guid chatRoomId, CancellationToken cancellationToken)
         => Ok(await _chatService.UnpinMessageAsync(chatRoomId, cancellationToken));
 
+    [HttpGet("{chatRoomId:guid}/pinned-messages")]
+    public async Task<ActionResult<ApiResponse<IReadOnlyCollection<ChatMessageResponse>>>> PinnedMessages(Guid chatRoomId, CancellationToken cancellationToken)
+        => Ok(await _chatService.GetPinnedMessagesAsync(chatRoomId, cancellationToken));
+
     [HttpPost("{chatRoomId:guid}/mark-as-read")]
     public async Task<ActionResult<ApiResponse<object?>>> MarkAsRead(Guid chatRoomId, [FromBody] MarkChatAsReadRequest request, CancellationToken cancellationToken)
         => Ok(await _chatService.MarkAsReadAsync(chatRoomId, request, cancellationToken));

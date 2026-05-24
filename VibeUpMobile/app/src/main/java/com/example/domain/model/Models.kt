@@ -185,10 +185,12 @@ data class ChatMessage(
     val replyToMessagePreview: String? = null,
     val isMine: Boolean = false,
     val isDeleted: Boolean = false,
+    val isPinned: Boolean = false,
     val isEdited: Boolean = false,
     val editedAt: String? = null,
     val readByCount: Int = 0,
     val isSeenByOthers: Boolean = false,
+    val readByUserNames: List<String> = emptyList(),
     val createdAt: String
 )
 
@@ -286,10 +288,20 @@ data class VenueOwnerReservationOperation(
     val operationHint: String
 )
 
-data class VenueOwnerCalendarDay(
-    val date: String,
-    val reservationCount: Int,
-    val confirmedCount: Int,
-    val pendingPaymentCount: Int,
-    val revenue: Double
+data class Review(
+    val id: String,
+    val reviewerUserId: String,
+    val reviewedUserId: String?,
+    val venueId: String?,
+    val eventId: String?,
+    val rating: Int,
+    val comment: String,
+    val reviewerUser: UserSummary,
+    val createdAt: String
+)
+
+data class UserSummary(
+    val id: String,
+    val fullName: String,
+    val avatarUrl: String?
 )

@@ -767,6 +767,7 @@ fun PinnedMessageBanner(
     canManageRoom: Boolean,
     onClick: () -> Unit,
     onUnpinClick: () -> Unit,
+    onArchiveClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -797,10 +798,19 @@ fun PinnedMessageBanner(
                 Text(
                     text = message.text,
                     style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
+            
+            IconButton(onClick = onArchiveClick) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.List,
+                    contentDescription = "Arşiv",
+                    tint = MaterialTheme.colorScheme.secondary
+                )
+            }
+
             if (canManageRoom) {
                 IconButton(onClick = onUnpinClick) {
                     Icon(Icons.Default.Close, contentDescription = "Sabitlemeyi kaldır")

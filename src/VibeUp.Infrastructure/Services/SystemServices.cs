@@ -24,9 +24,9 @@ public sealed class LocalPlaceholderFileStorageService : IFileStorageService
         _environment = environment;
     }
 
-    public async Task<string?> SaveAsync(Stream stream, string fileName, CancellationToken cancellationToken = default)
+    public async Task<string?> SaveAsync(Stream stream, string fileName, string folder = "general", CancellationToken cancellationToken = default)
     {
-        var uploadsRoot = Path.Combine(_environment.ContentRootPath, "uploads", "chat");
+        var uploadsRoot = Path.Combine(_environment.ContentRootPath, "uploads", folder);
         Directory.CreateDirectory(uploadsRoot);
 
         var safeExtension = Path.GetExtension(fileName);
@@ -35,7 +35,7 @@ public sealed class LocalPlaceholderFileStorageService : IFileStorageService
 
         await using var fileStream = File.Create(fullPath);
         await stream.CopyToAsync(fileStream, cancellationToken);
-        return $"/uploads/chat/{finalName}";
+        return $"/uploads/{folder}/{finalName}";
     }
 }
 

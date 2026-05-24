@@ -70,6 +70,11 @@ interface ChatApi {
         @Path("chatRoomId") chatRoomId: String
     ): ApiResponse<Unit?>
 
+    @GET("api/chats/{chatRoomId}/pinned-messages")
+    suspend fun getPinnedMessages(
+        @Path("chatRoomId") chatRoomId: String
+    ): ApiResponse<List<ChatMessageDto>>
+
     @POST("api/chats/{chatRoomId}/mark-as-read")
     suspend fun markAsRead(
         @Path("chatRoomId") chatRoomId: String,
@@ -151,11 +156,13 @@ data class ChatMessageDto(
     val replyToMessageId: String?,
     val isMine: Boolean,
     val isDeleted: Boolean,
+    val isPinned: Boolean = false,
     val isEdited: Boolean,
     val editedAt: String?,
     val replyToMessagePreview: String?,
     val readByCount: Int,
     val isSeenByOthers: Boolean,
+    val readByUserNames: List<String>? = null,
     val createdAt: String
 )
 

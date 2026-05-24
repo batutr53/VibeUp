@@ -216,14 +216,22 @@ public sealed class ReviewService : ServiceBase, IReviewService
 {
     private readonly IRepository<Review> _reviews;
     private readonly IRepository<User> _users;
+    private readonly IRepository<Venue> _venues;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUserService _currentUserService;
     private readonly IValidator<CreateReviewRequest> _validator;
 
-    public ReviewService(IRepository<Review> reviews, IRepository<User> users, IUnitOfWork unitOfWork, ICurrentUserService currentUserService, IValidator<CreateReviewRequest> validator)
+    public ReviewService(
+        IRepository<Review> reviews, 
+        IRepository<User> users, 
+        IRepository<Venue> venues,
+        IUnitOfWork unitOfWork, 
+        ICurrentUserService currentUserService, 
+        IValidator<CreateReviewRequest> validator)
     {
         _reviews = reviews;
         _users = users;
+        _venues = venues;
         _unitOfWork = unitOfWork;
         _currentUserService = currentUserService;
         _validator = validator;
@@ -249,6 +257,34 @@ public sealed class ReviewService : ServiceBase, IReviewService
         };
 
         await _reviews.AddAsync(review, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        if (request.VenueId.HasValue)
+        {
+            var venue = await _venues.GetByIdAsync(request.VenueId.Value, cancellationToken);
+            if (venue != null)
+            {
+                var average = await _reviews.Query()
+                    .Where(x => x.VenueId == request.VenueId.Value)
+                    .AverageAsync(x => x.Rating, cancellationToken);
+                venue.Rating = (decimal)average;
+                _venues.Update(venue);
+            }
+        }
+
+        if (request.ReviewedUserId.HasValue)
+        {
+            var user = await _users.GetByIdAsync(request.ReviewedUserId.Value, cancellationToken);
+            if (user != null)
+            {
+                var average = await _reviews.Query()
+                    .Where(x => x.ReviewedUserId == request.ReviewedUserId.Value)
+                    .AverageAsync(x => x.Rating, cancellationToken);
+                user.Rating = (decimal)average;
+                _users.Update(user);
+            }
+        }
+
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         var created = await _reviews.Query().AsNoTracking().Include(x => x.ReviewerUser)

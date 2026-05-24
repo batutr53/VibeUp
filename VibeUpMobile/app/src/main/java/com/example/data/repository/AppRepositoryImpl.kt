@@ -28,6 +28,10 @@ import com.example.domain.model.VenueSlot
 import com.example.domain.repository.AppRepository
 import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.CoroutineScope
+import okhttp3.MediaType
+import okhttp3.MultipartBody
+import okhttp3.RequestBody
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -234,6 +238,31 @@ class AppRepositoryImpl(
                 Result.success(Unit)
             } else {
                 Result.failure(Exception(getApiErrorMessage(response, "Profil bilgileri güncellenemedi.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun updateAvatar(byteArray: ByteArray, fileName: String): Result<User> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+
+        return try {
+            val requestFile = RequestBody.create(MediaType.parse("image/*"), byteArray)
+            val body = MultipartBody.Part.createFormData("file", fileName, requestFile)
+            val response = apiService.uploadAvatar(body)
+
+            if (response.success && response.data != null) {
+                val updatedUser = response.data.toDomain()
+                sessionManager?.saveSession(
+                    updatedUser,
+                    sessionManager?.getAccessToken().orEmpty(),
+                    sessionManager?.getRefreshToken().orEmpty()
+                )
+                _currentUserState.value = updatedUser
+                Result.success(updatedUser)
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Profil fotoğrafı güncellenemedi.")))
             }
         } catch (e: Exception) {
             Result.failure(Exception(ApiCallHandler.parseException(e)))
@@ -759,6 +788,32 @@ class AppRepositoryImpl(
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun getVenueReviews(venueId: String): NetworkResult<List<Review>> {
+        return try {
+            val response = apiService?.getVenueReviews(venueId)
+            if (response?.success == true && response.data != null) {
+                NetworkResult.Success(response.data.map { it.toDomain() })
+            } else {
+                NetworkResult.Error(response?.message ?: "Yorumlar alınamadı.")
+            }
+        } catch (e: Exception) {
+            NetworkResult.Error(ApiCallHandler.parseException(e))
+        }
+    }
+
+    override suspend fun createReview(reviewedUserId: String?, venueId: String?, eventId: String?, rating: Int, comment: String): NetworkResult<Review> {
+        return try {
+            val response = apiService?.createReview(CreateReviewRequestDto(reviewedUserId, venueId, eventId, rating, comment))
+            if (response?.success == true && response.data != null) {
+                NetworkResult.Success(response.data.toDomain())
+            } else {
+                NetworkResult.Error(response?.message ?: "Yorum yapılamadı.")
+            }
+        } catch (e: Exception) {
+            NetworkResult.Error(ApiCallHandler.parseException(e))
         }
     }
 

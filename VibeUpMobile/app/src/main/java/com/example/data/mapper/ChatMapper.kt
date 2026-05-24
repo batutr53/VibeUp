@@ -62,10 +62,12 @@ fun ChatMessageDto.toDomain(currentUserId: String) = ChatMessage(
     replyToMessagePreview = replyToMessagePreview,
     isMine = isMine || (senderUserId == currentUserId),
     isDeleted = isDeleted,
+    isPinned = isPinned,
     isEdited = isEdited,
     editedAt = editedAt,
     readByCount = readByCount,
     isSeenByOthers = isSeenByOthers,
+    readByUserNames = readByUserNames ?: emptyList(),
     createdAt = createdAt
 )
 
@@ -82,10 +84,12 @@ fun ChatMessageDto.toDomain() = ChatMessage(
     replyToMessagePreview = replyToMessagePreview,
     isMine = isMine,
     isDeleted = isDeleted,
+    isPinned = isPinned,
     isEdited = isEdited,
     editedAt = editedAt,
     readByCount = readByCount,
     isSeenByOthers = isSeenByOthers,
+    readByUserNames = readByUserNames ?: emptyList(),
     createdAt = createdAt
 )
 
@@ -102,9 +106,11 @@ fun ChatSignalRMessagePayloadDto.toDomain(currentUserId: String) = ChatMessage(
     replyToMessagePreview = message.replyToMessagePreview,
     isMine = message.senderUserId == currentUserId,
     isDeleted = message.isDeleted,
+    isPinned = message.isPinned,
     isEdited = message.isEdited,
     editedAt = message.editedAt,
     readByCount = message.readByCount,
     isSeenByOthers = message.isSeenByOthers,
+    readByUserNames = message.readByUserNames ?: emptyList(),
     createdAt = message.createdAt
 )

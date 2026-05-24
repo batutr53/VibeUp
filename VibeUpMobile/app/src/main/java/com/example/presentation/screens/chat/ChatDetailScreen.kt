@@ -54,6 +54,7 @@ fun ChatDetailScreen(
     val isSending by viewModel.isSending.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
     val typingUsers by viewModel.typingUsers.collectAsState()
+    val pinnedMessages by viewModel.pinnedMessages.collectAsState()
     val hasMoreMessages by viewModel.hasMoreMessages.collectAsState()
     val canSendMessage by viewModel.canSendMessage.collectAsState()
     val isReadOnly by viewModel.isReadOnly.collectAsState()
@@ -63,6 +64,7 @@ fun ChatDetailScreen(
     var pinAnnouncement by remember { mutableStateOf(true) }
     var searchMode by remember { mutableStateOf(false) }
     var previewImageUrl by remember { mutableStateOf<String?>(null) }
+    var showPinnedArchive by remember { mutableStateOf(false) }
     var readInfoMessage by remember { mutableStateOf<com.example.domain.model.ChatMessage?>(null) }
 
     val scope = rememberCoroutineScope()
@@ -242,7 +244,11 @@ fun ChatDetailScreen(
                                 scope.launch { lazyListState.animateScrollToItem(index) }
                             }
                         },
-                        onUnpinClick = { viewModel.unpinMessage() }
+                        onUnpinClick = { viewModel.unpinMessage() },
+                        onArchiveClick = {
+                            viewModel.loadPinnedMessages()
+                            showPinnedArchive = true
+                        }
                     )
                 }
 
@@ -454,14 +460,111 @@ fun ChatDetailScreen(
                     )
                     if (message.isSeenByOthers) {
                         Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "Görüldü bilgisi gerçek zamanlı güncellenir.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        if (message.readByUserNames.isNotEmpty()) {
+                            Text(
+                                text = "Okuyanlar:",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            message.readByUserNames.forEach { name ->
+                                Text(
+                                    text = "• $name",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = "Görüldü bilgisi gerçek zamanlı güncellenir.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
         )
+    }
+
+    if (showPinnedArchive) {
+        ModalBottomSheet(
+            onDismissRequest = { showPinnedArchive = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp)
+                    .padding(bottom = 32.dp)
+            ) {
+                Text(
+                    text = "Sabitlenen Mesajlar",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(bottom = 16.dp)
+                )
+
+                if (pinnedMessages.isEmpty()) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().height(200.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Sabitlenmiş mesaj bulunamadı.")
+                    }
+                } else {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.weight(1f, fill = false)
+                    ) {
+                        items(pinnedMessages.size) { index ->
+                            val msg = pinnedMessages[index]
+                            Surface(
+                                onClick = {
+                                    showPinnedArchive = false
+                                    val msgIndex = messages.indexOfFirst { it.id == msg.id }
+                                    if (msgIndex >= 0) {
+                                        scope.launch { lazyListState.animateScrollToItem(msgIndex) }
+                                    }
+                                },
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp)) {
+                                    Text(
+                                        text = msg.senderFullName,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = msg.text,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = msg.createdAt,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+                Button(
+                    onClick = { showPinnedArchive = false },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Kapat")
+                }
+            }
+        }
     }
 }

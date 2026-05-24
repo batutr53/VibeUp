@@ -195,6 +195,20 @@ class ChatRepositoryImpl(
         }
     }
 
+    override suspend fun getPinnedMessages(chatRoomId: String): NetworkResult<List<ChatMessage>> {
+        return try {
+            val myId = getCurrentUserId()
+            val response = chatApi.getPinnedMessages(chatRoomId)
+            if (response.success && response.data != null) {
+                NetworkResult.Success(response.data.map { it.toDomain(myId) })
+            } else {
+                NetworkResult.Error(response.message ?: "Sabitlenen mesajlar alınamadı.", response.errors ?: emptyList())
+            }
+        } catch (e: Exception) {
+            NetworkResult.Error(ApiCallHandler.parseException(e))
+        }
+    }
+
     override suspend fun markAsRead(
         chatRoomId: String,
         lastReadMessageId: String
@@ -204,7 +218,7 @@ class ChatRepositoryImpl(
             if (response.success) {
                 NetworkResult.Success(Unit)
             } else {
-                NetworkResult.Error(response.message ?: "Okundu olarak işaretlenemedi.", response.errors ?: emptyList())
+                NetworkResult.Error(response.message ?: "Okundu bilgisi güncellenemedi.", response.errors ?: emptyList())
             }
         } catch (e: Exception) {
             NetworkResult.Error(ApiCallHandler.parseException(e))
