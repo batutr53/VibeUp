@@ -96,6 +96,30 @@ public sealed class ChatsController : BaseApiController
     public async Task<ActionResult<ApiResponse<IReadOnlyCollection<ChatMessageResponse>>>> PinnedMessages(Guid chatRoomId, CancellationToken cancellationToken)
         => Ok(await _chatService.GetPinnedMessagesAsync(chatRoomId, cancellationToken));
 
+    [HttpPost("{chatRoomId:guid}/members/{memberId:guid}/restrict-sending")]
+    public async Task<ActionResult<ApiResponse<ChatMemberResponse>>> RestrictMember(Guid chatRoomId, Guid memberId, [FromBody] ModerateChatMemberRequest request, CancellationToken cancellationToken)
+        => Ok(await _chatService.RestrictMemberAsync(chatRoomId, memberId, request, cancellationToken));
+
+    [HttpPost("{chatRoomId:guid}/members/{memberId:guid}/allow-sending")]
+    public async Task<ActionResult<ApiResponse<ChatMemberResponse>>> AllowMember(Guid chatRoomId, Guid memberId, [FromBody] ModerateChatMemberRequest request, CancellationToken cancellationToken)
+        => Ok(await _chatService.AllowMemberAsync(chatRoomId, memberId, request, cancellationToken));
+
+    [HttpPost("{chatRoomId:guid}/members/{memberId:guid}/remove")]
+    public async Task<ActionResult<ApiResponse<ChatMemberResponse>>> RemoveMember(Guid chatRoomId, Guid memberId, [FromBody] ModerateChatMemberRequest request, CancellationToken cancellationToken)
+        => Ok(await _chatService.RemoveMemberAsync(chatRoomId, memberId, request, cancellationToken));
+
+    [HttpPost("{chatRoomId:guid}/members/{memberId:guid}/promote-moderator")]
+    public async Task<ActionResult<ApiResponse<ChatMemberResponse>>> PromoteModerator(Guid chatRoomId, Guid memberId, [FromBody] ModerateChatMemberRequest request, CancellationToken cancellationToken)
+        => Ok(await _chatService.PromoteModeratorAsync(chatRoomId, memberId, request, cancellationToken));
+
+    [HttpPost("{chatRoomId:guid}/members/{memberId:guid}/demote-moderator")]
+    public async Task<ActionResult<ApiResponse<ChatMemberResponse>>> DemoteModerator(Guid chatRoomId, Guid memberId, [FromBody] ModerateChatMemberRequest request, CancellationToken cancellationToken)
+        => Ok(await _chatService.DemoteModeratorAsync(chatRoomId, memberId, request, cancellationToken));
+
+    [HttpPost("{chatRoomId:guid}/reports")]
+    public async Task<ActionResult<ApiResponse<ChatModerationReportResponse>>> CreateReport(Guid chatRoomId, [FromBody] CreateChatReportRequest request, CancellationToken cancellationToken)
+        => Ok(await _chatService.CreateReportAsync(chatRoomId, request, cancellationToken));
+
     [HttpPost("{chatRoomId:guid}/mark-as-read")]
     public async Task<ActionResult<ApiResponse<object?>>> MarkAsRead(Guid chatRoomId, [FromBody] MarkChatAsReadRequest request, CancellationToken cancellationToken)
         => Ok(await _chatService.MarkAsReadAsync(chatRoomId, request, cancellationToken));

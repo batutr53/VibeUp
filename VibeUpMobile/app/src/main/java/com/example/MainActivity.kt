@@ -1,9 +1,15 @@
 package com.example
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,9 +20,11 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.core.content.ContextCompat
 import androidx.navigation.NavController
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -45,12 +53,14 @@ import com.example.presentation.screens.chat.ChatDetailScreen
 import com.example.presentation.screens.chat.ChatRoomInfoScreen
 import com.example.presentation.viewmodel.AppViewModel
 import com.example.ui.theme.MyApplicationTheme
+import com.example.notifications.NotificationNavigationManager
 
 class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        NotificationNavigationManager.handleIntent(intent)
 
         // Extract container and viewmodel cleanly
         val appContainer = (application as VibeUpApp).container
@@ -64,6 +74,12 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        NotificationNavigationManager.handleIntent(intent)
+    }
 }
 
 @Composable
@@ -72,11 +88,35 @@ fun MainAppContainer(viewModel: AppViewModel) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route ?: Screen.Splash.route
     val currentUser by viewModel.currentUser.collectAsState()
+    val pendingNotificationTarget by NotificationNavigationManager.pendingTarget.collectAsState()
+    val context = LocalContext.current
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { }
 
     LaunchedEffect(currentUser?.id) {
         if (currentUser != null) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
             viewModel.ensureDeviceRegistered()
         }
+    }
+
+    LaunchedEffect(currentUser?.id, pendingNotificationTarget?.route) {
+        val target = pendingNotificationTarget ?: return@LaunchedEffect
+        if (currentUser == null) return@LaunchedEffect
+        if (currentRoute == target.route) {
+            NotificationNavigationManager.clear()
+            return@LaunchedEffect
+        }
+
+        navController.navigate(target.route) {
+            launchSingleTop = true
+        }
+        NotificationNavigationManager.clear()
     }
 
     // Define items for the bottom navigation bar

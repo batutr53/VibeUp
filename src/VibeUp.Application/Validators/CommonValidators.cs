@@ -200,6 +200,32 @@ public sealed class UpdateChatMessageRequestValidator : AbstractValidator<Update
     }
 }
 
+public sealed class ModerateChatMemberRequestValidator : AbstractValidator<ModerateChatMemberRequest>
+{
+    public ModerateChatMemberRequestValidator()
+    {
+        RuleFor(x => x.Reason)
+            .MaximumLength(250);
+    }
+}
+
+public sealed class CreateChatReportRequestValidator : AbstractValidator<CreateChatReportRequest>
+{
+    public CreateChatReportRequestValidator()
+    {
+        RuleFor(x => x.Reason)
+            .NotEmpty()
+            .MaximumLength(250);
+        RuleFor(x => x.Description)
+            .NotEmpty()
+            .Must(x => !string.IsNullOrWhiteSpace(x))
+            .MaximumLength(1000);
+        RuleFor(x => x)
+            .Must(x => x.MessageId.HasValue || x.TargetUserId.HasValue)
+            .WithMessage("Rapor icin bir mesaj veya kullanici secilmelidir.");
+    }
+}
+
 public sealed class ChatMessagesQueryValidator : AbstractValidator<ChatMessagesQuery>
 {
     public ChatMessagesQueryValidator()

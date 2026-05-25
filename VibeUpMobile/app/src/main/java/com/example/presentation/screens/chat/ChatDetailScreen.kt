@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -55,10 +56,12 @@ fun ChatDetailScreen(
     val errorMessage by viewModel.errorMessage.collectAsState()
     val typingUsers by viewModel.typingUsers.collectAsState()
     val pinnedMessages by viewModel.pinnedMessages.collectAsState()
+    val pendingUploads by viewModel.pendingUploads.collectAsState()
     val hasMoreMessages by viewModel.hasMoreMessages.collectAsState()
     val canSendMessage by viewModel.canSendMessage.collectAsState()
     val isReadOnly by viewModel.isReadOnly.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
+    val activeSearchResultIndex by viewModel.activeSearchResultIndex.collectAsState()
     var showAnnouncementDialog by remember { mutableStateOf(false) }
     var announcementText by remember { mutableStateOf("") }
     var pinAnnouncement by remember { mutableStateOf(true) }
@@ -66,9 +69,27 @@ fun ChatDetailScreen(
     var previewImageUrl by remember { mutableStateOf<String?>(null) }
     var showPinnedArchive by remember { mutableStateOf(false) }
     var readInfoMessage by remember { mutableStateOf<com.example.domain.model.ChatMessage?>(null) }
+    var reportMessage by remember { mutableStateOf<com.example.domain.model.ChatMessage?>(null) }
+    var reportReason by remember { mutableStateOf("") }
+    var reportDescription by remember { mutableStateOf("") }
+    var pinnedFilter by remember { mutableStateOf("All") }
+    var pinnedSearch by remember { mutableStateOf("") }
 
     val scope = rememberCoroutineScope()
     val lazyListState = rememberLazyListState()
+    val filteredPinnedMessages = remember(pinnedMessages, pinnedFilter, pinnedSearch) {
+        pinnedMessages.filter { message ->
+            val matchesFilter = when (pinnedFilter) {
+                "Announcement" -> message.type.equals("Announcement", ignoreCase = true)
+                "Image" -> message.type.equals("Image", ignoreCase = true)
+                else -> true
+            }
+            val matchesSearch = pinnedSearch.isBlank() ||
+                message.text.contains(pinnedSearch, ignoreCase = true) ||
+                message.senderFullName.contains(pinnedSearch, ignoreCase = true)
+            matchesFilter && matchesSearch
+        }
+    }
     val unreadSeparatorIndex = remember(messages, chatRoom?.unreadCount, chatRoom?.currentUserLastReadMessageId, searchQuery) {
         if (searchQuery.isNotBlank()) {
             -1
@@ -100,7 +121,7 @@ fun ChatDetailScreen(
             } ?: return@launch
             val mimeType = contentResolver.getType(uri) ?: "image/jpeg"
             val fileName = uri.lastPathSegment?.substringAfterLast('/') ?: "chat-image.jpg"
-            viewModel.sendImageMessage(bytes, fileName, mimeType)
+            viewModel.queueImageUpload(bytes, fileName, mimeType)
         }
     }
 
@@ -118,6 +139,12 @@ fun ChatDetailScreen(
             scope.launch {
                 lazyListState.animateScrollToItem(messages.size - 1)
             }
+        }
+    }
+
+    LaunchedEffect(searchQuery, activeSearchResultIndex, messages.size) {
+        if (searchQuery.isNotBlank() && messages.isNotEmpty() && activeSearchResultIndex in messages.indices) {
+            lazyListState.animateScrollToItem(activeSearchResultIndex)
         }
     }
 
@@ -217,6 +244,9 @@ fun ChatDetailScreen(
                 canManageRoom = chatRoom?.canManageRoom == true,
                 isSending = isSending,
                 errorText = messageTextError,
+                pendingUploads = pendingUploads,
+                onRetryUpload = viewModel::retryPendingUpload,
+                onRemoveUpload = viewModel::removePendingUpload,
                 onAttachClick = { attachmentPicker.launch("image/*") },
                 onAnnouncementClick = { showAnnouncementDialog = true },
                 modifier = Modifier.testTag("chat_input_container")
@@ -255,7 +285,10 @@ fun ChatDetailScreen(
                 if (searchQuery.isNotBlank()) {
                     SearchResultsSummaryCard(
                         query = searchQuery,
-                        resultCount = messages.size
+                        resultCount = messages.size,
+                        activeIndex = activeSearchResultIndex.coerceAtMost((messages.size - 1).coerceAtLeast(0)),
+                        onPreviousClick = viewModel::goToPreviousSearchResult,
+                        onNextClick = viewModel::goToNextSearchResult
                     )
                 }
 
@@ -311,6 +344,7 @@ fun ChatDetailScreen(
                             onEditClick = { viewModel.startEditing(message) },
                             onReplyClick = { viewModel.startReplying(message) },
                             onPinClick = { viewModel.pinMessage(message.id) },
+                            onReportClick = { reportMessage = it },
                             onAttachmentClick = { previewImageUrl = it },
                             onReadInfoClick = { readInfoMessage = it },
                             canPinMessage = chatRoom?.canManageRoom == true,
@@ -460,6 +494,11 @@ fun ChatDetailScreen(
                     )
                     if (message.isSeenByOthers) {
                         Spacer(modifier = Modifier.height(8.dp))
+                        AssistChip(
+                            onClick = {},
+                            label = { Text("${message.readByCount} kişi okudu") }
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
                         if (message.readByUserNames.isNotEmpty()) {
                             Text(
                                 text = "Okuyanlar:",
@@ -486,6 +525,64 @@ fun ChatDetailScreen(
         )
     }
 
+    reportMessage?.let { message ->
+        AlertDialog(
+            onDismissRequest = {
+                reportMessage = null
+                reportReason = ""
+                reportDescription = ""
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.reportMessage(message, reportReason, reportDescription)
+                        reportMessage = null
+                        reportReason = ""
+                        reportDescription = ""
+                    },
+                    enabled = reportReason.isNotBlank() && reportDescription.isNotBlank()
+                ) {
+                    Text("Raporla")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        reportMessage = null
+                        reportReason = ""
+                        reportDescription = ""
+                    }
+                ) {
+                    Text("Vazgeç")
+                }
+            },
+            title = { Text("Mesajı Raporla") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = "\"${message.text.take(80)}\" mesajını raporlayacaksın.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedTextField(
+                        value = reportReason,
+                        onValueChange = { reportReason = it.take(250) },
+                        label = { Text("Sebep") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = reportDescription,
+                        onValueChange = { reportDescription = it.take(1000) },
+                        label = { Text("Açıklama") },
+                        minLines = 3,
+                        maxLines = 5,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        )
+    }
+
     if (showPinnedArchive) {
         ModalBottomSheet(
             onDismissRequest = { showPinnedArchive = false },
@@ -501,24 +598,55 @@ fun ChatDetailScreen(
                 Text(
                     text = "Sabitlenen Mesajlar",
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(bottom = 16.dp)
+                    fontWeight = FontWeight.Bold
                 )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Duyurulari, görselleri ve önemli mesajlari tek yerden takip et.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = pinnedSearch,
+                    onValueChange = { pinnedSearch = it },
+                    singleLine = true,
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    placeholder = { Text("Sabit mesajlarda ara") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        "All" to "Tümü",
+                        "Announcement" to "Duyuru",
+                        "Image" to "Görsel"
+                    ).forEach { (value, label) ->
+                        FilterChip(
+                            selected = pinnedFilter == value,
+                            onClick = { pinnedFilter = value },
+                            label = { Text(label) }
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(16.dp))
 
-                if (pinnedMessages.isEmpty()) {
+                if (filteredPinnedMessages.isEmpty()) {
                     Box(
                         modifier = Modifier.fillMaxWidth().height(200.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("Sabitlenmiş mesaj bulunamadı.")
+                        Text(
+                            if (pinnedMessages.isEmpty()) "Sabitlenmiş mesaj bulunamadı."
+                            else "Bu filtre için sabit mesaj bulunamadı."
+                        )
                     }
                 } else {
                     LazyColumn(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.weight(1f, fill = false)
                     ) {
-                        items(pinnedMessages.size) { index ->
-                            val msg = pinnedMessages[index]
+                        items(filteredPinnedMessages, key = { it.id }) { msg ->
                             Surface(
                                 onClick = {
                                     showPinnedArchive = false
@@ -532,12 +660,29 @@ fun ChatDetailScreen(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(modifier = Modifier.padding(12.dp)) {
-                                    Text(
-                                        text = msg.senderFullName,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = msg.senderFullName,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        AssistChip(
+                                            onClick = {},
+                                            label = {
+                                                Text(
+                                                    when {
+                                                        msg.type.equals("Announcement", true) -> "Duyuru"
+                                                        msg.type.equals("Image", true) -> "Görsel"
+                                                        else -> "Mesaj"
+                                                    }
+                                                )
+                                            }
+                                        )
+                                    }
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         text = msg.text,
@@ -545,9 +690,20 @@ fun ChatDetailScreen(
                                         maxLines = 3,
                                         overflow = TextOverflow.Ellipsis
                                     )
+                                    if (!msg.attachmentUrl.isNullOrBlank() && msg.type.equals("Image", true)) {
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        coil.compose.AsyncImage(
+                                            model = msg.attachmentUrl,
+                                            contentDescription = "Sabit görsel",
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(140.dp),
+                                            contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                                        )
+                                    }
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
-                                        text = msg.createdAt,
+                                        text = "${formatSeparatorDate(msg.createdAt)} • ${msg.senderFullName}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )

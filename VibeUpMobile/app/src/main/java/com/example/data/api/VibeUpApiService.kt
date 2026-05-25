@@ -10,12 +10,16 @@ import com.example.domain.model.TeamMemberSummary
 import com.example.domain.model.User
 import com.example.domain.model.Venue
 import com.example.domain.model.VenueOwnerDashboard
+import com.example.domain.model.VenueOwnerCalendarDay
 import com.example.domain.model.VenueOwnerReservation
 import com.example.domain.model.VenueOwnerVenue
 import com.example.domain.model.VenueSlot
+import okhttp3.MultipartBody
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.Multipart
+import retrofit2.http.Part
 import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
@@ -37,7 +41,7 @@ interface VibeUpApiService {
     suspend fun refreshToken(@Body request: RefreshTokenRequestDto): ApiResponse<AuthResponseDto>
 
     @POST("api/auth/logout")
-    suspend fun logout(@Body request: RefreshTokenRequestDto): ApiResponse<Unit?>
+    suspend fun logout(@Body request: RefreshTokenRequestDto): ApiResponse<Any?>
 
     @GET("api/auth/me")
     suspend fun getCurrentUser(): ApiResponse<UserResponseDto>
@@ -73,13 +77,13 @@ interface VibeUpApiService {
     suspend fun joinEvent(@Path("id") id: String): ApiResponse<EventParticipantResponseDto>
 
     @POST("api/events/{id}/cancel-join")
-    suspend fun cancelJoinEvent(@Path("id") id: String): ApiResponse<Unit?>
+    suspend fun cancelJoinEvent(@Path("id") id: String): ApiResponse<Any?>
 
     @POST("api/events/{id}/waitlist")
-    suspend fun joinEventWaitlist(@Path("id") id: String): ApiResponse<Unit?>
+    suspend fun joinEventWaitlist(@Path("id") id: String): ApiResponse<Any?>
 
     @DELETE("api/events/{id}/waitlist")
-    suspend fun leaveEventWaitlist(@Path("id") id: String): ApiResponse<Unit?>
+    suspend fun leaveEventWaitlist(@Path("id") id: String): ApiResponse<Any?>
 
     @GET("api/events/invitations/my")
     suspend fun getMyInvitations(
@@ -128,7 +132,7 @@ interface VibeUpApiService {
     suspend fun joinTeamRequest(
         @Path("id") id: String,
         @Body request: CreateTeamJoinRequestDto
-    ): ApiResponse<Unit?>
+    ): ApiResponse<Any?>
 
     @GET("api/venues")
     suspend fun getVenues(
@@ -191,10 +195,10 @@ interface VibeUpApiService {
     suspend fun createReview(@Body request: CreateReviewRequestDto): ApiResponse<ReviewResponseDto>
 
     @POST("api/notifications/device-token")
-    suspend fun registerDeviceToken(@Body request: RegisterDeviceTokenRequestDto): ApiResponse<Unit?>
+    suspend fun registerDeviceToken(@Body request: RegisterDeviceTokenRequestDto): ApiResponse<Any?>
 
     @DELETE("api/notifications/device-token")
-    suspend fun removeDeviceToken(@Body request: RemoveDeviceTokenRequestDto): ApiResponse<Unit?>
+    suspend fun removeDeviceToken(@Body request: RemoveDeviceTokenRequestDto): ApiResponse<Any?>
 
     @GET("api/venue-owner/dashboard")
     suspend fun getVenueOwnerDashboard(): ApiResponse<VenueOwnerDashboardResponseDto>
@@ -358,6 +362,16 @@ data class CreateReviewRequestDto(
     val eventId: String?,
     val rating: Int,
     val comment: String
+)
+
+data class RegisterDeviceTokenRequestDto(
+    val token: String,
+    val platform: String,
+    val deviceName: String
+)
+
+data class RemoveDeviceTokenRequestDto(
+    val token: String
 )
 
 data class ReviewResponseDto(

@@ -184,10 +184,14 @@ public sealed class ComplaintConfiguration : IEntityTypeConfiguration<Complaint>
     {
         builder.Property(x => x.Reason).HasMaxLength(250).IsRequired();
         builder.Property(x => x.Description).HasMaxLength(1000).IsRequired();
+        builder.HasIndex(x => x.ChatRoomId);
+        builder.HasIndex(x => x.ChatMessageId);
         builder.HasOne(x => x.ReporterUser).WithMany().HasForeignKey(x => x.ReporterUserId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.TargetUser).WithMany().HasForeignKey(x => x.TargetUserId).OnDelete(DeleteBehavior.SetNull);
         builder.HasOne(x => x.Event).WithMany().HasForeignKey(x => x.EventId).OnDelete(DeleteBehavior.SetNull);
         builder.HasOne(x => x.Venue).WithMany().HasForeignKey(x => x.VenueId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasOne(x => x.ChatRoom).WithMany().HasForeignKey(x => x.ChatRoomId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasOne(x => x.ChatMessage).WithMany().HasForeignKey(x => x.ChatMessageId).OnDelete(DeleteBehavior.SetNull);
     }
 }
 

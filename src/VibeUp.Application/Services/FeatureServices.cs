@@ -325,7 +325,16 @@ public sealed class EventService : ServiceBase, IEventService
         }, cancellationToken);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
-        await _notificationSender.SendAsync(evt.OrganizerUserId, "Yeni katilim", $"{user.FullName} etkinlige katilim gonderdi.", "EventJoin", cancellationToken);
+        await _notificationSender.SendAsync(
+            evt.OrganizerUserId,
+            "Yeni katilim",
+            $"{user.FullName} etkinlige katilim gonderdi.",
+            "EventJoin",
+            new Dictionary<string, string>
+            {
+                ["eventId"] = evt.Id.ToString()
+            },
+            cancellationToken);
         if (status == EventParticipantStatus.Approved)
         {
             await _chatAutomationService.AddUserToEventChatAsync(id, userId, cancellationToken);
@@ -449,7 +458,16 @@ public sealed class EventService : ServiceBase, IEventService
             Type = "EventInvitation"
         }, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
-        await _notificationSender.SendAsync(invitedUser.Id, "Etkinlik daveti", $"{inviter.FullName} sizi {evt.Title} etkinligine davet etti.", "EventInvitation", cancellationToken);
+        await _notificationSender.SendAsync(
+            invitedUser.Id,
+            "Etkinlik daveti",
+            $"{inviter.FullName} sizi {evt.Title} etkinligine davet etti.",
+            "EventInvitation",
+            new Dictionary<string, string>
+            {
+                ["eventId"] = evt.Id.ToString()
+            },
+            cancellationToken);
 
         return await GetInvitationResponseAsync(invitation.Id, cancellationToken);
     }
@@ -668,10 +686,23 @@ public sealed class EventService : ServiceBase, IEventService
                 ? $"{evt.Title} etkinligi icin katilim isteginiz olusturuldu."
                 : $"{evt.Title} etkinliginde yer acildi ve katiliminiz onaylandi.",
             "EventWaitlist",
+            new Dictionary<string, string>
+            {
+                ["eventId"] = evt.Id.ToString()
+            },
             cancellationToken);
         if (evt.RequiresApproval)
         {
-            await _notificationSender.SendAsync(evt.OrganizerUserId, "Bekleme listesinden yeni katilim istegi", $"{promotedUser.FullName} bekleme listesinden katilim istegi gonderdi.", "EventWaitlist", cancellationToken);
+            await _notificationSender.SendAsync(
+                evt.OrganizerUserId,
+                "Bekleme listesinden yeni katilim istegi",
+                $"{promotedUser.FullName} bekleme listesinden katilim istegi gonderdi.",
+                "EventWaitlist",
+                new Dictionary<string, string>
+                {
+                    ["eventId"] = evt.Id.ToString()
+                },
+                cancellationToken);
         }
 
         if (promotedStatus == EventParticipantStatus.Approved)
@@ -717,6 +748,10 @@ public sealed class EventService : ServiceBase, IEventService
             "Davet yanitlandi",
             $"{invitation.InvitedUser.FullName}, {invitation.Event.Title} davetine {(accept ? "katildi" : "katilmayacak")}.",
             "EventInvitation",
+            new Dictionary<string, string>
+            {
+                ["eventId"] = invitation.EventId.ToString()
+            },
             cancellationToken);
 
         return invitation.Adapt<EventInvitationResponse>();

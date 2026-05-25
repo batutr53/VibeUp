@@ -24,6 +24,8 @@ public sealed class Complaint : AuditableEntity
     public Guid? TargetUserId { get; set; }
     public Guid? EventId { get; set; }
     public Guid? VenueId { get; set; }
+    public Guid? ChatRoomId { get; set; }
+    public Guid? ChatMessageId { get; set; }
     public string Reason { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
     public ComplaintStatus Status { get; set; } = ComplaintStatus.Open;
@@ -32,6 +34,8 @@ public sealed class Complaint : AuditableEntity
     public User? TargetUser { get; set; }
     public Event? Event { get; set; }
     public Venue? Venue { get; set; }
+    public ChatRoom? ChatRoom { get; set; }
+    public ChatMessage? ChatMessage { get; set; }
 }
 
 public sealed class Notification : AuditableEntity

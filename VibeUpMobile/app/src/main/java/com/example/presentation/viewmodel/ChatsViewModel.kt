@@ -15,6 +15,15 @@ import kotlinx.coroutines.launch
 class ChatsViewModel(
     private val chatRepository: ChatRepository
 ) : ViewModel() {
+    companion object {
+        fun provideFactory(container: AppContainer): ViewModelProvider.Factory =
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                    return ChatsViewModel(container.chatRepository) as T
+                }
+            }
+    }
 
     private val _chats = MutableStateFlow<List<ChatRoom>>(emptyList())
     val chats: StateFlow<List<ChatRoom>> = _chats.asStateFlow()
@@ -88,13 +97,4 @@ class ChatsViewModel(
             }
         }
 
-    companion object {
-        fun provideFactory(container: AppContainer): ViewModelProvider.Factory =
-            object : ViewModelProvider.Factory {
-                @Suppress("UNCHECKED_CAST")
-                override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                    return ChatsViewModel(container.chatRepository) as T
-                }
-            }
-    }
 }

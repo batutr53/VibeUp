@@ -10,6 +10,8 @@ import com.example.domain.model.ChatMessage
 import com.example.data.mapper.toDomain
 import com.microsoft.signalr.HubConnection
 import com.microsoft.signalr.HubConnectionBuilder
+import com.microsoft.signalr.HubConnectionState
+import com.microsoft.signalr.TransportEnum
 import io.reactivex.rxjava3.core.Single
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +30,7 @@ class SignalRChatClient(
 ) {
     private var hubConnection: HubConnection? = null
     private var currentUserId: String = ""
+    private var activeRoomId: String? = null
     private val scope = CoroutineScope(Dispatchers.IO)
 
     private val _messages = MutableSharedFlow<ChatMessage>(extraBufferCapacity = 100)
@@ -44,15 +47,31 @@ class SignalRChatClient(
     fun observeTyping(): Flow<TypingEvent> = _typingEvents.asSharedFlow()
     fun observePinnedMessageChanged(): Flow<PinnedMessageChangedEvent> = _pinnedMessageChanged.asSharedFlow()
 
-    fun connect(accessToken: String, userId: String) {
-        if (hubConnection != null) {
-            disconnect()
+    fun connect(accessToken: String, userId: String, chatRoomId: String) {
+        val existingConnection = hubConnection
+        if (existingConnection != null &&
+            currentUserId == userId &&
+            existingConnection.getConnectionState() == HubConnectionState.CONNECTED
+        ) {
+            if (activeRoomId != chatRoomId) {
+                activeRoomId?.let { leaveRoomInternal(it, existingConnection) }
+                joinRoomInternal(chatRoomId, existingConnection)
+                activeRoomId = chatRoomId
+            }
+            return
         }
+
+        disconnect()
         currentUserId = userId
+        activeRoomId = chatRoomId
 
         try {
             hubConnection = HubConnectionBuilder.create(hubUrl)
+                .withTransport(TransportEnum.WEBSOCKETS)
+                .shouldSkipNegotiate(true)
                 .withAccessTokenProvider(Single.just(accessToken))
+                .withKeepAliveInterval(15_000)
+                .withServerTimeout(30_000)
                 .build()
 
             // Setup listeners
@@ -117,8 +136,18 @@ class SignalRChatClient(
                 }
             }, UserTypingSignalRPayloadDto::class.java)
 
+            hubConnection?.onClosed { error ->
+                if (error != null) {
+                    Log.e("SignalRChatClient", "SignalR closed with error", error)
+                } else {
+                    Log.d("SignalRChatClient", "SignalR closed gracefully.")
+                }
+                activeRoomId = null
+            }
+
             hubConnection?.start()?.subscribe({
                 Log.d("SignalRChatClient", "SignalR Chat Hub Connected successfully.")
+                activeRoomId?.let { joinRoomInternal(it, hubConnection) }
             }, { error ->
                 Log.e("SignalRChatClient", "SignalR Connection failed", error)
             })
@@ -136,22 +165,45 @@ class SignalRChatClient(
         } finally {
             hubConnection = null
             currentUserId = ""
+            activeRoomId = null
         }
     }
 
     fun joinRoom(chatRoomId: String) {
         val conn = hubConnection ?: return
+        if (conn.getConnectionState() != HubConnectionState.CONNECTED) {
+            activeRoomId = chatRoomId
+            Log.d("SignalRChatClient", "JoinRoom postponed until connection is ready for room=$chatRoomId")
+            return
+        }
+
+        activeRoomId = chatRoomId
+        joinRoomInternal(chatRoomId, conn)
+    }
+
+    fun leaveRoom(chatRoomId: String) {
+        val conn = hubConnection ?: return
+        leaveRoomInternal(chatRoomId, conn)
+        if (activeRoomId == chatRoomId) {
+            activeRoomId = null
+        }
+    }
+
+    private fun joinRoomInternal(chatRoomId: String, connection: HubConnection?) {
+        val conn = connection ?: return
         try {
             conn.send("JoinRoom", chatRoomId)
+            Log.d("SignalRChatClient", "Joined room $chatRoomId")
         } catch (e: Exception) {
             Log.e("SignalRChatClient", "JoinRoom send error", e)
         }
     }
 
-    fun leaveRoom(chatRoomId: String) {
-        val conn = hubConnection ?: return
+    private fun leaveRoomInternal(chatRoomId: String, connection: HubConnection?) {
+        val conn = connection ?: return
         try {
             conn.send("LeaveRoom", chatRoomId)
+            Log.d("SignalRChatClient", "Left room $chatRoomId")
         } catch (e: Exception) {
             Log.e("SignalRChatClient", "LeaveRoom send error", e)
         }

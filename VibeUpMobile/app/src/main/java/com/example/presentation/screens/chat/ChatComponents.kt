@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -32,6 +33,7 @@ import coil.compose.AsyncImage
 import com.example.domain.model.ChatMember
 import com.example.domain.model.ChatMessage
 import com.example.domain.model.ChatRoom
+import com.example.domain.model.PendingChatAttachmentUpload
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -257,6 +259,7 @@ fun MessageBubble(
     onEditClick: () -> Unit,
     onReplyClick: () -> Unit,
     onPinClick: () -> Unit,
+    onReportClick: (ChatMessage) -> Unit,
     onAttachmentClick: (String) -> Unit,
     onReadInfoClick: (ChatMessage) -> Unit,
     canPinMessage: Boolean,
@@ -277,6 +280,7 @@ fun MessageBubble(
                 onEditClick = onEditClick,
                 onReplyClick = onReplyClick,
                 onPinClick = onPinClick,
+                onReportClick = onReportClick,
                 onAttachmentClick = onAttachmentClick,
                 onReadInfoClick = onReadInfoClick,
                 canPinMessage = canPinMessage,
@@ -294,6 +298,7 @@ fun NormalMessageBubble(
     onEditClick: () -> Unit,
     onReplyClick: () -> Unit,
     onPinClick: () -> Unit,
+    onReportClick: (ChatMessage) -> Unit,
     onAttachmentClick: (String) -> Unit,
     onReadInfoClick: (ChatMessage) -> Unit,
     canPinMessage: Boolean,
@@ -486,6 +491,15 @@ fun NormalMessageBubble(
                     }
                 )
                 DropdownMenuItem(
+                    text = { Text("Mesajı Raporla") },
+                    leadingIcon = { Icon(Icons.Outlined.Flag, contentDescription = null) },
+                    enabled = !message.isMine && !message.isDeleted,
+                    onClick = {
+                        showDeleteMenu = false
+                        onReportClick(message)
+                    }
+                )
+                DropdownMenuItem(
                     text = { Text("Mesajı Sil") },
                     leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
                     onClick = {
@@ -588,6 +602,9 @@ fun ChatInputBar(
     canManageRoom: Boolean = false,
     isSending: Boolean = false,
     errorText: String? = null,
+    pendingUploads: List<PendingChatAttachmentUpload> = emptyList(),
+    onRetryUpload: (String) -> Unit = {},
+    onRemoveUpload: (String) -> Unit = {},
     onAttachClick: () -> Unit = {},
     onAnnouncementClick: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -657,6 +674,15 @@ fun ChatInputBar(
                 color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(start = 12.dp, bottom = 4.dp)
+            )
+        }
+
+        if (pendingUploads.isNotEmpty()) {
+            PendingUploadsSection(
+                uploads = pendingUploads,
+                onRetryUpload = onRetryUpload,
+                onRemoveUpload = onRemoveUpload,
+                modifier = Modifier.padding(bottom = 8.dp)
             )
         }
 
@@ -761,6 +787,109 @@ fun ChatInputBar(
 }
 
 @Composable
+fun PendingUploadsSection(
+    uploads: List<PendingChatAttachmentUpload>,
+    onRetryUpload: (String) -> Unit,
+    onRemoveUpload: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        uploads.forEach { upload ->
+            val context = LocalContext.current
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = if (upload.isFailed) {
+                    MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                }
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        AsyncImage(
+                            model = coil.request.ImageRequest.Builder(context)
+                                .data(upload.bytes)
+                                .crossfade(true)
+                                .build(),
+                            contentDescription = "Yüklenen görsel önizlemesi",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(56.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = upload.fileName,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (upload.isFailed) "Yükleme başarısız oldu" else "Görsel yükleniyor",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (upload.isFailed && !upload.failureMessage.isNullOrBlank()) {
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = upload.failureMessage,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            } else if (!upload.isFailed) {
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "${(upload.progress * 100).toInt()}% tamamlandı",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                        if (upload.isFailed) {
+                            TextButton(onClick = { onRetryUpload(upload.id) }) {
+                                Text("Tekrar Dene")
+                            }
+                        }
+                        IconButton(onClick = { onRemoveUpload(upload.id) }) {
+                            Icon(Icons.Default.Close, contentDescription = "Kaldır")
+                        }
+                    }
+
+                    if (!upload.caption.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = upload.caption,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    if (!upload.isFailed) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        LinearProgressIndicator(
+                            progress = { upload.progress.coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun PinnedMessageBanner(
     message: ChatMessage,
     subtitle: String,
@@ -805,7 +934,7 @@ fun PinnedMessageBanner(
             
             IconButton(onClick = onArchiveClick) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.List,
+                    imageVector = Icons.Default.FormatListBulleted,
                     contentDescription = "Arşiv",
                     tint = MaterialTheme.colorScheme.secondary
                 )
@@ -857,6 +986,9 @@ fun UnreadMessagesSeparator(
 fun SearchResultsSummaryCard(
     query: String,
     resultCount: Int,
+    activeIndex: Int,
+    onPreviousClick: () -> Unit,
+    onNextClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -880,10 +1012,21 @@ fun SearchResultsSummaryCard(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = if (resultCount == 0) "Sonuç bulunamadı" else "$resultCount mesaj bulundu",
+                    text = if (resultCount == 0) "Sonuç bulunamadı" else "${activeIndex + 1} / $resultCount sonuç",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+            Spacer(modifier = Modifier.weight(1f))
+            if (resultCount > 1) {
+                Row {
+                    IconButton(onClick = onPreviousClick) {
+                        Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Önceki sonuç")
+                    }
+                    IconButton(onClick = onNextClick) {
+                        Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Sonraki sonuç")
+                    }
+                }
             }
         }
     }

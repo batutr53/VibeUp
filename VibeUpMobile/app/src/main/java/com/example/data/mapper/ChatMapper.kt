@@ -46,7 +46,10 @@ fun ChatMemberDto.toDomain() = ChatMember(
     role = role,
     joinedAt = joinedAt,
     leftAt = leftAt,
-    canSendMessage = canSendMessage
+    canSendMessage = canSendMessage,
+    isCurrentUser = isCurrentUser,
+    isActiveMember = isActiveMember,
+    canBeModeratedByCurrentUser = canBeModeratedByCurrentUser
 )
 
 fun ChatMessageDto.toDomain(currentUserId: String) = ChatMessage(
@@ -113,4 +116,16 @@ fun ChatSignalRMessagePayloadDto.toDomain(currentUserId: String) = ChatMessage(
     isSeenByOthers = message.isSeenByOthers,
     readByUserNames = message.readByUserNames ?: emptyList(),
     createdAt = message.createdAt
+)
+
+fun ChatModerationReportDto.toDomain() = ChatModerationReport(
+    id = id,
+    chatRoomId = chatRoomId,
+    chatMessageId = chatMessageId,
+    reportedUserId = reportedUserId,
+    reportedUserName = reportedUserName,
+    reason = reason,
+    description = description,
+    status = status,
+    createdAt = createdAt
 )

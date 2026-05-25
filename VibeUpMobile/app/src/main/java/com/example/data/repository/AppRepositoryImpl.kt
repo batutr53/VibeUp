@@ -3,6 +3,7 @@ package com.example.data.repository
 import com.example.data.api.ApiCallHandler
 import com.example.data.api.ApiResponse
 import com.example.data.api.CategoryResponseDto
+import com.example.data.api.CreateReviewRequestDto
 import com.example.data.api.CreateTeamJoinRequestDto
 import com.example.data.api.LoginRequestDto
 import com.example.data.api.RefreshTokenRequestDto
@@ -14,10 +15,12 @@ import com.example.data.api.toCreateRequest
 import com.example.data.api.toDomain
 import com.example.data.api.toNormalizedKey
 import com.example.data.api.toUpdateProfileRequest
+import com.example.data.mapper.toDomain as toReviewDomain
 import com.example.data.preference.SessionManager
 import com.example.domain.model.Event
 import com.example.domain.model.EventInvitation
 import com.example.domain.model.Reservation
+import com.example.domain.model.Review
 import com.example.domain.model.Team
 import com.example.domain.model.User
 import com.example.domain.model.Venue
@@ -26,12 +29,12 @@ import com.example.domain.model.VenueOwnerDashboard
 import com.example.domain.model.VenueOwnerReservationOperation
 import com.example.domain.model.VenueSlot
 import com.example.domain.repository.AppRepository
+import com.example.domain.repository.NetworkResult
 import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.CoroutineScope
-import okhttp3.MediaType
 import okhttp3.MultipartBody
-import okhttp3.RequestBody
-import kotlinx.coroutines.Dispatchers
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.MediaType.Companion.toMediaType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -248,7 +251,7 @@ class AppRepositoryImpl(
         if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
 
         return try {
-            val requestFile = RequestBody.create(MediaType.parse("image/*"), byteArray)
+            val requestFile = byteArray.toRequestBody("image/*".toMediaType())
             val body = MultipartBody.Part.createFormData("file", fileName, requestFile)
             val response = apiService.uploadAvatar(body)
 
@@ -278,7 +281,7 @@ class AppRepositoryImpl(
                 RegisterDeviceTokenRequestDto(
                     token = token,
                     platform = "Android",
-                    deviceName = android.os.Build.MODEL
+                    deviceName = sessionManager?.getInstallationId()?.takeIf { it.isNotBlank() } ?: android.os.Build.MODEL
                 )
             )
             if (response.success) {
@@ -795,7 +798,7 @@ class AppRepositoryImpl(
         return try {
             val response = apiService?.getVenueReviews(venueId)
             if (response?.success == true && response.data != null) {
-                NetworkResult.Success(response.data.map { it.toDomain() })
+                NetworkResult.Success(response.data.map { it.toReviewDomain() })
             } else {
                 NetworkResult.Error(response?.message ?: "Yorumlar alınamadı.")
             }
@@ -808,7 +811,7 @@ class AppRepositoryImpl(
         return try {
             val response = apiService?.createReview(CreateReviewRequestDto(reviewedUserId, venueId, eventId, rating, comment))
             if (response?.success == true && response.data != null) {
-                NetworkResult.Success(response.data.toDomain())
+                NetworkResult.Success(response.data.toReviewDomain())
             } else {
                 NetworkResult.Error(response?.message ?: "Yorum yapılamadı.")
             }

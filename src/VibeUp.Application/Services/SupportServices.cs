@@ -127,7 +127,16 @@ public sealed class ReservationService : ServiceBase, IReservationService
             Type = "Reservation"
         }, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
-        await _notificationSender.SendAsync(userId, "Rezervasyon olustu", "Fake odeme onayi bekleniyor.", "Reservation", cancellationToken);
+        await _notificationSender.SendAsync(
+            userId,
+            "Rezervasyon olustu",
+            "Fake odeme onayi bekleniyor.",
+            "Reservation",
+            new Dictionary<string, string>
+            {
+                ["reservationId"] = reservation.Id.ToString()
+            },
+            cancellationToken);
 
         return await GetByIdAsync(reservation.Id, cancellationToken);
     }
@@ -176,7 +185,16 @@ public sealed class ReservationService : ServiceBase, IReservationService
             Type = "Reservation"
         }, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
-        await _notificationSender.SendAsync(reservation.UserId, "Odeme onaylandi", $"{reservation.Venue.Name} rezervasyonunuz onaylandi.", "Reservation", cancellationToken);
+        await _notificationSender.SendAsync(
+            reservation.UserId,
+            "Odeme onaylandi",
+            $"{reservation.Venue.Name} rezervasyonunuz onaylandi.",
+            "Reservation",
+            new Dictionary<string, string>
+            {
+                ["reservationId"] = reservation.Id.ToString()
+            },
+            cancellationToken);
         return await GetByIdAsync(id, cancellationToken);
     }
 
@@ -727,6 +745,10 @@ public sealed class VenueOwnerService : ServiceBase, IVenueOwnerService
                 ? $"{reservation.Venue.Name} rezervasyonunuz iptal edildi. {refundAmount:0.##} ₺ iade kayda gecirildi."
                 : note,
             "ReservationCancelled",
+            new Dictionary<string, string>
+            {
+                ["reservationId"] = reservation.Id.ToString()
+            },
             cancellationToken);
 
         return new ReservationResponse
@@ -801,6 +823,10 @@ public sealed class VenueOwnerService : ServiceBase, IVenueOwnerService
             "Kalan odeme tahsil edildi",
             $"{reservation.Venue.Name} rezervasyonunuz icin {collectedAmount:0.##} ₺ kalan odeme kayda gecirildi.",
             "ReservationPayment",
+            new Dictionary<string, string>
+            {
+                ["reservationId"] = reservation.Id.ToString()
+            },
             cancellationToken);
 
         return await BuildReservationResponseAsync(reservation.Id, cancellationToken);
@@ -846,6 +872,10 @@ public sealed class VenueOwnerService : ServiceBase, IVenueOwnerService
             "Rezervasyon tamamlandi",
             $"{reservation.Venue.Name} rezervasyonunuz basariyla tamamlandi.",
             "ReservationCompleted",
+            new Dictionary<string, string>
+            {
+                ["reservationId"] = reservation.Id.ToString()
+            },
             cancellationToken);
 
         return await BuildReservationResponseAsync(reservation.Id, cancellationToken);

@@ -19,7 +19,6 @@ class ChatRepositoryImpl(
     private val chatApi: ChatApi,
     private val sessionManager: SessionManager
 ) : ChatRepository {
-
     private suspend fun getCurrentUserId(): String {
         return sessionManager.userFlow.firstOrNull()?.id ?: "current_user_id"
     }
@@ -209,6 +208,53 @@ class ChatRepositoryImpl(
         }
     }
 
+    override suspend fun restrictMember(chatRoomId: String, memberId: String, reason: String?): NetworkResult<ChatMember> {
+        return moderateMember { chatApi.restrictMember(chatRoomId, memberId, ModerateChatMemberRequestDto(reason)) }
+    }
+
+    override suspend fun allowMember(chatRoomId: String, memberId: String, reason: String?): NetworkResult<ChatMember> {
+        return moderateMember { chatApi.allowMember(chatRoomId, memberId, ModerateChatMemberRequestDto(reason)) }
+    }
+
+    override suspend fun removeMember(chatRoomId: String, memberId: String, reason: String?): NetworkResult<ChatMember> {
+        return moderateMember { chatApi.removeMember(chatRoomId, memberId, ModerateChatMemberRequestDto(reason)) }
+    }
+
+    override suspend fun promoteModerator(chatRoomId: String, memberId: String, reason: String?): NetworkResult<ChatMember> {
+        return moderateMember { chatApi.promoteModerator(chatRoomId, memberId, ModerateChatMemberRequestDto(reason)) }
+    }
+
+    override suspend fun demoteModerator(chatRoomId: String, memberId: String, reason: String?): NetworkResult<ChatMember> {
+        return moderateMember { chatApi.demoteModerator(chatRoomId, memberId, ModerateChatMemberRequestDto(reason)) }
+    }
+
+    override suspend fun createReport(
+        chatRoomId: String,
+        messageId: String?,
+        targetUserId: String?,
+        reason: String,
+        description: String
+    ): NetworkResult<ChatModerationReport> {
+        return try {
+            val response = chatApi.createReport(
+                chatRoomId,
+                CreateChatReportRequestDto(
+                    messageId = messageId,
+                    targetUserId = targetUserId,
+                    reason = reason,
+                    description = description
+                )
+            )
+            if (response.success && response.data != null) {
+                NetworkResult.Success(response.data.toDomain())
+            } else {
+                NetworkResult.Error(response.message ?: "Rapor gönderilemedi.", response.errors ?: emptyList())
+            }
+        } catch (e: Exception) {
+            NetworkResult.Error(ApiCallHandler.parseException(e))
+        }
+    }
+
     override suspend fun markAsRead(
         chatRoomId: String,
         lastReadMessageId: String
@@ -258,6 +304,19 @@ class ChatRepositoryImpl(
                 NetworkResult.Success(Unit)
             } else {
                 NetworkResult.Error(response.message ?: "Mesaj silinemedi.", response.errors ?: emptyList())
+            }
+        } catch (e: Exception) {
+            NetworkResult.Error(ApiCallHandler.parseException(e))
+        }
+    }
+
+    private suspend fun moderateMember(call: suspend () -> ApiResponse<ChatMemberDto>): NetworkResult<ChatMember> {
+        return try {
+            val response = call()
+            if (response.success && response.data != null) {
+                NetworkResult.Success(response.data.toDomain())
+            } else {
+                NetworkResult.Error(response.message ?: "Üye moderasyon işlemi başarısız oldu.", response.errors ?: emptyList())
             }
         } catch (e: Exception) {
             NetworkResult.Error(ApiCallHandler.parseException(e))

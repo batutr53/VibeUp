@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "542737885765",
+    "project_id": "vibeup-f9620",
+    "storage_bucket": "vibeup-f9620.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:542737885765:android:14a3b1fcf04e5467a1112c",
+        "android_client_info": {
+          "package_name": "com.aistudio.vibeup.vixzpa"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCJflU3LzNwm8c56zVMbjzeOX0xPSeb3N0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

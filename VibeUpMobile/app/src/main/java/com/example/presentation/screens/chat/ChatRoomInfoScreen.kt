@@ -8,9 +8,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.PersonRemove
+import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -23,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.VibeUpApp
+import com.example.domain.model.ChatMember
 import com.example.presentation.viewmodel.ChatDetailViewModel
 import kotlinx.coroutines.launch
 
@@ -44,6 +50,9 @@ fun ChatRoomInfoScreen(
 
     val coroutineScope = rememberCoroutineScope()
     var isMutedState by remember { mutableStateOf(false) }
+    var selectedMember by remember { mutableStateOf<ChatMember?>(null) }
+    var moderationReason by remember { mutableStateOf("") }
+    var selectedAction by remember { mutableStateOf<String?>(null) }
 
     // Load detail room and its mute state safely in suspend coroutines
     LaunchedEffect(chatRoomId) {
@@ -206,15 +215,94 @@ fun ChatRoomInfoScreen(
 
                     // Members List
                     items(room.members, key = { it.id }) { member ->
+                        var expanded by remember(member.id) { mutableStateOf(false) }
                         ListItem(
                             headlineContent = { Text(member.fullName, fontWeight = FontWeight.SemiBold) },
-                            supportingContent = { Text(member.role, fontSize = 12.sp) },
+                            supportingContent = {
+                                Column {
+                                    Text(member.role, fontSize = 12.sp)
+                                    if (!member.isActiveMember) {
+                                        Text("Gruptan ayrıldı", fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
+                                    } else if (!member.canSendMessage) {
+                                        Text("Mesaj yetkisi kapalı", fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
+                                    }
+                                }
+                            },
                             leadingContent = {
                                 ChatAvatar(
                                     imageUrl = member.avatarUrl,
                                     name = member.fullName,
                                     size = 40.dp
                                 )
+                            },
+                            trailingContent = {
+                                if (member.canBeModeratedByCurrentUser) {
+                                    Box {
+                                        IconButton(onClick = { expanded = true }) {
+                                            Icon(Icons.Default.MoreVert, contentDescription = "Üye işlemleri")
+                                        }
+                                        DropdownMenu(
+                                            expanded = expanded,
+                                            onDismissRequest = { expanded = false }
+                                        ) {
+                                            if (member.isActiveMember) {
+                                                if (member.canSendMessage) {
+                                                    DropdownMenuItem(
+                                                        text = { Text("Mesaj Yetkisini Kapat") },
+                                                        leadingIcon = { Icon(Icons.Default.Block, contentDescription = null) },
+                                                        onClick = {
+                                                            expanded = false
+                                                            selectedMember = member
+                                                            selectedAction = "restrict"
+                                                        }
+                                                    )
+                                                } else {
+                                                    DropdownMenuItem(
+                                                        text = { Text("Mesaj Yetkisini Aç") },
+                                                        leadingIcon = { Icon(Icons.Default.RecordVoiceOver, contentDescription = null) },
+                                                        onClick = {
+                                                            expanded = false
+                                                            selectedMember = member
+                                                            selectedAction = "allow"
+                                                        }
+                                                    )
+                                                }
+                                                DropdownMenuItem(
+                                                    text = { Text("Gruptan Çıkar") },
+                                                    leadingIcon = { Icon(Icons.Default.PersonRemove, contentDescription = null) },
+                                                    onClick = {
+                                                        expanded = false
+                                                        selectedMember = member
+                                                        selectedAction = "remove"
+                                                    }
+                                                )
+                                            }
+                                            if (room.currentUserRole == "Owner" || room.currentUserRole == "Admin") {
+                                                if (member.role.equals("Member", true)) {
+                                                    DropdownMenuItem(
+                                                        text = { Text("Moderatör Yap") },
+                                                        leadingIcon = { Icon(Icons.Default.AdminPanelSettings, contentDescription = null) },
+                                                        onClick = {
+                                                            expanded = false
+                                                            selectedMember = member
+                                                            selectedAction = "promote"
+                                                        }
+                                                    )
+                                                } else if (member.role.equals("Moderator", true)) {
+                                                    DropdownMenuItem(
+                                                        text = { Text("Moderatörlüğü Kaldır") },
+                                                        leadingIcon = { Icon(Icons.Default.AdminPanelSettings, contentDescription = null) },
+                                                        onClick = {
+                                                            expanded = false
+                                                            selectedMember = member
+                                                            selectedAction = "demote"
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             },
                             colors = ListItemDefaults.colors(containerColor = Color.Transparent)
                         )
@@ -226,5 +314,68 @@ fun ChatRoomInfoScreen(
                 }
             }
         }
+    }
+
+    if (selectedMember != null && selectedAction != null) {
+        val member = selectedMember!!
+        val action = selectedAction!!
+        val title = when (action) {
+            "restrict" -> "Mesaj Yetkisini Kapat"
+            "allow" -> "Mesaj Yetkisini Aç"
+            "remove" -> "Gruptan Çıkar"
+            "promote" -> "Moderatör Yap"
+            else -> "Moderatörlüğü Kaldır"
+        }
+        AlertDialog(
+            onDismissRequest = {
+                selectedMember = null
+                selectedAction = null
+                moderationReason = ""
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        coroutineScope.launch {
+                            when (action) {
+                                "restrict" -> viewModel.restrictMember(member.id, moderationReason)
+                                "allow" -> viewModel.allowMember(member.id, moderationReason)
+                                "remove" -> viewModel.removeMember(member.id, moderationReason)
+                                "promote" -> viewModel.promoteModerator(member.id, moderationReason)
+                                "demote" -> viewModel.demoteModerator(member.id, moderationReason)
+                            }
+                            viewModel.loadChatRoom(chatRoomId)
+                            selectedMember = null
+                            selectedAction = null
+                            moderationReason = ""
+                        }
+                    }
+                ) {
+                    Text("Uygula")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        selectedMember = null
+                        selectedAction = null
+                        moderationReason = ""
+                    }
+                ) {
+                    Text("Vazgeç")
+                }
+            },
+            title = { Text(title) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("${member.fullName} için bu işlem uygulanacak.")
+                    OutlinedTextField(
+                        value = moderationReason,
+                        onValueChange = { moderationReason = it.take(250) },
+                        label = { Text("Sebep (opsiyonel)") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        )
     }
 }

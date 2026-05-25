@@ -121,6 +121,12 @@ public interface IChatService
     Task<ApiResponse<ChatMessageResponse?>> PinMessageAsync(Guid chatRoomId, Guid messageId, CancellationToken cancellationToken = default);
     Task<ApiResponse<object?>> UnpinMessageAsync(Guid chatRoomId, CancellationToken cancellationToken = default);
     Task<ApiResponse<IReadOnlyCollection<ChatMessageResponse>>> GetPinnedMessagesAsync(Guid chatRoomId, CancellationToken cancellationToken = default);
+    Task<ApiResponse<ChatMemberResponse>> RestrictMemberAsync(Guid chatRoomId, Guid memberId, ModerateChatMemberRequest request, CancellationToken cancellationToken = default);
+    Task<ApiResponse<ChatMemberResponse>> AllowMemberAsync(Guid chatRoomId, Guid memberId, ModerateChatMemberRequest request, CancellationToken cancellationToken = default);
+    Task<ApiResponse<ChatMemberResponse>> RemoveMemberAsync(Guid chatRoomId, Guid memberId, ModerateChatMemberRequest request, CancellationToken cancellationToken = default);
+    Task<ApiResponse<ChatMemberResponse>> PromoteModeratorAsync(Guid chatRoomId, Guid memberId, ModerateChatMemberRequest request, CancellationToken cancellationToken = default);
+    Task<ApiResponse<ChatMemberResponse>> DemoteModeratorAsync(Guid chatRoomId, Guid memberId, ModerateChatMemberRequest request, CancellationToken cancellationToken = default);
+    Task<ApiResponse<ChatModerationReportResponse>> CreateReportAsync(Guid chatRoomId, CreateChatReportRequest request, CancellationToken cancellationToken = default);
     Task<ApiResponse<object?>> DeleteMessageAsync(Guid chatRoomId, Guid messageId, CancellationToken cancellationToken = default);
 }
 

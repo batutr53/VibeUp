@@ -4,7 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.di.AppContainer
+import com.example.domain.model.ChatMember
 import com.example.domain.model.ChatMessage
+import com.example.domain.model.PendingChatAttachmentUpload
 import com.example.domain.model.ChatRoomDetail
 import com.example.domain.repository.ChatRepository
 import com.example.domain.repository.NetworkResult
@@ -17,6 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 class ChatDetailViewModel(
     private val chatRepository: ChatRepository,
@@ -66,8 +69,14 @@ class ChatDetailViewModel(
     private val _pinnedMessages = MutableStateFlow<List<ChatMessage>>(emptyList())
     val pinnedMessages: StateFlow<List<ChatMessage>> = _pinnedMessages.asStateFlow()
 
+    private val _pendingUploads = MutableStateFlow<List<PendingChatAttachmentUpload>>(emptyList())
+    val pendingUploads: StateFlow<List<PendingChatAttachmentUpload>> = _pendingUploads.asStateFlow()
+
     private val _hasMoreMessages = MutableStateFlow(false)
     val hasMoreMessages: StateFlow<Boolean> = _hasMoreMessages.asStateFlow()
+
+    private val _activeSearchResultIndex = MutableStateFlow(0)
+    val activeSearchResultIndex: StateFlow<Int> = _activeSearchResultIndex.asStateFlow()
 
     private var currentPage = 1
     private val pageSize = 30
@@ -85,6 +94,7 @@ class ChatDetailViewModel(
     // Typing emission throttle job
     private var typingThrottleJob: Job? = null
     private var isUserCurrentlyTyping = false
+    private val uploadJobs = mutableMapOf<String, Job>()
 
     fun initRoom(chatRoomId: String) {
         activeRoomId = chatRoomId
@@ -125,6 +135,7 @@ class ChatDetailViewModel(
                     } else {
                         _messages.value = paged.items + _messages.value
                     }
+                    _activeSearchResultIndex.value = if (_searchQuery.value.isNotBlank() && paged.items.isNotEmpty()) 0 else 0
                     _hasMoreMessages.value = paged.hasNextPage
                     _isLoading.value = false
 
@@ -177,7 +188,19 @@ class ChatDetailViewModel(
 
     fun clearSearch() {
         _searchQuery.value = ""
+        _activeSearchResultIndex.value = 0
         activeRoomId?.let { loadMessages(it, reset = true) }
+    }
+
+    fun goToNextSearchResult() {
+        if (_messages.value.isEmpty()) return
+        _activeSearchResultIndex.value = (_activeSearchResultIndex.value + 1) % _messages.value.size
+    }
+
+    fun goToPreviousSearchResult() {
+        if (_messages.value.isEmpty()) return
+        _activeSearchResultIndex.value =
+            if (_activeSearchResultIndex.value == 0) _messages.value.lastIndex else _activeSearchResultIndex.value - 1
     }
 
     fun onMessageTextChanged(value: String) {
@@ -263,39 +286,83 @@ class ChatDetailViewModel(
         }
     }
 
-    fun sendImageMessage(
+    fun queueImageUpload(
         bytes: ByteArray,
         fileName: String,
         mimeType: String
     ) {
         val roomId = activeRoomId ?: return
-        _isSending.value = true
         _messageTextError.value = null
+        stopTyping()
 
+        val upload = PendingChatAttachmentUpload(
+            id = UUID.randomUUID().toString(),
+            fileName = fileName,
+            mimeType = mimeType,
+            bytes = bytes,
+            caption = _messageText.value.trim().ifBlank { null },
+            replyToMessageId = _replyingToMessage.value?.id
+        )
+        _pendingUploads.value = _pendingUploads.value + upload
+        _messageText.value = ""
+        _replyingToMessage.value = null
+        _editingMessage.value = null
+        startAttachmentUpload(roomId, upload)
+    }
+
+    fun retryPendingUpload(uploadId: String) {
+        val roomId = activeRoomId ?: return
+        val upload = _pendingUploads.value.firstOrNull { it.id == uploadId } ?: return
+        startAttachmentUpload(roomId, upload.copy(progress = 0f, isFailed = false, failureMessage = null))
+    }
+
+    fun removePendingUpload(uploadId: String) {
+        uploadJobs.remove(uploadId)?.cancel()
+        _pendingUploads.value = _pendingUploads.value.filterNot { it.id == uploadId }
+    }
+
+    private fun startAttachmentUpload(roomId: String, upload: PendingChatAttachmentUpload) {
         viewModelScope.launch {
-            stopTyping()
-            val replyToMessageId = _replyingToMessage.value?.id
+            uploadJobs[upload.id]?.cancel()
+            uploadJobs[upload.id] = launch {
+                while (true) {
+                    delay(180)
+                    val current = _pendingUploads.value.firstOrNull { it.id == upload.id } ?: break
+                    if (current.isFailed || current.progress >= 0.9f) break
+                    updatePendingUpload(upload.id) { it.copy(progress = (it.progress + 0.12f).coerceAtMost(0.9f)) }
+                }
+            }
+
+            updatePendingUpload(upload.id) { upload.copy(progress = 0.08f, isFailed = false, failureMessage = null) }
             when (val result = chatRepository.sendImageMessage(
                 chatRoomId = roomId,
-                bytes = bytes,
-                fileName = fileName,
-                mimeType = mimeType,
-                text = _messageText.value.trim().ifBlank { null },
-                replyToMessageId = replyToMessageId
+                bytes = upload.bytes,
+                fileName = upload.fileName,
+                mimeType = upload.mimeType,
+                text = upload.caption,
+                replyToMessageId = upload.replyToMessageId
             )) {
                 is NetworkResult.Success -> {
+                    uploadJobs.remove(upload.id)?.cancel()
+                    updatePendingUpload(upload.id) { it.copy(progress = 1f, isFailed = false, failureMessage = null) }
                     onNewSignalRMessage(result.data)
-                    _messageText.value = ""
-                    _replyingToMessage.value = null
-                    _editingMessage.value = null
-                    _isSending.value = false
+                    delay(250)
+                    removePendingUpload(upload.id)
                 }
                 is NetworkResult.Error -> {
-                    _errorMessage.value = result.message ?: "Görsel gönderilemedi."
-                    _isSending.value = false
+                    val failureMessage = result.message ?: "Görsel gönderilemedi."
+                    _errorMessage.value = failureMessage
+                    uploadJobs.remove(upload.id)?.cancel()
+                    updatePendingUpload(upload.id) { it.copy(isFailed = true, progress = 0f, failureMessage = failureMessage) }
                 }
                 NetworkResult.Loading -> Unit
             }
+        }
+    }
+
+    private fun updatePendingUpload(uploadId: String, transform: (PendingChatAttachmentUpload) -> PendingChatAttachmentUpload) {
+        _pendingUploads.value = _pendingUploads.value.map { upload ->
+            if (upload.id == uploadId) transform(upload) else upload
         }
     }
 
@@ -352,6 +419,41 @@ class ChatDetailViewModel(
         }
     }
 
+    fun restrictMember(memberId: String, reason: String?) = moderateMember(memberId, reason) {
+        roomId, targetMemberId, moderationReason -> chatRepository.restrictMember(roomId, targetMemberId, moderationReason)
+    }
+
+    fun allowMember(memberId: String, reason: String?) = moderateMember(memberId, reason) {
+        roomId, targetMemberId, moderationReason -> chatRepository.allowMember(roomId, targetMemberId, moderationReason)
+    }
+
+    fun removeMember(memberId: String, reason: String?) = moderateMember(memberId, reason) {
+        roomId, targetMemberId, moderationReason -> chatRepository.removeMember(roomId, targetMemberId, moderationReason)
+    }
+
+    fun promoteModerator(memberId: String, reason: String?) = moderateMember(memberId, reason) {
+        roomId, targetMemberId, moderationReason -> chatRepository.promoteModerator(roomId, targetMemberId, moderationReason)
+    }
+
+    fun demoteModerator(memberId: String, reason: String?) = moderateMember(memberId, reason) {
+        roomId, targetMemberId, moderationReason -> chatRepository.demoteModerator(roomId, targetMemberId, moderationReason)
+    }
+
+    fun reportMessage(message: ChatMessage, reason: String, description: String) {
+        val roomId = activeRoomId ?: return
+        viewModelScope.launch {
+            when (val result = chatRepository.createReport(roomId, message.id, message.senderUserId, reason, description)) {
+                is NetworkResult.Success -> {
+                    _errorMessage.value = "Mesaj raporlandı."
+                }
+                is NetworkResult.Error -> {
+                    _errorMessage.value = result.message ?: "Mesaj raporlanamadı."
+                }
+                NetworkResult.Loading -> Unit
+            }
+        }
+    }
+
     fun startEditing(message: ChatMessage) {
         if (!message.isMine || message.isDeleted || message.type.lowercase() != "text") {
             return
@@ -393,6 +495,31 @@ class ChatDetailViewModel(
         }
     }
 
+    private fun moderateMember(
+        memberId: String,
+        reason: String?,
+        action: suspend (roomId: String, memberId: String, reason: String?) -> NetworkResult<ChatMember>
+    ) {
+        val roomId = activeRoomId ?: return
+        viewModelScope.launch {
+            when (val result = action(roomId, memberId, reason?.takeIf { it.isNotBlank() })) {
+                is NetworkResult.Success -> {
+                    val updatedMember = result.data
+                    _chatRoom.value = _chatRoom.value?.copy(
+                        members = _chatRoom.value?.members.orEmpty().map {
+                            if (it.id == updatedMember.id) updatedMember else it
+                        }
+                    )
+                    loadChatRoom(roomId)
+                }
+                is NetworkResult.Error -> {
+                    _errorMessage.value = result.message ?: "Moderasyon işlemi başarısız oldu."
+                }
+                NetworkResult.Loading -> Unit
+            }
+        }
+    }
+
     private fun markAsRead(chatRoomId: String, lastReadMessageId: String) {
         viewModelScope.launch {
             when (chatRepository.markAsRead(chatRoomId, lastReadMessageId)) {
@@ -412,8 +539,7 @@ class ChatDetailViewModel(
         viewModelScope.launch {
             val token = sessionManager.getAccessToken() ?: ""
             val userId = sessionManager.userFlow.firstOrNull()?.id.orEmpty()
-            signalRChatClient.connect(token, userId)
-            signalRChatClient.joinRoom(chatRoomId)
+            signalRChatClient.connect(token, userId, chatRoomId)
 
             // Setup bindings
             observeLiveStreams(chatRoomId)
@@ -533,6 +659,8 @@ class ChatDetailViewModel(
         pinnedJob?.cancel()
         typingThrottleJob?.cancel()
         searchJob?.cancel()
+        uploadJobs.values.forEach { it.cancel() }
+        uploadJobs.clear()
     }
 
     override fun onCleared() {

@@ -169,7 +169,10 @@ data class ChatMember(
     val role: String,
     val joinedAt: String,
     val leftAt: String? = null,
-    val canSendMessage: Boolean = true
+    val canSendMessage: Boolean = true,
+    val isCurrentUser: Boolean = false,
+    val isActiveMember: Boolean = true,
+    val canBeModeratedByCurrentUser: Boolean = false
 )
 
 data class ChatMessage(
@@ -191,6 +194,30 @@ data class ChatMessage(
     val readByCount: Int = 0,
     val isSeenByOthers: Boolean = false,
     val readByUserNames: List<String> = emptyList(),
+    val createdAt: String
+)
+
+data class PendingChatAttachmentUpload(
+    val id: String,
+    val fileName: String,
+    val mimeType: String,
+    val bytes: ByteArray,
+    val caption: String? = null,
+    val replyToMessageId: String? = null,
+    val progress: Float = 0f,
+    val isFailed: Boolean = false,
+    val failureMessage: String? = null
+)
+
+data class ChatModerationReport(
+    val id: String,
+    val chatRoomId: String,
+    val chatMessageId: String? = null,
+    val reportedUserId: String? = null,
+    val reportedUserName: String? = null,
+    val reason: String,
+    val description: String,
+    val status: String,
     val createdAt: String
 )
 
@@ -286,6 +313,14 @@ data class VenueOwnerReservationOperation(
     val isFullyPaid: Boolean,
     val refundAmount: Double,
     val operationHint: String
+)
+
+data class VenueOwnerCalendarDay(
+    val date: String,
+    val reservationCount: Int,
+    val confirmedCount: Int,
+    val pendingPaymentCount: Int,
+    val revenue: Double
 )
 
 data class Review(

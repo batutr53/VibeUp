@@ -28,7 +28,13 @@ public interface IFileStorageService
 
 public interface INotificationSender
 {
-    Task SendAsync(Guid userId, string title, string body, string type, CancellationToken cancellationToken = default);
+    Task SendAsync(
+        Guid userId,
+        string title,
+        string body,
+        string type,
+        IDictionary<string, string>? data = null,
+        CancellationToken cancellationToken = default);
 }
 
 public interface IChatRealtimeNotifier

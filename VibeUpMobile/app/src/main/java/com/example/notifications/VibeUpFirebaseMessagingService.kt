@@ -2,10 +2,14 @@ package com.example.notifications
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.os.Build
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import com.example.MainActivity
 import com.example.R
 import com.example.data.api.ApiConfig
 import com.example.data.api.RegisterDeviceTokenRequestDto
@@ -38,7 +42,8 @@ class VibeUpFirebaseMessagingService : FirebaseMessagingService() {
         super.onMessageReceived(message)
         val title = message.notification?.title ?: message.data["title"] ?: "VibeUp"
         val body = message.notification?.body ?: message.data["body"] ?: "Yeni bir bildirimin var."
-        showNotification(title, body)
+        Log.d(TAG, "Push message received. Title=$title, body=$body, data=${message.data}")
+        showNotification(title, body, message.data)
     }
 
     private suspend fun registerToken(token: String) {
@@ -47,13 +52,20 @@ class VibeUpFirebaseMessagingService : FirebaseMessagingService() {
 
         val api = createApi(accessToken)
         runCatching {
-            api.registerDeviceToken(
+            val response = api.registerDeviceToken(
                 RegisterDeviceTokenRequestDto(
                     token = token,
                     platform = "Android",
-                    deviceName = Build.MODEL
+                    deviceName = sessionManager.getInstallationId().ifBlank { Build.MODEL }
                 )
             )
+            if (!response.success) {
+                Log.e(TAG, "Device token registration failed: ${response.message} ${response.errors.orEmpty()}")
+            } else {
+                Log.d(TAG, "Device token registered successfully.")
+            }
+        }.onFailure {
+            Log.e(TAG, "Device token registration request crashed.", it)
         }
     }
 
@@ -83,8 +95,22 @@ class VibeUpFirebaseMessagingService : FirebaseMessagingService() {
             .create(VibeUpApiService::class.java)
     }
 
-    private fun showNotification(title: String, body: String) {
+    private fun showNotification(title: String, body: String, data: Map<String, String>) {
         createChannelIfNeeded()
+
+        val contentIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            data.forEach { (key, value) ->
+                putExtra(key, value)
+            }
+        }
+
+        val pendingIntent = PendingIntent.getActivity(
+            this,
+            title.hashCode() xor body.hashCode(),
+            contentIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
 
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
@@ -92,6 +118,7 @@ class VibeUpFirebaseMessagingService : FirebaseMessagingService() {
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentIntent(pendingIntent)
             .setAutoCancel(true)
             .build()
 
@@ -114,5 +141,6 @@ class VibeUpFirebaseMessagingService : FirebaseMessagingService() {
 
     private companion object {
         const val CHANNEL_ID = "vibeup_general"
+        const val TAG = "VibeUpFirebase"
     }
 }

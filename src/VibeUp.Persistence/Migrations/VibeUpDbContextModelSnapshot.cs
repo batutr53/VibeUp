@@ -287,6 +287,12 @@ namespace VibeUp.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("ChatMessageId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ChatRoomId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -331,6 +337,10 @@ namespace VibeUp.Persistence.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ChatMessageId");
+
+                    b.HasIndex("ChatRoomId");
 
                     b.HasIndex("EventId");
 
@@ -1472,6 +1482,16 @@ namespace VibeUp.Persistence.Migrations
 
             modelBuilder.Entity("VibeUp.Domain.Entities.Complaint", b =>
                 {
+                    b.HasOne("VibeUp.Domain.Entities.ChatMessage", "ChatMessage")
+                        .WithMany()
+                        .HasForeignKey("ChatMessageId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("VibeUp.Domain.Entities.ChatRoom", "ChatRoom")
+                        .WithMany()
+                        .HasForeignKey("ChatRoomId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("VibeUp.Domain.Entities.Event", "Event")
                         .WithMany()
                         .HasForeignKey("EventId")
@@ -1492,6 +1512,10 @@ namespace VibeUp.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("VenueId")
                         .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("ChatMessage");
+
+                    b.Navigation("ChatRoom");
 
                     b.Navigation("Event");
 

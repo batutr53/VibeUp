@@ -47,6 +47,9 @@ public sealed class ChatMemberResponse
     public DateTime JoinedAt { get; set; }
     public DateTime? LeftAt { get; set; }
     public bool CanSendMessage { get; set; }
+    public bool IsCurrentUser { get; set; }
+    public bool IsActiveMember { get; set; }
+    public bool CanBeModeratedByCurrentUser { get; set; }
 }
 
 public sealed class ChatMessageResponse
@@ -68,5 +71,18 @@ public sealed class ChatMessageResponse
     public int ReadByCount { get; set; }
     public bool IsSeenByOthers { get; set; }
     public IReadOnlyCollection<string> ReadByUserNames { get; set; } = Array.Empty<string>();
+    public DateTime CreatedAt { get; set; }
+}
+
+public sealed class ChatModerationReportResponse
+{
+    public Guid Id { get; set; }
+    public Guid ChatRoomId { get; set; }
+    public Guid? ChatMessageId { get; set; }
+    public Guid? ReportedUserId { get; set; }
+    public string? ReportedUserName { get; set; }
+    public string Reason { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+    public string Status { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; }
 }

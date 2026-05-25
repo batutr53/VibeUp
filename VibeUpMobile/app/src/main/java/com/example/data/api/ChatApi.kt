@@ -68,45 +68,86 @@ interface ChatApi {
     @DELETE("api/chats/{chatRoomId}/pin-message")
     suspend fun unpinMessage(
         @Path("chatRoomId") chatRoomId: String
-    ): ApiResponse<Unit?>
+    ): ApiResponse<Any?>
 
     @GET("api/chats/{chatRoomId}/pinned-messages")
     suspend fun getPinnedMessages(
         @Path("chatRoomId") chatRoomId: String
     ): ApiResponse<List<ChatMessageDto>>
 
+    @POST("api/chats/{chatRoomId}/members/{memberId}/restrict-sending")
+    suspend fun restrictMember(
+        @Path("chatRoomId") chatRoomId: String,
+        @Path("memberId") memberId: String,
+        @Body request: ModerateChatMemberRequestDto
+    ): ApiResponse<ChatMemberDto>
+
+    @POST("api/chats/{chatRoomId}/members/{memberId}/allow-sending")
+    suspend fun allowMember(
+        @Path("chatRoomId") chatRoomId: String,
+        @Path("memberId") memberId: String,
+        @Body request: ModerateChatMemberRequestDto
+    ): ApiResponse<ChatMemberDto>
+
+    @POST("api/chats/{chatRoomId}/members/{memberId}/remove")
+    suspend fun removeMember(
+        @Path("chatRoomId") chatRoomId: String,
+        @Path("memberId") memberId: String,
+        @Body request: ModerateChatMemberRequestDto
+    ): ApiResponse<ChatMemberDto>
+
+    @POST("api/chats/{chatRoomId}/members/{memberId}/promote-moderator")
+    suspend fun promoteModerator(
+        @Path("chatRoomId") chatRoomId: String,
+        @Path("memberId") memberId: String,
+        @Body request: ModerateChatMemberRequestDto
+    ): ApiResponse<ChatMemberDto>
+
+    @POST("api/chats/{chatRoomId}/members/{memberId}/demote-moderator")
+    suspend fun demoteModerator(
+        @Path("chatRoomId") chatRoomId: String,
+        @Path("memberId") memberId: String,
+        @Body request: ModerateChatMemberRequestDto
+    ): ApiResponse<ChatMemberDto>
+
+    @POST("api/chats/{chatRoomId}/reports")
+    suspend fun createReport(
+        @Path("chatRoomId") chatRoomId: String,
+        @Body request: CreateChatReportRequestDto
+    ): ApiResponse<ChatModerationReportDto>
+
     @POST("api/chats/{chatRoomId}/mark-as-read")
     suspend fun markAsRead(
         @Path("chatRoomId") chatRoomId: String,
         @Body request: MarkChatAsReadRequestDto
-    ): ApiResponse<Unit?>
+    ): ApiResponse<Any?>
 
     @POST("api/chats/{chatRoomId}/mute")
     suspend fun mute(
         @Path("chatRoomId") chatRoomId: String
-    ): ApiResponse<Unit?>
+    ): ApiResponse<Any?>
 
     @POST("api/chats/{chatRoomId}/unmute")
     suspend fun unmute(
         @Path("chatRoomId") chatRoomId: String
-    ): ApiResponse<Unit?>
+    ): ApiResponse<Any?>
 
     @DELETE("api/chats/{chatRoomId}/messages/{messageId}")
     suspend fun deleteMessage(
         @Path("chatRoomId") chatRoomId: String,
         @Path("messageId") messageId: String
-    ): ApiResponse<Unit?>
+    ): ApiResponse<Any?>
 }
 
 data class ChatRoomListItemDto(
     val id: String,
     val type: String,
     val title: String,
-    val eventId: String?,
-    val teamId: String?,
-    val reservationId: String?,
-    val lastMessageText: String?,
-    val lastMessageAt: String?,
+    val eventId: String? = null,
+    val teamId: String? = null,
+    val reservationId: String? = null,
+    val lastMessageText: String? = null,
+    val lastMessageAt: String? = null,
     val unreadCount: Int,
     val isMuted: Boolean,
     val isReadOnly: Boolean,
@@ -117,49 +158,52 @@ data class ChatRoomDetailDto(
     val id: String,
     val type: String,
     val title: String,
-    val eventId: String?,
-    val teamId: String?,
-    val reservationId: String?,
+    val eventId: String? = null,
+    val teamId: String? = null,
+    val reservationId: String? = null,
     val isActive: Boolean,
     val isReadOnly: Boolean,
     val canSendMessage: Boolean,
     val canManageRoom: Boolean,
-    val currentUserRole: String?,
-    val members: List<ChatMemberDto>?,
-    val lastMessageText: String?,
-    val lastMessageAt: String?,
+    val currentUserRole: String? = null,
+    val members: List<ChatMemberDto>? = null,
+    val lastMessageText: String? = null,
+    val lastMessageAt: String? = null,
     val unreadCount: Int,
-    val currentUserLastReadMessageId: String?,
-    val pinnedMessage: ChatMessageDto?
+    val currentUserLastReadMessageId: String? = null,
+    val pinnedMessage: ChatMessageDto? = null
 )
 
 data class ChatMemberDto(
     val id: String,
     val userId: String,
     val fullName: String,
-    val avatarUrl: String?,
+    val avatarUrl: String? = null,
     val role: String,
     val joinedAt: String,
-    val leftAt: String?,
-    val canSendMessage: Boolean
+    val leftAt: String? = null,
+    val canSendMessage: Boolean,
+    val isCurrentUser: Boolean,
+    val isActiveMember: Boolean,
+    val canBeModeratedByCurrentUser: Boolean
 )
 
 data class ChatMessageDto(
     val id: String,
     val chatRoomId: String,
-    val senderUserId: String?,
-    val senderFullName: String?,
-    val senderAvatarUrl: String?,
+    val senderUserId: String? = null,
+    val senderFullName: String? = null,
+    val senderAvatarUrl: String? = null,
     val type: String,
     val text: String,
-    val attachmentUrl: String?,
-    val replyToMessageId: String?,
+    val attachmentUrl: String? = null,
+    val replyToMessageId: String? = null,
     val isMine: Boolean,
     val isDeleted: Boolean,
     val isPinned: Boolean = false,
     val isEdited: Boolean,
-    val editedAt: String?,
-    val replyToMessagePreview: String?,
+    val editedAt: String? = null,
+    val replyToMessagePreview: String? = null,
     val readByCount: Int,
     val isSeenByOthers: Boolean,
     val readByUserNames: List<String>? = null,
@@ -175,9 +219,20 @@ data class UpdateChatMessageRequestDto(
     val text: String
 )
 
+data class ModerateChatMemberRequestDto(
+    val reason: String? = null
+)
+
 data class CreateChatAnnouncementRequestDto(
     val text: String,
     val pinToTop: Boolean
+)
+
+data class CreateChatReportRequestDto(
+    val messageId: String? = null,
+    val targetUserId: String? = null,
+    val reason: String,
+    val description: String
 )
 
 data class MarkChatAsReadRequestDto(
@@ -210,4 +265,16 @@ data class UserTypingSignalRPayloadDto(
     val chatRoomId: String,
     val userId: String,
     val fullName: String
+)
+
+data class ChatModerationReportDto(
+    val id: String,
+    val chatRoomId: String,
+    val chatMessageId: String? = null,
+    val reportedUserId: String? = null,
+    val reportedUserName: String? = null,
+    val reason: String,
+    val description: String,
+    val status: String,
+    val createdAt: String
 )

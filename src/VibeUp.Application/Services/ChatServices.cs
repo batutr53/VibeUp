@@ -17,6 +17,7 @@ public sealed class ChatService : ServiceBase, IChatService
     private readonly IRepository<ChatMember> _chatMembers;
     private readonly IRepository<ChatMessage> _chatMessages;
     private readonly IRepository<User> _users;
+    private readonly IRepository<Complaint> _complaints;
     private readonly IRepository<Notification> _notifications;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUserService _currentUserService;
@@ -28,6 +29,8 @@ public sealed class ChatService : ServiceBase, IChatService
     private readonly IValidator<SendChatAttachmentRequest> _attachmentValidator;
     private readonly IValidator<CreateChatAnnouncementRequest> _announcementValidator;
     private readonly IValidator<UpdateChatMessageRequest> _updateValidator;
+    private readonly IValidator<ModerateChatMemberRequest> _moderationValidator;
+    private readonly IValidator<CreateChatReportRequest> _reportValidator;
     private readonly IValidator<MarkChatAsReadRequest> _readValidator;
     private readonly IValidator<ChatMessagesQuery> _messagesQueryValidator;
 
@@ -36,6 +39,7 @@ public sealed class ChatService : ServiceBase, IChatService
         IRepository<ChatMember> chatMembers,
         IRepository<ChatMessage> chatMessages,
         IRepository<User> users,
+        IRepository<Complaint> complaints,
         IRepository<Notification> notifications,
         IUnitOfWork unitOfWork,
         ICurrentUserService currentUserService,
@@ -47,6 +51,8 @@ public sealed class ChatService : ServiceBase, IChatService
         IValidator<SendChatAttachmentRequest> attachmentValidator,
         IValidator<CreateChatAnnouncementRequest> announcementValidator,
         IValidator<UpdateChatMessageRequest> updateValidator,
+        IValidator<ModerateChatMemberRequest> moderationValidator,
+        IValidator<CreateChatReportRequest> reportValidator,
         IValidator<MarkChatAsReadRequest> readValidator,
         IValidator<ChatMessagesQuery> messagesQueryValidator)
     {
@@ -54,6 +60,7 @@ public sealed class ChatService : ServiceBase, IChatService
         _chatMembers = chatMembers;
         _chatMessages = chatMessages;
         _users = users;
+        _complaints = complaints;
         _notifications = notifications;
         _unitOfWork = unitOfWork;
         _currentUserService = currentUserService;
@@ -65,6 +72,8 @@ public sealed class ChatService : ServiceBase, IChatService
         _attachmentValidator = attachmentValidator;
         _announcementValidator = announcementValidator;
         _updateValidator = updateValidator;
+        _moderationValidator = moderationValidator;
+        _reportValidator = reportValidator;
         _readValidator = readValidator;
         _messagesQueryValidator = messagesQueryValidator;
     }
@@ -152,7 +161,7 @@ public sealed class ChatService : ServiceBase, IChatService
             LastMessageText = room.LastMessageText,
             LastMessageAt = room.LastMessageAt,
             PinnedMessage = room.PinnedMessage is null ? null : MapMessage(room.PinnedMessage, userId, new[] { room.PinnedMessage }),
-            Members = room.Members.OrderBy(x => x.JoinedAt).Select(MapMember).ToList()
+            Members = room.Members.OrderBy(x => x.JoinedAt).Select(x => MapMember(x, userId, currentMember, canManage)).ToList()
         };
 
         return ApiResponse<ChatRoomDetailResponse>.Ok(response, "Sohbet detayi getirildi");
@@ -297,12 +306,14 @@ public sealed class ChatService : ServiceBase, IChatService
             null,
             cancellationToken,
             roomLastMessageText: $"Duyuru: {request.Text.Trim()}");
-        var response = MapMessage(created, userId, new[] { created });
 
         if (request.PinToTop)
         {
             await SetPinnedMessageAsync(room, created, userId, cancellationToken);
+            created.IsPinned = true;
         }
+
+        var response = MapMessage(created, userId, new[] { created });
 
         await NotifyMembersForUserMessageAsync(room, user, created.Type, created.Text, cancellationToken);
         await _chatRealtimeNotifier.PublishMessageAsync(chatRoomId, response, cancellationToken);
@@ -340,7 +351,6 @@ public sealed class ChatService : ServiceBase, IChatService
 
         message.Text = request.Text.Trim();
         message.EditedAt = _dateTimeProvider.UtcNow;
-        _chatMessages.Update(message);
 
         var latestMessageId = await _chatMessages.Query()
             .Where(x => x.ChatRoomId == chatRoomId)
@@ -351,7 +361,6 @@ public sealed class ChatService : ServiceBase, IChatService
         if (latestMessageId == message.Id)
         {
             room.LastMessageText = message.Text;
-            _chatRooms.Update(room);
         }
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
@@ -403,13 +412,11 @@ public sealed class ChatService : ServiceBase, IChatService
         if (message != null)
         {
             message.IsPinned = false;
-            _chatMessages.Update(message);
         }
 
         room.PinnedMessageId = null;
         room.PinnedByUserId = null;
         room.PinnedAt = null;
-        _chatRooms.Update(room);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         await _chatRealtimeNotifier.PublishPinnedMessageChangedAsync(chatRoomId, null, cancellationToken);
         return ApiResponse<object?>.Ok(null, "Sabit mesaj kaldirildi");
@@ -432,6 +439,175 @@ public sealed class ChatService : ServiceBase, IChatService
         return ApiResponse<IReadOnlyCollection<ChatMessageResponse>>.Ok(response, "Sabitlenmiş mesajlar listelendi");
     }
 
+    public async Task<ApiResponse<ChatMemberResponse>> RestrictMemberAsync(Guid chatRoomId, Guid memberId, ModerateChatMemberRequest request, CancellationToken cancellationToken = default)
+    {
+        await ValidateAsync(_moderationValidator, request, cancellationToken);
+        var userId = RequireUserId(_currentUserService);
+        var room = await GetRequiredRoomAsync(chatRoomId, cancellationToken);
+        var actor = await EnsureCanModerateMemberAsync(room, userId, memberId, allowModeratorRoleChange: false, cancellationToken);
+        var target = actor.TargetMember;
+
+        if (!target.CanSendMessage && target.LeftAt is null)
+        {
+            return ApiResponse<ChatMemberResponse>.Ok(MapMember(target, userId, actor.ActorMember, true), "Kullanıcının mesaj yetkisi zaten kapalı");
+        }
+
+        target.CanSendMessage = false;
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await CreateSystemMessageAsync(chatRoomId, BuildModerationMessage(target.User.FullName, "mesaj gönderme yetkisi kapatıldı", actor.ActorUser.FullName, request.Reason), cancellationToken);
+        await CreateModerationNotificationAsync(target.UserId, room.Id, room.Title, "Bu sohbette mesaj gönderme yetkiniz geçici olarak kapatıldı.", cancellationToken);
+        return ApiResponse<ChatMemberResponse>.Ok(MapMember(target, userId, actor.ActorMember, true), "Kullanıcının mesaj yetkisi kapatıldı");
+    }
+
+    public async Task<ApiResponse<ChatMemberResponse>> AllowMemberAsync(Guid chatRoomId, Guid memberId, ModerateChatMemberRequest request, CancellationToken cancellationToken = default)
+    {
+        await ValidateAsync(_moderationValidator, request, cancellationToken);
+        var userId = RequireUserId(_currentUserService);
+        var room = await GetRequiredRoomAsync(chatRoomId, cancellationToken);
+        var actor = await EnsureCanModerateMemberAsync(room, userId, memberId, allowModeratorRoleChange: false, cancellationToken);
+        var target = actor.TargetMember;
+
+        if (target.LeftAt is not null)
+        {
+            throw new BusinessException("Gruptan ayrılmış kullanıcı tekrar etkinlik/takım akışıyla eklenmelidir.");
+        }
+
+        target.CanSendMessage = true;
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await CreateSystemMessageAsync(chatRoomId, BuildModerationMessage(target.User.FullName, "yeniden mesaj gönderebilir", actor.ActorUser.FullName, request.Reason), cancellationToken);
+        await CreateModerationNotificationAsync(target.UserId, room.Id, room.Title, "Bu sohbette mesaj gönderme yetkiniz tekrar açıldı.", cancellationToken);
+        return ApiResponse<ChatMemberResponse>.Ok(MapMember(target, userId, actor.ActorMember, true), "Kullanıcının mesaj yetkisi açıldı");
+    }
+
+    public async Task<ApiResponse<ChatMemberResponse>> RemoveMemberAsync(Guid chatRoomId, Guid memberId, ModerateChatMemberRequest request, CancellationToken cancellationToken = default)
+    {
+        await ValidateAsync(_moderationValidator, request, cancellationToken);
+        var userId = RequireUserId(_currentUserService);
+        var room = await GetRequiredRoomAsync(chatRoomId, cancellationToken);
+        var actor = await EnsureCanModerateMemberAsync(room, userId, memberId, allowModeratorRoleChange: false, cancellationToken);
+        var target = actor.TargetMember;
+
+        if (target.LeftAt is not null)
+        {
+            return ApiResponse<ChatMemberResponse>.Ok(MapMember(target, userId, actor.ActorMember, true), "Kullanıcı zaten gruptan ayrılmış");
+        }
+
+        target.LeftAt = _dateTimeProvider.UtcNow;
+        target.CanSendMessage = false;
+        target.IsMuted = true;
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await CreateSystemMessageAsync(chatRoomId, BuildModerationMessage(target.User.FullName, "gruptan çıkarıldı", actor.ActorUser.FullName, request.Reason), cancellationToken);
+        await CreateModerationNotificationAsync(target.UserId, room.Id, room.Title, "Bu sohbet grubundan çıkarıldınız.", cancellationToken);
+        return ApiResponse<ChatMemberResponse>.Ok(MapMember(target, userId, actor.ActorMember, true), "Kullanıcı gruptan çıkarıldı");
+    }
+
+    public async Task<ApiResponse<ChatMemberResponse>> PromoteModeratorAsync(Guid chatRoomId, Guid memberId, ModerateChatMemberRequest request, CancellationToken cancellationToken = default)
+    {
+        await ValidateAsync(_moderationValidator, request, cancellationToken);
+        var userId = RequireUserId(_currentUserService);
+        var room = await GetRequiredRoomAsync(chatRoomId, cancellationToken);
+        var actor = await EnsureCanPromoteOrDemoteAsync(room, userId, memberId, cancellationToken);
+        var target = actor.TargetMember;
+
+        if (target.LeftAt is not null)
+        {
+            throw new BusinessException("Gruptan ayrılmış kullanıcı moderatör yapılamaz.");
+        }
+
+        if (target.Role == ChatMemberRole.Moderator)
+        {
+            return ApiResponse<ChatMemberResponse>.Ok(MapMember(target, userId, actor.ActorMember, true), "Kullanıcı zaten moderatör");
+        }
+
+        target.Role = ChatMemberRole.Moderator;
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await CreateSystemMessageAsync(chatRoomId, BuildModerationMessage(target.User.FullName, "moderatör yapıldı", actor.ActorUser.FullName, request.Reason), cancellationToken);
+        await CreateModerationNotificationAsync(target.UserId, room.Id, room.Title, "Bu sohbette moderatör olarak yetkilendirildiniz.", cancellationToken);
+        return ApiResponse<ChatMemberResponse>.Ok(MapMember(target, userId, actor.ActorMember, true), "Kullanıcı moderatör yapıldı");
+    }
+
+    public async Task<ApiResponse<ChatMemberResponse>> DemoteModeratorAsync(Guid chatRoomId, Guid memberId, ModerateChatMemberRequest request, CancellationToken cancellationToken = default)
+    {
+        await ValidateAsync(_moderationValidator, request, cancellationToken);
+        var userId = RequireUserId(_currentUserService);
+        var room = await GetRequiredRoomAsync(chatRoomId, cancellationToken);
+        var actor = await EnsureCanPromoteOrDemoteAsync(room, userId, memberId, cancellationToken);
+        var target = actor.TargetMember;
+
+        if (target.Role == ChatMemberRole.Owner)
+        {
+            throw new ForbiddenException("Owner rolü moderatör akışıyla değiştirilemez.");
+        }
+
+        if (target.Role != ChatMemberRole.Moderator)
+        {
+            return ApiResponse<ChatMemberResponse>.Ok(MapMember(target, userId, actor.ActorMember, true), "Kullanıcı zaten moderatör değil");
+        }
+
+        target.Role = ChatMemberRole.Member;
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await CreateSystemMessageAsync(chatRoomId, BuildModerationMessage(target.User.FullName, "moderatörlükten çıkarıldı", actor.ActorUser.FullName, request.Reason), cancellationToken);
+        await CreateModerationNotificationAsync(target.UserId, room.Id, room.Title, "Bu sohbette moderatör yetkiniz kaldırıldı.", cancellationToken);
+        return ApiResponse<ChatMemberResponse>.Ok(MapMember(target, userId, actor.ActorMember, true), "Kullanıcının moderatör yetkisi kaldırıldı");
+    }
+
+    public async Task<ApiResponse<ChatModerationReportResponse>> CreateReportAsync(Guid chatRoomId, CreateChatReportRequest request, CancellationToken cancellationToken = default)
+    {
+        await ValidateAsync(_reportValidator, request, cancellationToken);
+        var userId = RequireUserId(_currentUserService);
+        await EnsureRoomAccessAsync(chatRoomId, userId, cancellationToken);
+
+        ChatMessage? message = null;
+        if (request.MessageId.HasValue)
+        {
+            message = await _chatMessages.Query()
+                .Include(x => x.SenderUser)
+                .FirstOrDefaultAsync(x => x.Id == request.MessageId.Value && x.ChatRoomId == chatRoomId, cancellationToken)
+                ?? throw new NotFoundException("Raporlanacak mesaj bulunamadi.");
+        }
+
+        Guid? reportedUserId = request.TargetUserId ?? message?.SenderUserId;
+        User? reportedUser = null;
+        if (reportedUserId.HasValue)
+        {
+            reportedUser = await _users.GetByIdAsync(reportedUserId.Value, cancellationToken);
+        }
+
+        if (message?.SenderUserId == userId || reportedUserId == userId)
+        {
+            throw new BusinessException("Kendi mesajınızı veya kendinizi raporlayamazsınız.");
+        }
+
+        var complaint = new Complaint
+        {
+            ReporterUserId = userId,
+            TargetUserId = reportedUserId,
+            ChatRoomId = chatRoomId,
+            ChatMessageId = request.MessageId,
+            Reason = request.Reason.Trim(),
+            Description = request.Description.Trim(),
+            Status = ComplaintStatus.Open
+        };
+
+        await _complaints.AddAsync(complaint, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        var response = new ChatModerationReportResponse
+        {
+            Id = complaint.Id,
+            ChatRoomId = chatRoomId,
+            ChatMessageId = complaint.ChatMessageId,
+            ReportedUserId = complaint.TargetUserId,
+            ReportedUserName = reportedUser?.FullName ?? message?.SenderUser?.FullName,
+            Reason = complaint.Reason,
+            Description = complaint.Description,
+            Status = complaint.Status.ToString(),
+            CreatedAt = complaint.CreatedAt
+        };
+
+        return ApiResponse<ChatModerationReportResponse>.Ok(response, "Rapor oluşturuldu");
+    }
+
     public async Task<ApiResponse<object?>> MarkAsReadAsync(Guid chatRoomId, MarkChatAsReadRequest request, CancellationToken cancellationToken = default)
     {
         await ValidateAsync(_readValidator, request, cancellationToken);
@@ -446,7 +622,6 @@ public sealed class ChatService : ServiceBase, IChatService
         }
 
         member.LastReadMessageId = request.LastReadMessageId;
-        _chatMembers.Update(member);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         await _chatRealtimeNotifier.PublishChatReadAsync(chatRoomId, userId, request.LastReadMessageId, cancellationToken);
 
@@ -457,7 +632,6 @@ public sealed class ChatService : ServiceBase, IChatService
     {
         var member = await GetRequiredMemberAsync(chatRoomId, cancellationToken);
         member.IsMuted = true;
-        _chatMembers.Update(member);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         return ApiResponse<object?>.Ok(null, "Sohbet sessize alindi");
     }
@@ -466,7 +640,6 @@ public sealed class ChatService : ServiceBase, IChatService
     {
         var member = await GetRequiredMemberAsync(chatRoomId, cancellationToken);
         member.IsMuted = false;
-        _chatMembers.Update(member);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         return ApiResponse<object?>.Ok(null, "Sohbet sessizden cikarildi");
     }
@@ -504,7 +677,6 @@ public sealed class ChatService : ServiceBase, IChatService
         message.IsDeleted = true;
         message.DeletedAt = _dateTimeProvider.UtcNow;
         message.Text = "Bu mesaj silindi.";
-        _chatMessages.Update(message);
 
         var room = await _chatRooms.Query()
             .FirstOrDefaultAsync(x => x.Id == chatRoomId, cancellationToken);
@@ -514,7 +686,6 @@ public sealed class ChatService : ServiceBase, IChatService
             room!.PinnedMessageId = null;
             room.PinnedByUserId = null;
             room.PinnedAt = null;
-            _chatRooms.Update(room);
         }
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
@@ -587,6 +758,60 @@ public sealed class ChatService : ServiceBase, IChatService
         }
     }
 
+    private async Task<(ChatMember? ActorMember, User ActorUser, ChatMember TargetMember)> EnsureCanModerateMemberAsync(
+        ChatRoom room,
+        Guid userId,
+        Guid targetMemberId,
+        bool allowModeratorRoleChange,
+        CancellationToken cancellationToken)
+    {
+        var actorUser = await GetActiveUserAsync(userId, cancellationToken);
+        var targetMember = await _chatMembers.Query()
+            .Include(x => x.User)
+            .FirstOrDefaultAsync(x => x.ChatRoomId == room.Id && x.Id == targetMemberId, cancellationToken)
+            ?? throw new NotFoundException("Üye bulunamadi.");
+
+        if (targetMember.UserId == userId)
+        {
+            throw new BusinessException("Kendi üyeliğiniz üzerinde bu moderasyon işlemi yapılamaz.");
+        }
+
+        if (string.Equals(_currentUserService.Role, nameof(UserRole.Admin), StringComparison.OrdinalIgnoreCase))
+        {
+            return (null, actorUser, targetMember);
+        }
+
+        var actorMember = await _chatMembers.Query()
+            .Include(x => x.User)
+            .FirstOrDefaultAsync(x => x.ChatRoomId == room.Id && x.UserId == userId && x.LeftAt == null, cancellationToken)
+            ?? throw new ForbiddenException("Bu sohbete erisiminiz yok.");
+
+        if (actorMember.Role is not ChatMemberRole.Owner and not ChatMemberRole.Moderator)
+        {
+            throw new ForbiddenException("Bu işlem için moderasyon yetkisi gerekiyor.");
+        }
+
+        if (actorMember.Role == ChatMemberRole.Moderator &&
+            (targetMember.Role is ChatMemberRole.Owner or ChatMemberRole.Moderator || allowModeratorRoleChange))
+        {
+            throw new ForbiddenException("Moderatörler sadece normal üyeleri yönetebilir.");
+        }
+
+        if (actorMember.Role == ChatMemberRole.Owner && allowModeratorRoleChange && targetMember.Role == ChatMemberRole.Owner)
+        {
+            throw new ForbiddenException("Owner rolü bu akıştan değiştirilemez.");
+        }
+
+        return (actorMember, actorUser, targetMember);
+    }
+
+    private Task<(ChatMember? ActorMember, User ActorUser, ChatMember TargetMember)> EnsureCanPromoteOrDemoteAsync(
+        ChatRoom room,
+        Guid userId,
+        Guid targetMemberId,
+        CancellationToken cancellationToken)
+        => EnsureCanModerateMemberAsync(room, userId, targetMemberId, allowModeratorRoleChange: true, cancellationToken);
+
     private async Task EnsureReplyMessageExistsAsync(Guid chatRoomId, Guid? replyToMessageId, CancellationToken cancellationToken)
     {
         if (!replyToMessageId.HasValue)
@@ -626,7 +851,6 @@ public sealed class ChatService : ServiceBase, IChatService
         await _chatMessages.AddAsync(message, cancellationToken);
         room.LastMessageText = roomLastMessageText ?? text;
         room.LastMessageAt = message.CreatedAt;
-        _chatRooms.Update(room);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return await _chatMessages.Query().AsNoTracking()
@@ -637,17 +861,60 @@ public sealed class ChatService : ServiceBase, IChatService
 
     private async Task SetPinnedMessageAsync(ChatRoom room, ChatMessage message, Guid pinnedByUserId, CancellationToken cancellationToken)
     {
+        var trackedMessage = await GetTrackedChatMessageAsync(message.Id, cancellationToken)
+            ?? throw new NotFoundException("Mesaj bulunamadi.");
+
+        if (room.PinnedMessageId.HasValue && room.PinnedMessageId != trackedMessage.Id)
+        {
+            var currentPinned = await GetTrackedChatMessageAsync(room.PinnedMessageId.Value, cancellationToken, throwIfNotFound: false);
+            if (currentPinned is not null)
+            {
+                currentPinned.IsPinned = false;
+            }
+        }
+
         room.PinnedMessageId = message.Id;
         room.PinnedByUserId = pinnedByUserId;
         room.PinnedAt = _dateTimeProvider.UtcNow;
-        message.IsPinned = true;
+        trackedMessage.IsPinned = true;
 
-        _chatRooms.Update(room);
-        _chatMessages.Update(message);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        var response = MapMessage(message, RequireUserId(_currentUserService), new[] { message });
+        var response = MapMessage(trackedMessage, RequireUserId(_currentUserService), new[] { trackedMessage });
         await _chatRealtimeNotifier.PublishPinnedMessageChangedAsync(room.Id, response, cancellationToken);
+    }
+
+    private async Task CreateSystemMessageAsync(Guid chatRoomId, string text, CancellationToken cancellationToken)
+    {
+        var room = await GetRequiredRoomAsync(chatRoomId, cancellationToken);
+        var message = new ChatMessage
+        {
+            ChatRoomId = chatRoomId,
+            SenderUserId = null,
+            Type = ChatMessageType.System,
+            Text = text,
+            CreatedAt = _dateTimeProvider.UtcNow
+        };
+
+        await _chatMessages.AddAsync(message, cancellationToken);
+        room.LastMessageText = text;
+        room.LastMessageAt = message.CreatedAt;
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+    }
+
+    private async Task<ChatMessage?> GetTrackedChatMessageAsync(Guid messageId, CancellationToken cancellationToken, bool throwIfNotFound = true)
+    {
+        var loaded = await _chatMessages.Query()
+            .Include(x => x.SenderUser)
+            .Include(x => x.ReplyToMessage)
+            .FirstOrDefaultAsync(x => x.Id == messageId, cancellationToken);
+
+        if (loaded is null && throwIfNotFound)
+        {
+            throw new NotFoundException("Mesaj bulunamadi.");
+        }
+
+        return loaded;
     }
 
     private async Task NotifyMembersForUserMessageAsync(ChatRoom room, User sender, ChatMessageType messageType, string messageText, CancellationToken cancellationToken)
@@ -684,7 +951,16 @@ public sealed class ChatService : ServiceBase, IChatService
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         foreach (var member in members)
         {
-            await _notificationSender.SendAsync(member.UserId, room.Title, $"{sender.FullName}: {preview}", "ChatMessage", cancellationToken);
+            await _notificationSender.SendAsync(
+                member.UserId,
+                room.Title,
+                $"{sender.FullName}: {preview}",
+                "ChatMessage",
+                new Dictionary<string, string>
+                {
+                    ["chatRoomId"] = room.Id.ToString()
+                },
+                cancellationToken);
         }
     }
 
@@ -727,7 +1003,7 @@ public sealed class ChatService : ServiceBase, IChatService
             ?? throw new ForbiddenException("Bu sohbete erisiminiz yok.");
     }
 
-    private static ChatMemberResponse MapMember(ChatMember member) => new()
+    private ChatMemberResponse MapMember(ChatMember member, Guid currentUserId, ChatMember? currentMember, bool currentUserCanManageRoom) => new()
     {
         Id = member.Id,
         UserId = member.UserId,
@@ -736,8 +1012,47 @@ public sealed class ChatService : ServiceBase, IChatService
         Role = member.Role.ToString(),
         JoinedAt = member.JoinedAt,
         LeftAt = member.LeftAt,
-        CanSendMessage = member.CanSendMessage
+        CanSendMessage = member.CanSendMessage,
+        IsCurrentUser = member.UserId == currentUserId,
+        IsActiveMember = member.LeftAt is null,
+        CanBeModeratedByCurrentUser =
+            currentUserCanManageRoom &&
+            member.UserId != currentUserId &&
+            (
+                string.Equals(_currentUserService.Role, nameof(UserRole.Admin), StringComparison.OrdinalIgnoreCase) ||
+                currentMember?.Role == ChatMemberRole.Owner ||
+                (currentMember?.Role == ChatMemberRole.Moderator && member.Role == ChatMemberRole.Member)
+            )
     };
+
+    private static string BuildModerationMessage(string targetFullName, string action, string actorFullName, string? reason)
+    {
+        var reasonSuffix = string.IsNullOrWhiteSpace(reason) ? string.Empty : $" Sebep: {reason.Trim()}";
+        return $"{targetFullName} {action}. İşlemi yapan: {actorFullName}.{reasonSuffix}";
+    }
+
+    private async Task CreateModerationNotificationAsync(Guid userId, Guid chatRoomId, string title, string body, CancellationToken cancellationToken)
+    {
+        await _notifications.AddAsync(new Notification
+        {
+            UserId = userId,
+            Title = title,
+            Body = body,
+            Type = "ChatModeration"
+        }, cancellationToken);
+
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _notificationSender.SendAsync(
+            userId,
+            title,
+            body,
+            "ChatModeration",
+            new Dictionary<string, string>
+            {
+                ["chatRoomId"] = chatRoomId.ToString()
+            },
+            cancellationToken);
+    }
 
     private ChatMessageResponse MapMessage(ChatMessage message, Guid currentUserId, IEnumerable<ChatMessage> contextMessages)
     {
