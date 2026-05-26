@@ -183,6 +183,7 @@ class AppContainer(private val context: Context) {
     val getEventsUseCase by lazy { GetEventsUseCase(appRepository) }
     val getEventByIdUseCase by lazy { GetEventByIdUseCase(appRepository) }
     val createEventUseCase by lazy { CreateEventUseCase(appRepository) }
+    val updateEventCoverUseCase by lazy { UpdateEventCoverUseCase(appRepository) }
     val joinEventUseCase by lazy { JoinEventUseCase(appRepository) }
     val joinEventWaitlistUseCase by lazy { JoinEventWaitlistUseCase(appRepository) }
     val leaveEventWaitlistUseCase by lazy { LeaveEventWaitlistUseCase(appRepository) }

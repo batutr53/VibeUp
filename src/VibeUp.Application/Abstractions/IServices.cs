@@ -34,6 +34,7 @@ public interface IEventService
     Task<EventDetailResponse> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
     Task<EventDetailResponse> CreateAsync(CreateEventRequest request, CancellationToken cancellationToken = default);
     Task<EventDetailResponse> UpdateAsync(Guid id, UpdateEventRequest request, CancellationToken cancellationToken = default);
+    Task<EventDetailResponse> UpdateCoverAsync(Guid id, Stream stream, string fileName, string contentType, CancellationToken cancellationToken = default);
     Task DeleteAsync(Guid id, CancellationToken cancellationToken = default);
     Task<EventParticipantResponse> JoinAsync(Guid id, CancellationToken cancellationToken = default);
     Task CancelJoinAsync(Guid id, CancellationToken cancellationToken = default);

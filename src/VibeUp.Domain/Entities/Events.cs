@@ -32,6 +32,7 @@ public sealed class Event : AuditableEntity
     public bool RequiresApproval { get; set; }
     public EventLevel Level { get; set; }
     public EventStatus Status { get; set; } = EventStatus.Draft;
+    public string? CoverImageUrl { get; set; }
 
     public User OrganizerUser { get; set; } = null!;
     public Category Category { get; set; } = null!;

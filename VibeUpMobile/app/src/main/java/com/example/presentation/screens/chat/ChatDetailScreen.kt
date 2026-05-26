@@ -58,6 +58,7 @@ fun ChatDetailScreen(
     val pinnedMessages by viewModel.pinnedMessages.collectAsState()
     val pendingUploads by viewModel.pendingUploads.collectAsState()
     val hasMoreMessages by viewModel.hasMoreMessages.collectAsState()
+    val unreadSeparatorMessageId by viewModel.unreadSeparatorMessageId.collectAsState()
     val canSendMessage by viewModel.canSendMessage.collectAsState()
     val isReadOnly by viewModel.isReadOnly.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
@@ -90,26 +91,11 @@ fun ChatDetailScreen(
             matchesFilter && matchesSearch
         }
     }
-    val unreadSeparatorIndex = remember(messages, chatRoom?.unreadCount, chatRoom?.currentUserLastReadMessageId, searchQuery) {
-        if (searchQuery.isNotBlank()) {
-            -1
+    val unreadSeparatorIndex = remember(messages, unreadSeparatorMessageId, searchQuery) {
+        if (searchQuery.isBlank() && !unreadSeparatorMessageId.isNullOrBlank()) {
+            messages.indexOfFirst { it.id == unreadSeparatorMessageId }
         } else {
-            val lastReadId = chatRoom?.currentUserLastReadMessageId
-            if (!lastReadId.isNullOrBlank()) {
-                val lastReadIndex = messages.indexOfFirst { it.id == lastReadId }
-                if (lastReadIndex >= 0 && lastReadIndex < messages.lastIndex) {
-                    lastReadIndex + 1
-                } else {
-                    -1
-                }
-            } else {
-                val unreadCount = chatRoom?.unreadCount ?: 0
-                if (unreadCount <= 0 || messages.isEmpty()) {
-                    -1
-                } else {
-                    (messages.size - unreadCount).coerceIn(0, messages.lastIndex)
-                }
-            }
+            -1
         }
     }
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->

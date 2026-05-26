@@ -28,13 +28,15 @@ public sealed class EventService : ServiceBase, IEventService
     private readonly IDateTimeProvider _dateTimeProvider;
     private readonly IChatAutomationService _chatAutomationService;
     private readonly INotificationSender _notificationSender;
+    private readonly IFileStorageService _fileStorageService;
     private readonly IValidator<CreateEventRequest> _createValidator;
     private readonly IValidator<UpdateEventRequest> _updateValidator;
 
     public EventService(IRepository<Event> events, IRepository<Category> categories, IRepository<EventParticipant> participants, IRepository<EventWaitlistEntry> waitlistEntries, IRepository<EventInvitation> invitations,
         IRepository<EventSportDetail> sportDetails, IRepository<Notification> notifications, IRepository<Venue> venues,
         IRepository<User> users, IUnitOfWork unitOfWork, ICurrentUserService currentUserService, IDateTimeProvider dateTimeProvider,
-        IChatAutomationService chatAutomationService, INotificationSender notificationSender, IValidator<CreateEventRequest> createValidator, IValidator<UpdateEventRequest> updateValidator)
+        IChatAutomationService chatAutomationService, INotificationSender notificationSender, IFileStorageService fileStorageService,
+        IValidator<CreateEventRequest> createValidator, IValidator<UpdateEventRequest> updateValidator)
     {
         _events = events;
         _categories = categories;
@@ -50,6 +52,7 @@ public sealed class EventService : ServiceBase, IEventService
         _dateTimeProvider = dateTimeProvider;
         _chatAutomationService = chatAutomationService;
         _notificationSender = notificationSender;
+        _fileStorageService = fileStorageService;
         _createValidator = createValidator;
         _updateValidator = updateValidator;
     }
@@ -103,6 +106,7 @@ public sealed class EventService : ServiceBase, IEventService
                     CategoryIconName = x.Category.IconName,
                     OrganizerName = x.OrganizerUser.FullName,
                     OrganizerRating = x.OrganizerUser.Rating,
+                    CoverImageUrl = x.CoverImageUrl,
                     City = x.City,
                     District = x.District,
                     LocationName = x.LocationName,
@@ -149,6 +153,7 @@ public sealed class EventService : ServiceBase, IEventService
                     CategoryIconName = x.Category.IconName,
                     OrganizerName = x.OrganizerUser.FullName,
                     OrganizerRating = x.OrganizerUser.Rating,
+                    CoverImageUrl = x.CoverImageUrl,
                     City = x.City,
                     District = x.District,
                     LocationName = x.LocationName,
@@ -263,6 +268,30 @@ public sealed class EventService : ServiceBase, IEventService
         evt.Level = EnumParser.ParseOrThrow<EventLevel>(request.Level, "Level");
         _events.Update(evt);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return await GetByIdAsync(id, cancellationToken);
+    }
+
+    public async Task<EventDetailResponse> UpdateCoverAsync(Guid id, Stream stream, string fileName, string contentType, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(contentType) || !contentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new BusinessException("Sadece gorsel dosyalar yuklenebilir.");
+        }
+
+        var userId = RequireUserId(_currentUserService);
+        var evt = await _events.GetByIdAsync(id, cancellationToken) ?? throw new NotFoundException("Etkinlik bulunamadi.");
+        if (evt.OrganizerUserId != userId && !string.Equals(_currentUserService.Role, nameof(UserRole.Admin), StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ForbiddenException("Bu etkinlik gorselini guncelleyemezsiniz.");
+        }
+
+        var coverImageUrl = await _fileStorageService.SaveAsync(stream, fileName, "events", cancellationToken)
+            ?? throw new BusinessException("Dosya kaydedilemedi.");
+
+        evt.CoverImageUrl = coverImageUrl;
+        _events.Update(evt);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
         return await GetByIdAsync(id, cancellationToken);
     }
 
@@ -580,6 +609,7 @@ public sealed class EventService : ServiceBase, IEventService
         Description = evt.Description,
         Category = evt.Category.Adapt<CategoryResponse>(),
         Organizer = evt.OrganizerUser.Adapt<UserResponse>(),
+        CoverImageUrl = evt.CoverImageUrl,
         City = evt.City,
         District = evt.District,
         LocationName = evt.LocationName,

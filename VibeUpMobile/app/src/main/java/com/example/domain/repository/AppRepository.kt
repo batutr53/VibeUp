@@ -19,6 +19,7 @@ interface AppRepository {
     val eventsState: StateFlow<List<Event>>
     suspend fun getEventById(eventId: String): Event?
     suspend fun createEvent(event: Event): Result<Event>
+    suspend fun updateEventCover(eventId: String, byteArray: ByteArray, fileName: String): Result<Event>
     suspend fun joinEvent(eventId: String, userId: String): Result<Event>
     suspend fun joinEventWaitlist(eventId: String): Result<Event>
     suspend fun leaveEventWaitlist(eventId: String): Result<Event>

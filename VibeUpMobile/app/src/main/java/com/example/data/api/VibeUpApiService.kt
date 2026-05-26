@@ -73,6 +73,13 @@ interface VibeUpApiService {
     @POST("api/events")
     suspend fun createEvent(@Body event: CreateEventRequestDto): ApiResponse<EventDetailResponseDto>
 
+    @Multipart
+    @POST("api/events/{id}/cover")
+    suspend fun uploadEventCover(
+        @Path("id") id: String,
+        @Part file: MultipartBody.Part
+    ): ApiResponse<EventDetailResponseDto>
+
     @POST("api/events/{id}/join")
     suspend fun joinEvent(@Path("id") id: String): ApiResponse<EventParticipantResponseDto>
 
@@ -427,6 +434,7 @@ data class EventListItemResponseDto(
     val categoryIconName: String,
     val organizerName: String,
     val organizerRating: Double?,
+    val coverImageUrl: String?,
     val city: String,
     val district: String,
     val locationName: String,
@@ -453,6 +461,7 @@ data class EventDetailResponseDto(
     val description: String,
     val category: CategoryResponseDto,
     val organizer: UserResponseDto,
+    val coverImageUrl: String?,
     val city: String,
     val district: String,
     val locationName: String,
@@ -737,7 +746,8 @@ fun EventListItemResponseDto.toDomain() = Event(
     participantIds = emptyList(),
     waitlistCount = waitlistCount,
     isInWaitlistByCurrentUser = isInWaitlistByCurrentUser,
-    distanceKm = distanceKm
+    distanceKm = distanceKm,
+    imageUrl = coverImageUrl.orEmpty()
 )
 
 fun EventDetailResponseDto.toDomain() = Event(
@@ -766,7 +776,8 @@ fun EventDetailResponseDto.toDomain() = Event(
     participantIds = participants.map { it.userId },
     waitlistCount = waitlistCount,
     isInWaitlistByCurrentUser = isInWaitlistByCurrentUser,
-    distanceKm = distanceKm
+    distanceKm = distanceKm,
+    imageUrl = coverImageUrl.orEmpty()
 )
 
 fun EventParticipantResponseDto.toDomain() = EventParticipantSummary(

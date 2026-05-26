@@ -265,25 +265,34 @@ fun EventDetailScreen(
                 .background(MaterialTheme.colorScheme.background)
                 .verticalScroll(rememberScrollState())
         ) {
-            // 1. Sleek category icon banner
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(130.dp)
-                    .background(themeColor.copy(alpha = 0.1f)),
-                contentAlignment = Alignment.Center
-            ) {
+            if (eventDetail.imageUrl.isNotBlank()) {
+                coil.compose.AsyncImage(
+                    model = eventDetail.imageUrl,
+                    contentDescription = "Etkinlik görseli",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(220.dp),
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                )
+            } else {
                 Box(
                     modifier = Modifier
-                        .size(64.dp)
-                        .background(themeColor.copy(alpha = 0.2f), CircleShape),
+                        .fillMaxWidth()
+                        .height(130.dp)
+                        .background(themeColor.copy(alpha = 0.1f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    CategoryIcon(category = eventDetail.category, tint = themeColor, modifier = Modifier.size(36.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(64.dp)
+                            .background(themeColor.copy(alpha = 0.2f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CategoryIcon(category = eventDetail.category, tint = themeColor, modifier = Modifier.size(36.dp))
+                    }
                 }
             }
 
-            // 2. Main Title and Basic Info
             Column(modifier = Modifier.padding(24.dp)) {
                 Text(
                     text = eventDetail.title,

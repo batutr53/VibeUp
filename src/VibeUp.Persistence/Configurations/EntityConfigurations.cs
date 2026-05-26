@@ -46,6 +46,7 @@ public sealed class EventConfiguration : IEntityTypeConfiguration<Event>
         builder.Property(x => x.City).HasMaxLength(100).IsRequired();
         builder.Property(x => x.District).HasMaxLength(100).IsRequired();
         builder.Property(x => x.LocationName).HasMaxLength(200).IsRequired();
+        builder.Property(x => x.CoverImageUrl).HasMaxLength(500);
         builder.Property(x => x.PricePerPerson).HasPrecision(18, 2);
         builder.Property(x => x.Latitude).HasPrecision(10, 6);
         builder.Property(x => x.Longitude).HasPrecision(10, 6);

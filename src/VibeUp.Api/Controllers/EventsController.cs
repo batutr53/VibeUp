@@ -36,6 +36,24 @@ public sealed class EventsController : BaseApiController
         => OkResponse(await _eventService.UpdateAsync(id, request, cancellationToken), "Etkinlik guncellendi");
 
     [Authorize]
+    [HttpPost("{id:guid}/cover")]
+    [Consumes("multipart/form-data")]
+    public async Task<ActionResult<ApiResponse<EventDetailResponse>>> UploadCover(Guid id, [FromForm] IFormFile file, CancellationToken cancellationToken)
+    {
+        if (file.Length == 0)
+        {
+            return BadRequest(ApiResponse<EventDetailResponse>.Fail("Dosya bos olamaz."));
+        }
+        if (file.Length > 10 * 1024 * 1024)
+        {
+            return BadRequest(ApiResponse<EventDetailResponse>.Fail("Dosya boyutu 10 MB sinirini asamaz."));
+        }
+
+        await using var stream = file.OpenReadStream();
+        return OkResponse(await _eventService.UpdateCoverAsync(id, stream, file.FileName, file.ContentType, cancellationToken), "Etkinlik gorseli guncellendi");
+    }
+
+    [Authorize]
     [HttpDelete("{id:guid}")]
     public async Task<ActionResult<ApiResponse<object?>>> Delete(Guid id, CancellationToken cancellationToken)
     {

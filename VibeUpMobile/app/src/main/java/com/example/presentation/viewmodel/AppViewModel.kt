@@ -19,6 +19,7 @@ class AppViewModel(
     private val getEventsUseCase: GetEventsUseCase,
     private val getEventByIdUseCase: GetEventByIdUseCase,
     private val createEventUseCase: CreateEventUseCase,
+    private val updateEventCoverUseCase: UpdateEventCoverUseCase,
     private val joinEventUseCase: JoinEventUseCase,
     private val joinEventWaitlistUseCase: JoinEventWaitlistUseCase,
     private val leaveEventWaitlistUseCase: LeaveEventWaitlistUseCase,
@@ -157,6 +158,13 @@ class AppViewModel(
     fun createNewEvent(event: Event, onResult: (Result<Event>) -> Unit) {
         viewModelScope.launch {
             val result = createEventUseCase(event)
+            onResult(result)
+        }
+    }
+
+    fun updateEventCover(eventId: String, byteArray: ByteArray, fileName: String, onResult: (Result<Event>) -> Unit) {
+        viewModelScope.launch {
+            val result = updateEventCoverUseCase(eventId, byteArray, fileName)
             onResult(result)
         }
     }
@@ -526,6 +534,7 @@ class AppViewModel(
                         getEventsUseCase = container.getEventsUseCase,
                         getEventByIdUseCase = container.getEventByIdUseCase,
                         createEventUseCase = container.createEventUseCase,
+                        updateEventCoverUseCase = container.updateEventCoverUseCase,
                         joinEventUseCase = container.joinEventUseCase,
                         joinEventWaitlistUseCase = container.joinEventWaitlistUseCase,
                         leaveEventWaitlistUseCase = container.leaveEventWaitlistUseCase,

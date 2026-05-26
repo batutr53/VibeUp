@@ -8,6 +8,7 @@ public sealed class EventListItemResponse
     public string CategoryIconName { get; set; } = string.Empty;
     public string OrganizerName { get; set; } = string.Empty;
     public decimal OrganizerRating { get; set; }
+    public string? CoverImageUrl { get; set; }
     public string City { get; set; } = string.Empty;
     public string District { get; set; } = string.Empty;
     public string LocationName { get; set; } = string.Empty;
@@ -35,6 +36,7 @@ public sealed class EventDetailResponse
     public string Description { get; set; } = string.Empty;
     public CategoryResponse Category { get; set; } = new();
     public UserResponse Organizer { get; set; } = new();
+    public string? CoverImageUrl { get; set; }
     public string City { get; set; } = string.Empty;
     public string District { get; set; } = string.Empty;
     public string LocationName { get; set; } = string.Empty;

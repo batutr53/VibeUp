@@ -54,7 +54,8 @@ data class Event(
     val participantIds: List<String> = emptyList(), // User tracking
     val waitlistCount: Int = 0,
     val isInWaitlistByCurrentUser: Boolean = false,
-    val distanceKm: Double? = null
+    val distanceKm: Double? = null,
+    val imageUrl: String = ""
 )
 
 data class TeamMemberSummary(

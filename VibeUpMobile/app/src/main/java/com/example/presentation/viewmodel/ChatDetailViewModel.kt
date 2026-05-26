@@ -75,6 +75,9 @@ class ChatDetailViewModel(
     private val _hasMoreMessages = MutableStateFlow(false)
     val hasMoreMessages: StateFlow<Boolean> = _hasMoreMessages.asStateFlow()
 
+    private val _unreadSeparatorMessageId = MutableStateFlow<String?>(null)
+    val unreadSeparatorMessageId: StateFlow<String?> = _unreadSeparatorMessageId.asStateFlow()
+
     private val _activeSearchResultIndex = MutableStateFlow(0)
     val activeSearchResultIndex: StateFlow<Int> = _activeSearchResultIndex.asStateFlow()
 
@@ -98,6 +101,7 @@ class ChatDetailViewModel(
 
     fun initRoom(chatRoomId: String) {
         activeRoomId = chatRoomId
+        _unreadSeparatorMessageId.value = null
         loadChatRoom(chatRoomId)
         loadMessages(chatRoomId, reset = true)
         connectSignalR(chatRoomId)
@@ -132,8 +136,10 @@ class ChatDetailViewModel(
                     val paged = result.data
                     if (reset) {
                         _messages.value = paged.items
+                        captureUnreadSeparator(paged.items)
                     } else {
                         _messages.value = paged.items + _messages.value
+                        captureUnreadSeparator(_messages.value)
                     }
                     _activeSearchResultIndex.value = if (_searchQuery.value.isNotBlank() && paged.items.isNotEmpty()) 0 else 0
                     _hasMoreMessages.value = paged.hasNextPage
@@ -190,6 +196,28 @@ class ChatDetailViewModel(
         _searchQuery.value = ""
         _activeSearchResultIndex.value = 0
         activeRoomId?.let { loadMessages(it, reset = true) }
+    }
+
+    private fun captureUnreadSeparator(loadedMessages: List<ChatMessage>) {
+        if (_searchQuery.value.isNotBlank() || _unreadSeparatorMessageId.value != null || loadedMessages.isEmpty()) {
+            return
+        }
+
+        val room = _chatRoom.value
+        val lastReadId = room?.currentUserLastReadMessageId
+        val anchorMessage = if (!lastReadId.isNullOrBlank()) {
+            val lastReadIndex = loadedMessages.indexOfFirst { it.id == lastReadId }
+            loadedMessages.getOrNull(lastReadIndex + 1)
+        } else {
+            val unreadCount = room?.unreadCount ?: 0
+            if (unreadCount <= 0) {
+                null
+            } else {
+                loadedMessages.getOrNull((loadedMessages.size - unreadCount).coerceIn(0, loadedMessages.lastIndex))
+            }
+        }
+
+        _unreadSeparatorMessageId.value = anchorMessage?.id
     }
 
     fun goToNextSearchResult() {

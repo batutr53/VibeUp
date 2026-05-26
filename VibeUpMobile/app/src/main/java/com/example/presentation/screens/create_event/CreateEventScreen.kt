@@ -1,6 +1,8 @@
 package com.example.presentation.screens.create_event
 
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -27,6 +29,9 @@ import com.example.domain.model.Event
 import com.example.domain.model.SportDetails
 import com.example.presentation.components.*
 import com.example.presentation.viewmodel.AppViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -36,6 +41,7 @@ fun CreateEventScreen(
 ) {
     val context = LocalContext.current
     val currentUser by viewModel.currentUser.collectAsState()
+    val scope = rememberCoroutineScope()
 
     var currentStep by remember { mutableStateOf(1) }
 
@@ -73,6 +79,25 @@ fun CreateEventScreen(
     var maxParticipantsError by remember { mutableStateOf<String?>(null) }
     var priceError by remember { mutableStateOf<String?>(null) }
     var isSubmitting by remember { mutableStateOf(false) }
+    var selectedCoverBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var selectedCoverFileName by remember { mutableStateOf<String?>(null) }
+
+    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val contentResolver = context.contentResolver
+            val bytes = withContext(Dispatchers.IO) {
+                contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            }
+            if (bytes == null) {
+                Toast.makeText(context, "Görsel okunamadı.", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+
+            selectedCoverBytes = bytes
+            selectedCoverFileName = uri.lastPathSegment?.substringAfterLast('/') ?: "event-cover.jpg"
+        }
+    }
 
     val categories = listOf("Futbol", "Voleybol", "Basketbol", "Tenis", "Masa Tenisi", "Sinema", "Kahve", "Date", "Yürüyüş")
     val isSportCategory = category in listOf("Futbol", "Voleybol", "Basketbol", "Tenis", "Masa Tenisi")
@@ -375,6 +400,35 @@ fun CreateEventScreen(
                         // ADIM 5: GÖZDEN GEÇİRME VE PAYLAŞMA
                         5 -> {
                             Text("Adım 5: Gözden Geçir & Paylaş", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+
+                            OutlinedCard(
+                                onClick = { coverPicker.launch("image/*") },
+                                shape = RoundedCornerShape(18.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                                colors = CardDefaults.outlinedCardColors(
+                                    containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.05f)
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(Icons.Default.Image, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("Kapak Görseli", fontWeight = FontWeight.Bold)
+                                        Text(
+                                            text = selectedCoverFileName ?: "İsteğe bağlı görsel seç",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                                        )
+                                    }
+                                    TextButton(onClick = { coverPicker.launch("image/*") }) {
+                                        Text(if (selectedCoverBytes == null) "Seç" else "Değiştir")
+                                    }
+                                }
+                            }
                             
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
@@ -551,10 +605,28 @@ fun CreateEventScreen(
                             isSubmitting = true
                             viewModel.createNewEvent(newEventObj) { result ->
                                 result.fold(
-                                    onSuccess = {
-                                        isSubmitting = false
-                                        Toast.makeText(context, "Etkinlik başarıyla yayında!", Toast.LENGTH_LONG).show()
-                                        onSuccessNav()
+                                    onSuccess = { createdEvent ->
+                                        val coverBytes = selectedCoverBytes
+                                        val coverFileName = selectedCoverFileName
+                                        if (coverBytes != null && coverFileName != null) {
+                                            viewModel.updateEventCover(createdEvent.id, coverBytes, coverFileName) { coverResult ->
+                                                isSubmitting = false
+                                                coverResult.onFailure { error ->
+                                                    Toast.makeText(
+                                                        context,
+                                                        "Etkinlik yayında, görsel yüklenemedi: ${error.message}",
+                                                        Toast.LENGTH_LONG
+                                                    ).show()
+                                                }.onSuccess {
+                                                    Toast.makeText(context, "Etkinlik başarıyla yayında!", Toast.LENGTH_LONG).show()
+                                                }
+                                                onSuccessNav()
+                                            }
+                                        } else {
+                                            isSubmitting = false
+                                            Toast.makeText(context, "Etkinlik başarıyla yayında!", Toast.LENGTH_LONG).show()
+                                            onSuccessNav()
+                                        }
                                     },
                                     onFailure = { error ->
                                         isSubmitting = false

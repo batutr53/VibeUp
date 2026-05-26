@@ -42,6 +42,11 @@ class CreateEventUseCase(private val repository: AppRepository) {
     suspend operator fun invoke(event: Event): Result<Event> = repository.createEvent(event)
 }
 
+class UpdateEventCoverUseCase(private val repository: AppRepository) {
+    suspend operator fun invoke(eventId: String, byteArray: ByteArray, fileName: String): Result<Event> =
+        repository.updateEventCover(eventId, byteArray, fileName)
+}
+
 class JoinEventUseCase(private val repository: AppRepository) {
     suspend operator fun invoke(eventId: String, userId: String): Result<Event> =
         repository.joinEvent(eventId, userId)

@@ -342,6 +342,28 @@ class AppRepositoryImpl(
         }
     }
 
+    override suspend fun updateEventCover(eventId: String, byteArray: ByteArray, fileName: String): Result<Event> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+
+        return try {
+            val requestFile = byteArray.toRequestBody("image/*".toMediaType())
+            val body = MultipartBody.Part.createFormData("file", fileName, requestFile)
+            val response = apiService.uploadEventCover(eventId, body)
+
+            if (response.success && response.data != null) {
+                val updatedEvent = response.data.toDomain()
+                _eventsState.update { list ->
+                    list.map { if (it.id == eventId) updatedEvent else it }
+                }
+                Result.success(updatedEvent)
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Etkinlik görseli güncellenemedi.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
     override suspend fun joinEvent(eventId: String, userId: String): Result<Event> {
         if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
 
