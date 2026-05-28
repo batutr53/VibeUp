@@ -10,6 +10,11 @@ namespace VibeUp.Api.Controllers;
 [Route("api/events")]
 public sealed class EventsController : BaseApiController
 {
+    public sealed class EventCoverUploadForm
+    {
+        public IFormFile File { get; set; } = default!;
+    }
+
     private readonly IEventService _eventService;
 
     public EventsController(IEventService eventService)
@@ -38,8 +43,9 @@ public sealed class EventsController : BaseApiController
     [Authorize]
     [HttpPost("{id:guid}/cover")]
     [Consumes("multipart/form-data")]
-    public async Task<ActionResult<ApiResponse<EventDetailResponse>>> UploadCover(Guid id, [FromForm] IFormFile file, CancellationToken cancellationToken)
+    public async Task<ActionResult<ApiResponse<EventDetailResponse>>> UploadCover(Guid id, [FromForm] EventCoverUploadForm request, CancellationToken cancellationToken)
     {
+        var file = request.File;
         if (file.Length == 0)
         {
             return BadRequest(ApiResponse<EventDetailResponse>.Fail("Dosya bos olamaz."));

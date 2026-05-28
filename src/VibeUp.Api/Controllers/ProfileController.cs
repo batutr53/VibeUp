@@ -11,6 +11,11 @@ namespace VibeUp.Api.Controllers;
 [Route("api/profile")]
 public sealed class ProfileController : BaseApiController
 {
+    public sealed class ProfileImageUploadForm
+    {
+        public IFormFile File { get; set; } = default!;
+    }
+
     private readonly IProfileService _profileService;
 
     public ProfileController(IProfileService profileService)
@@ -27,15 +32,19 @@ public sealed class ProfileController : BaseApiController
         => OkResponse(await _profileService.UpdateMyProfileAsync(request, cancellationToken), "Profil guncellendi");
 
     [HttpPost("avatar")]
-    public async Task<ActionResult<ApiResponse<UserResponse>>> UpdateAvatar(IFormFile file, CancellationToken cancellationToken)
+    [Consumes("multipart/form-data")]
+    public async Task<ActionResult<ApiResponse<UserResponse>>> UpdateAvatar([FromForm] ProfileImageUploadForm request, CancellationToken cancellationToken)
     {
+        var file = request.File;
         using var stream = file.OpenReadStream();
         return OkResponse(await _profileService.UpdateAvatarAsync(stream, file.FileName, file.ContentType, cancellationToken), "Profil fotografi guncellendi");
     }
 
     [HttpPost("cover")]
-    public async Task<ActionResult<ApiResponse<UserResponse>>> UpdateCover(IFormFile file, CancellationToken cancellationToken)
+    [Consumes("multipart/form-data")]
+    public async Task<ActionResult<ApiResponse<UserResponse>>> UpdateCover([FromForm] ProfileImageUploadForm request, CancellationToken cancellationToken)
     {
+        var file = request.File;
         using var stream = file.OpenReadStream();
         return OkResponse(await _profileService.UpdateCoverAsync(stream, file.FileName, file.ContentType, cancellationToken), "Kapak fotografi guncellendi");
     }
