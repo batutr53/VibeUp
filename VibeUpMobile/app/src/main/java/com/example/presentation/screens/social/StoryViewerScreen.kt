@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -21,9 +22,12 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Mood
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -41,7 +45,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.domain.model.Story
@@ -58,6 +64,7 @@ fun StoryViewerScreen(
     var reply by remember { mutableStateOf("") }
     var isLoading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
+    var isReplying by remember { mutableStateOf(false) }
 
     LaunchedEffect(storyId) {
         viewModel.getStoryById(storyId).fold(
@@ -80,18 +87,11 @@ fun StoryViewerScreen(
             error != null -> Text(error.orEmpty(), color = Color.White, modifier = Modifier.align(Alignment.Center))
             story != null -> {
                 val current = story!!
-                if (!current.mediaUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = current.mediaUrl,
-                        contentDescription = current.text,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
+                StoryMediaSurface(story = current, modifier = Modifier.fillMaxSize())
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.72f), Color.Transparent, Color.Black.copy(alpha = 0.82f))))
+                        .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.70f), Color.Transparent, Color.Black.copy(alpha = 0.86f))))
                 )
                 Column(
                     modifier = Modifier
@@ -99,6 +99,13 @@ fun StoryViewerScreen(
                         .statusBarsPadding()
                         .padding(18.dp)
                 ) {
+                    LinearProgressIndicator(
+                        progress = { 0.72f },
+                        color = Color.White,
+                        trackColor = Color.White.copy(alpha = 0.22f),
+                        modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(999.dp))
+                    )
+                    Spacer(Modifier.height(14.dp))
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         AsyncImage(
                             model = current.authorAvatarUrl,
@@ -117,15 +124,25 @@ fun StoryViewerScreen(
                     }
                 }
                 if (current.text.isNotBlank()) {
-                    Text(
-                        text = current.text,
-                        color = Color.White,
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.ExtraBold,
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = Color.Black.copy(alpha = if (current.mediaUrl.isNullOrBlank()) 0.18f else 0.34f),
+                        contentColor = Color.White,
                         modifier = Modifier
-                            .align(Alignment.Center)
-                            .padding(horizontal = 28.dp)
-                    )
+                            .align(if (current.mediaUrl.isNullOrBlank()) Alignment.Center else Alignment.BottomStart)
+                            .padding(
+                                start = 22.dp,
+                                end = 22.dp,
+                                bottom = if (current.mediaUrl.isNullOrBlank()) 0.dp else 144.dp
+                            )
+                    ) {
+                        Text(
+                            text = current.text,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                        )
+                    }
                 }
                 Column(
                     modifier = Modifier
@@ -142,33 +159,74 @@ fun StoryViewerScreen(
                             viewModel.reactStory(storyId, "Wow") { it.onSuccess { story = it } }
                         }
                     }
-                    OutlinedTextField(
-                        value = reply,
-                        onValueChange = { reply = it },
-                        placeholder = { Text("Cevap yaz...", color = Color.White.copy(alpha = 0.65f)) },
-                        trailingIcon = {
-                            IconButton(onClick = {
-                                val text = reply.trim()
-                                if (text.isBlank()) return@IconButton
-                                viewModel.replyStory(storyId, text) { result ->
-                                    result.fold(
-                                        onSuccess = {
-                                            reply = ""
-                                            Toast.makeText(context, "Cevap özel sohbete gönderildi.", Toast.LENGTH_SHORT).show()
-                                        },
-                                        onFailure = { Toast.makeText(context, it.message, Toast.LENGTH_SHORT).show() }
-                                    )
-                                }
-                            }) {
-                                Icon(Icons.Default.Send, contentDescription = "Gönder", tint = Color.White)
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = Color.White.copy(alpha = 0.14f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = reply,
+                                onValueChange = { if (it.length <= 600) reply = it },
+                                placeholder = { Text("Cevap yaz...", color = Color.White.copy(alpha = 0.65f)) },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(18.dp),
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                                keyboardActions = KeyboardActions(onSend = {
+                                    sendStoryReply(reply, storyId, viewModel, context, onStart = { isReplying = true }, onFinish = { ok ->
+                                        isReplying = false
+                                        if (ok) reply = ""
+                                    })
+                                })
+                            )
+                            Spacer(Modifier.size(8.dp))
+                            Button(
+                                enabled = reply.isNotBlank() && !isReplying,
+                                onClick = {
+                                    sendStoryReply(reply, storyId, viewModel, context, onStart = { isReplying = true }, onFinish = { ok ->
+                                        isReplying = false
+                                        if (ok) reply = ""
+                                    })
+                                },
+                                shape = RoundedCornerShape(16.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black)
+                            ) {
+                                Icon(Icons.Default.Send, contentDescription = "Gönder", modifier = Modifier.size(18.dp))
                             }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp)
-                    )
+                        }
+                    }
                 }
             }
         }
+    }
+}
+
+private fun sendStoryReply(
+    reply: String,
+    storyId: String,
+    viewModel: AppViewModel,
+    context: android.content.Context,
+    onStart: () -> Unit,
+    onFinish: (Boolean) -> Unit
+) {
+    val text = reply.trim()
+    if (text.isBlank()) return
+    onStart()
+    viewModel.replyStory(storyId, text) { result ->
+        result.fold(
+            onSuccess = {
+                Toast.makeText(context, "Cevap özel sohbete gönderildi.", Toast.LENGTH_SHORT).show()
+                onFinish(true)
+            },
+            onFailure = {
+                Toast.makeText(context, it.message, Toast.LENGTH_SHORT).show()
+                onFinish(false)
+            }
+        )
     }
 }
 

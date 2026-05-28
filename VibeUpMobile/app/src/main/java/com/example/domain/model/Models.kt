@@ -3,12 +3,26 @@ package com.example.domain.model
 data class User(
     val id: String,
     val fullName: String,
+    val firstName: String = "",
+    val lastName: String = "",
+    val username: String = "",
     val email: String,
     val phone: String,
     val avatarUrl: String,
     val coverImageUrl: String = "",
     val bio: String = "",
+    val birthDate: String = "",
+    val city: String = "",
+    val district: String = "",
+    val gender: String = "",
     val interests: List<String> = emptyList(),
+    val activityPreferences: List<String> = emptyList(),
+    val purposePreferences: List<String> = emptyList(),
+    val socialLinks: Map<String, String> = emptyMap(),
+    val isEmailVerified: Boolean = false,
+    val isPhoneVerified: Boolean = false,
+    val isOnboardingCompleted: Boolean = true,
+    val profileCompletionPercent: Int = 100,
     val trustScore: Int, // e.g., 98/100
     val rating: Double,  // e.g., 4.9
     val joinedEventCount: Int,
@@ -37,6 +51,13 @@ data class SocialPostMedia(
     val type: String,
     val url: String,
     val thumbnailUrl: String? = null
+)
+
+data class SocialMediaUpload(
+    val url: String,
+    val type: String,
+    val thumbnailUrl: String? = null,
+    val contentType: String
 )
 
 data class SocialPost(
@@ -69,6 +90,14 @@ data class PostComment(
     val text: String,
     val parentCommentId: String? = null,
     val createdAt: String
+)
+
+data class PostLikeUser(
+    val userId: String,
+    val fullName: String,
+    val avatarUrl: String? = null,
+    val relationshipStatus: String = "None",
+    val likedAt: String
 )
 
 data class Story(

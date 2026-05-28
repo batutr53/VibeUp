@@ -10,13 +10,36 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
     {
         builder.HasIndex(x => x.Email).IsUnique();
         builder.HasIndex(x => x.Phone).IsUnique();
+        builder.HasIndex(x => x.Username).IsUnique();
         builder.Property(x => x.FullName).HasMaxLength(150).IsRequired();
-        builder.Property(x => x.Email).HasMaxLength(200).IsRequired();
-        builder.Property(x => x.Phone).HasMaxLength(20).IsRequired();
+        builder.Property(x => x.FirstName).HasMaxLength(80);
+        builder.Property(x => x.LastName).HasMaxLength(80);
+        builder.Property(x => x.Username).HasMaxLength(30);
+        builder.Property(x => x.Email).HasMaxLength(200);
+        builder.Property(x => x.Phone).HasMaxLength(20);
         builder.Property(x => x.PasswordHash).IsRequired();
+        builder.Property(x => x.AvatarUrl).HasMaxLength(500);
         builder.Property(x => x.CoverImageUrl).HasMaxLength(500);
         builder.Property(x => x.Bio).HasMaxLength(500);
+        builder.Property(x => x.City).HasMaxLength(100);
+        builder.Property(x => x.District).HasMaxLength(100);
+        builder.Property(x => x.Gender).HasMaxLength(40);
         builder.Property(x => x.Interests).HasMaxLength(1000);
+        builder.Property(x => x.ActivityPreferences).HasMaxLength(1000);
+        builder.Property(x => x.PurposePreferences).HasMaxLength(1000);
+        builder.Property(x => x.SocialLinks).HasMaxLength(1000);
+    }
+}
+
+public sealed class UserVerificationCodeConfiguration : IEntityTypeConfiguration<UserVerificationCode>
+{
+    public void Configure(EntityTypeBuilder<UserVerificationCode> builder)
+    {
+        builder.HasIndex(x => new { x.UserId, x.Channel, x.ConsumedAt });
+        builder.Property(x => x.Channel).HasMaxLength(20).IsRequired();
+        builder.Property(x => x.Target).HasMaxLength(200).IsRequired();
+        builder.Property(x => x.CodeHash).HasMaxLength(128).IsRequired();
+        builder.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
     }
 }
 

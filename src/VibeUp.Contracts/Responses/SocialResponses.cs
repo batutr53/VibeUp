@@ -29,6 +29,14 @@ public sealed class PostMediaResponse
     public int DisplayOrder { get; set; }
 }
 
+public sealed class SocialMediaUploadResponse
+{
+    public string Url { get; set; } = string.Empty;
+    public string Type { get; set; } = "Image";
+    public string? ThumbnailUrl { get; set; }
+    public string ContentType { get; set; } = string.Empty;
+}
+
 public sealed class PostCommentResponse
 {
     public Guid Id { get; set; }
@@ -39,6 +47,15 @@ public sealed class PostCommentResponse
     public string Text { get; set; } = string.Empty;
     public Guid? ParentCommentId { get; set; }
     public DateTime CreatedAt { get; set; }
+}
+
+public sealed class PostLikeUserResponse
+{
+    public Guid UserId { get; set; }
+    public string FullName { get; set; } = string.Empty;
+    public string? AvatarUrl { get; set; }
+    public string RelationshipStatus { get; set; } = "None";
+    public DateTime LikedAt { get; set; }
 }
 
 public sealed class PostResponse

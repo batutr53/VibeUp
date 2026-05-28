@@ -55,6 +55,7 @@ import com.example.presentation.screens.social.PrivacySettingsScreen
 import com.example.presentation.screens.social.NotificationsScreen
 import com.example.presentation.screens.social.ReportScreen
 import com.example.presentation.screens.social.ShareToChatScreen
+import com.example.presentation.screens.social.SocialFeedScreen
 import com.example.presentation.screens.social.StoryViewerScreen
 import com.example.presentation.screens.social.UserProfileScreen
 import com.example.presentation.screens.reservation.ReservationScreen
@@ -140,6 +141,7 @@ fun MainAppContainer(viewModel: AppViewModel) {
         val shouldRefresh = routeKey in setOf(
             Screen.Home.route,
             Screen.Discover.route,
+            Screen.SocialFeed.route,
             Screen.Chats.route,
             Screen.Teams.route,
             Screen.Venues.route,
@@ -159,6 +161,7 @@ fun MainAppContainer(viewModel: AppViewModel) {
     val navigationItems = listOf(
         BottomNavItem("Ana Sayfa", Screen.Home.route, Icons.Default.Home, Icons.Outlined.Home),
         BottomNavItem("Keşfet", Screen.Discover.route, Icons.Default.Explore, Icons.Outlined.Explore),
+        BottomNavItem("Akış", Screen.SocialFeed.route, Icons.Default.DynamicFeed, Icons.Outlined.DynamicFeed),
         BottomNavItem("Sohbetler", Screen.Chats.route, Icons.Default.Chat, Icons.Outlined.Chat),
         BottomNavItem("Sahalar", Screen.Venues.route, Icons.Default.Map, Icons.Outlined.Map),
         BottomNavItem("Profil", Screen.Profile.route, Icons.Default.Person, Icons.Outlined.Person)
@@ -168,6 +171,7 @@ fun MainAppContainer(viewModel: AppViewModel) {
     val showBottomBar = remember(currentRoute) {
                 currentRoute == Screen.Home.route ||
                 currentRoute.startsWith(Screen.Discover.route) ||
+                currentRoute == Screen.SocialFeed.route ||
                 currentRoute == Screen.Teams.route ||
                 currentRoute == Screen.Venues.route ||
                 currentRoute == Screen.Profile.route ||
@@ -179,9 +183,9 @@ fun MainAppContainer(viewModel: AppViewModel) {
         floatingActionButton = {
             if (showBottomBar && currentRoute != Screen.CreateEvent.route) {
                 ExtendedFloatingActionButton(
-                    onClick = { navController.navigate(Screen.CreateEvent.route) },
-                    icon = { Icon(Icons.Default.Add, contentDescription = "Etkinlik Oluştur") },
-                    text = { Text("Etkinlik Oluştur", fontWeight = FontWeight.Bold) }
+                    onClick = { navController.navigate(if (currentRoute == Screen.SocialFeed.route) Screen.CreatePost.route else Screen.CreateEvent.route) },
+                    icon = { Icon(Icons.Default.Add, contentDescription = if (currentRoute == Screen.SocialFeed.route) "Gönderi Paylaş" else "Etkinlik Oluştur") },
+                    text = { Text(if (currentRoute == Screen.SocialFeed.route) "Paylaş" else "Etkinlik Oluştur", fontWeight = FontWeight.Bold) }
                 )
             }
         },
@@ -339,7 +343,24 @@ fun AppNavigationHost(
                 },
                 onClubsClick = {
                     navController.navigate(Screen.Clubs.route)
+                },
+                onCompleteProfileClick = {
+                    navController.navigate(Screen.Profile.route) {
+                        launchSingleTop = true
+                    }
                 }
+            )
+        }
+
+        composable(Screen.SocialFeed.route) {
+            SocialFeedScreen(
+                viewModel = viewModel,
+                onPostClick = { postId -> navController.navigate(Screen.PostDetail.createRoute(postId)) },
+                onStoryClick = { storyId -> navController.navigate(Screen.StoryViewer.createRoute(storyId)) },
+                onAuthorClick = { userId -> navController.navigate(Screen.UserProfile.createRoute(userId)) },
+                onSharePost = { postId -> navController.navigate(Screen.ShareToChat.createRoute("post", postId)) },
+                onCreatePost = { navController.navigate(Screen.CreatePost.route) },
+                onCreateStory = { navController.navigate(Screen.CreateStory.route) }
             )
         }
 

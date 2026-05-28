@@ -365,11 +365,15 @@ public sealed class SocialService : ServiceBase, ISocialService
         return users.Select(x => SocialMapping.ToUserResponse(x, relationshipStatus: "Blocked", isBlockedByCurrentUser: true)).ToList();
     }
 
-    public async Task<PagedResult<PostResponse>> GetFeedAsync(int page, int pageSize, CancellationToken cancellationToken = default)
+    public async Task<PagedResult<PostResponse>> GetFeedAsync(int page, int pageSize, string scope = "network", CancellationToken cancellationToken = default)
     {
         var currentUserId = RequireUserId(_currentUserService);
         var followingIds = _follows.Query()
             .Where(x => x.FollowerUserId == currentUserId && x.Status == FollowStatus.Accepted)
+            .Select(x => x.FollowingUserId);
+        var friendIds = _follows.Query()
+            .Where(x => x.FollowerUserId == currentUserId && x.Status == FollowStatus.Accepted &&
+                _follows.Query().Any(r => r.FollowerUserId == x.FollowingUserId && r.FollowingUserId == currentUserId && r.Status == FollowStatus.Accepted))
             .Select(x => x.FollowingUserId);
         var blockedIds = BlockedIds(currentUserId);
         var joinedEventIds = _chatMembers.Query()
@@ -382,8 +386,14 @@ public sealed class SocialService : ServiceBase, ISocialService
             .Include(x => x.Event)
             .Include(x => x.Club)
             .Include(x => x.Media)
-            .Where(x => !blockedIds.Contains(x.AuthorUserId) &&
-                (x.AuthorUserId == currentUserId || followingIds.Contains(x.AuthorUserId) || (x.ClubId.HasValue && clubIds.Contains(x.ClubId.Value)) || (x.EventId.HasValue && joinedEventIds.Contains(x.EventId.Value))));
+            .Where(x => !blockedIds.Contains(x.AuthorUserId));
+
+        query = scope.ToLowerInvariant() switch
+        {
+            "everyone" or "all" => query,
+            "friends" => query.Where(x => x.AuthorUserId == currentUserId || friendIds.Contains(x.AuthorUserId)),
+            _ => query.Where(x => x.AuthorUserId == currentUserId || followingIds.Contains(x.AuthorUserId) || (x.ClubId.HasValue && clubIds.Contains(x.ClubId.Value)) || (x.EventId.HasValue && joinedEventIds.Contains(x.EventId.Value)))
+        };
 
         var raw = await query.OrderByDescending(x =>
                 followingIds.Contains(x.AuthorUserId) && _follows.Query().Any(f => f.FollowerUserId == x.AuthorUserId && f.FollowingUserId == currentUserId && f.Status == FollowStatus.Accepted)
@@ -468,6 +478,35 @@ public sealed class SocialService : ServiceBase, ISocialService
         }).ToList();
 
         return new PagedResult<PostCommentResponse> { Items = items, Page = page, PageSize = pageSize, TotalCount = await query.CountAsync(cancellationToken) };
+    }
+
+    public async Task<PagedResult<PostLikeUserResponse>> GetPostLikesAsync(Guid postId, int page, int pageSize, CancellationToken cancellationToken = default)
+    {
+        var currentUserId = RequireUserId(_currentUserService);
+        var post = await LoadPostAsync(postId, cancellationToken);
+        await EnsureCanViewPostAsync(currentUserId, post, cancellationToken);
+        var blockedIds = BlockedIds(currentUserId);
+
+        var query = _postLikes.Query().AsNoTracking()
+            .Include(x => x.User)
+            .Where(x => x.PostId == postId && !blockedIds.Contains(x.UserId))
+            .OrderByDescending(x => x.CreatedAt);
+
+        var likes = await query.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken);
+        var items = new List<PostLikeUserResponse>();
+        foreach (var like in likes)
+        {
+            items.Add(new PostLikeUserResponse
+            {
+                UserId = like.UserId,
+                FullName = like.User.FullName,
+                AvatarUrl = like.User.AvatarUrl,
+                RelationshipStatus = like.UserId == currentUserId ? "Self" : await _socialGraph.GetRelationshipStatusAsync(currentUserId, like.UserId, cancellationToken),
+                LikedAt = like.CreatedAt
+            });
+        }
+
+        return new PagedResult<PostLikeUserResponse> { Items = items, Page = page, PageSize = pageSize, TotalCount = await query.CountAsync(cancellationToken) };
     }
 
     public async Task<PostResponse> CreatePostAsync(CreatePostRequest request, CancellationToken cancellationToken = default)

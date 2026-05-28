@@ -23,6 +23,21 @@ public sealed class AuthController : BaseApiController
     public async Task<ActionResult<ApiResponse<AuthResponse>>> Register([FromBody] RegisterRequest request, CancellationToken cancellationToken)
         => CreatedResponse(await _authService.RegisterAsync(request, cancellationToken), "Kayit basarili");
 
+    [HttpPost("verify-code")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(ApiResponse<AuthResponse>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ApiResponse<AuthResponse>>> VerifyCode([FromBody] VerifyCodeRequest request, CancellationToken cancellationToken)
+        => OkResponse(await _authService.VerifyCodeAsync(request, cancellationToken), "Dogrulama basarili");
+
+    [HttpPost("resend-code")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(ApiResponse<object?>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ApiResponse<object?>>> ResendCode([FromBody] ResendCodeRequest request, CancellationToken cancellationToken)
+    {
+        await _authService.ResendCodeAsync(request, cancellationToken);
+        return OkResponse<object?>(null, "Dogrulama kodu tekrar gonderildi");
+    }
+
     [HttpPost("login")]
     [AllowAnonymous]
     [ProducesResponseType(typeof(ApiResponse<AuthResponse>), StatusCodes.Status200OK)]

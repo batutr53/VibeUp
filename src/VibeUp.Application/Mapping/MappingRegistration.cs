@@ -11,6 +11,10 @@ public static class MappingRegistration
     {
         config.NewConfig<User, UserResponse>()
             .Map(dest => dest.Interests, src => SocialMapping.SplitInterests(src.Interests))
+            .Map(dest => dest.ActivityPreferences, src => SocialMapping.SplitInterests(src.ActivityPreferences))
+            .Map(dest => dest.PurposePreferences, src => SocialMapping.SplitInterests(src.PurposePreferences))
+            .Map(dest => dest.SocialLinks, src => SocialMapping.SplitSocialLinks(src.SocialLinks))
+            .Map(dest => dest.ProfileCompletionPercent, src => SocialMapping.CalculateProfileCompletion(src))
             .Map(dest => dest.Role, src => src.Role.ToString());
         config.NewConfig<Category, CategoryResponse>()
             .Map(dest => dest.Type, src => src.Type.ToString());

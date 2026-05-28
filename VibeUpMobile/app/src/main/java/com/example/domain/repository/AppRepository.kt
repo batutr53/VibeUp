@@ -8,7 +8,14 @@ interface AppRepository {
     // Session / Auth
     val currentUserState: StateFlow<User?>
     suspend fun login(emailOrPhone: String, password: String): Result<User>
-    suspend fun register(fullName: String, email: String, phone: String, password: String): Result<User>
+    suspend fun register(firstName: String, lastName: String, email: String, phone: String, password: String, confirmPassword: String, acceptTerms: Boolean): Result<User>
+    suspend fun verifyCode(emailOrPhone: String, code: String): Result<User>
+    suspend fun resendCode(emailOrPhone: String): Result<Unit>
+    suspend fun checkUsername(username: String): Result<Boolean>
+    suspend fun updateBasicProfile(username: String, birthDate: String, city: String, district: String?, avatarUrl: String? = null, bio: String? = null): Result<User>
+    suspend fun updateOnboardingInterests(interests: List<String>, activityPreferences: List<String> = emptyList()): Result<User>
+    suspend fun updateOnboardingPreferences(purposes: List<String>): Result<User>
+    suspend fun completeOnboarding(completed: Boolean = true): Result<Unit>
     suspend fun logout(): Result<Unit>
     suspend fun updateProfile(user: User): Result<Unit>
     suspend fun updateAvatar(byteArray: ByteArray, fileName: String): Result<User>
@@ -40,9 +47,11 @@ interface AppRepository {
     val notificationsState: StateFlow<List<AppNotification>>
     suspend fun refreshSocial(): Result<Unit>
     suspend fun loadMoreSocialFeed(): Result<Unit>
+    suspend fun getSocialFeed(scope: String, page: Int = 1, pageSize: Int = 20): Result<List<SocialPost>>
     suspend fun getUserPosts(userId: String, page: Int = 1, pageSize: Int = 30): Result<List<SocialPost>>
     suspend fun getPostById(postId: String): Result<SocialPost>
     suspend fun getPostComments(postId: String): Result<List<PostComment>>
+    suspend fun getPostLikes(postId: String): Result<List<PostLikeUser>>
     suspend fun commentPost(postId: String, text: String): Result<PostComment>
     suspend fun getStoryById(storyId: String): Result<Story>
     suspend fun viewStory(storyId: String): Result<Story>
@@ -59,9 +68,11 @@ interface AppRepository {
     suspend fun refreshNotifications(): Result<Unit>
     suspend fun markNotificationAsRead(notificationId: String): Result<Unit>
     suspend fun createComplaint(targetType: String, targetId: String, reason: String, description: String): Result<Complaint>
-    suspend fun createPost(text: String, visibility: String = "Public"): Result<SocialPost>
-    suspend fun createStory(text: String, visibility: String = "Public"): Result<Story>
+    suspend fun uploadSocialMedia(byteArray: ByteArray, fileName: String, contentType: String): Result<SocialMediaUpload>
+    suspend fun createPost(text: String, visibility: String = "Public", media: SocialMediaUpload? = null): Result<SocialPost>
+    suspend fun createStory(text: String, visibility: String = "Public", media: SocialMediaUpload? = null): Result<Story>
     suspend fun likePost(postId: String, liked: Boolean): Result<SocialPost>
+    suspend fun savePost(postId: String, saved: Boolean): Result<SocialPost>
     suspend fun followUser(userId: String): Result<Unit>
     suspend fun unfollowUser(userId: String): Result<Unit>
     suspend fun blockUser(userId: String, reason: String? = null): Result<Unit>

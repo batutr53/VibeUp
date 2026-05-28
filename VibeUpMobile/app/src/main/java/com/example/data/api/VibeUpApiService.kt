@@ -8,6 +8,7 @@ import com.example.domain.model.EventParticipantSummary
 import com.example.domain.model.EventInvitation
 import com.example.domain.model.FollowRequest
 import com.example.domain.model.PostComment
+import com.example.domain.model.PostLikeUser
 import com.example.domain.model.Reservation
 import com.example.domain.model.SportDetails
 import com.example.domain.model.SocialPost
@@ -42,6 +43,12 @@ interface VibeUpApiService {
     @POST("api/auth/register")
     suspend fun register(@Body request: RegisterRequestDto): ApiResponse<AuthResponseDto>
 
+    @POST("api/auth/verify-code")
+    suspend fun verifyCode(@Body request: VerifyCodeRequestDto): ApiResponse<AuthResponseDto>
+
+    @POST("api/auth/resend-code")
+    suspend fun resendCode(@Body request: ResendCodeRequestDto): ApiResponse<Any?>
+
     @POST("api/auth/login")
     suspend fun login(@Body request: LoginRequestDto): ApiResponse<AuthResponseDto>
 
@@ -53,6 +60,24 @@ interface VibeUpApiService {
 
     @GET("api/auth/me")
     suspend fun getCurrentUser(): ApiResponse<UserResponseDto>
+
+    @GET("api/users/check-username")
+    suspend fun checkUsername(@Query("username") username: String): ApiResponse<CheckUsernameResponseDto>
+
+    @GET("api/users/me/onboarding")
+    suspend fun getOnboarding(): ApiResponse<OnboardingStatusResponseDto>
+
+    @PUT("api/users/me/profile/basic")
+    suspend fun updateBasicProfile(@Body request: UpdateBasicProfileRequestDto): ApiResponse<UserResponseDto>
+
+    @PUT("api/users/me/interests")
+    suspend fun updateInterests(@Body request: UpdateInterestsRequestDto): ApiResponse<UserResponseDto>
+
+    @PUT("api/users/me/preferences")
+    suspend fun updatePreferences(@Body request: UpdatePreferencesRequestDto): ApiResponse<UserResponseDto>
+
+    @PUT("api/users/me/onboarding/complete")
+    suspend fun completeOnboarding(@Body request: OnboardingCompleteRequestDto): ApiResponse<OnboardingStatusResponseDto>
 
     @GET("api/categories")
     suspend fun getCategories(): ApiResponse<List<CategoryResponseDto>>
@@ -218,8 +243,15 @@ interface VibeUpApiService {
     @GET("api/social/feed")
     suspend fun getSocialFeed(
         @Query("page") page: Int = 1,
-        @Query("pageSize") pageSize: Int = 20
+        @Query("pageSize") pageSize: Int = 20,
+        @Query("scope") scope: String = "network"
     ): ApiResponse<PagedResponseDto<PostResponseDto>>
+
+    @Multipart
+    @POST("api/social/media")
+    suspend fun uploadSocialMedia(
+        @Part file: MultipartBody.Part
+    ): ApiResponse<SocialMediaUploadResponseDto>
 
     @GET("api/social/users/{userId}/posts")
     suspend fun getUserPosts(
@@ -259,6 +291,13 @@ interface VibeUpApiService {
         @Query("pageSize") pageSize: Int = 30
     ): ApiResponse<PagedResponseDto<PostCommentResponseDto>>
 
+    @GET("api/social/posts/{postId}/likes")
+    suspend fun getPostLikes(
+        @Path("postId") postId: String,
+        @Query("page") page: Int = 1,
+        @Query("pageSize") pageSize: Int = 50
+    ): ApiResponse<PagedResponseDto<PostLikeUserResponseDto>>
+
     @POST("api/social/posts/{postId}/comments")
     suspend fun commentPost(@Path("postId") postId: String, @Body request: CreatePostCommentRequestDto): ApiResponse<PostCommentResponseDto>
 
@@ -267,6 +306,12 @@ interface VibeUpApiService {
 
     @DELETE("api/social/posts/{postId}/like")
     suspend fun unlikePost(@Path("postId") postId: String): ApiResponse<PostResponseDto>
+
+    @POST("api/social/posts/{postId}/save")
+    suspend fun savePost(@Path("postId") postId: String): ApiResponse<PostResponseDto>
+
+    @DELETE("api/social/posts/{postId}/save")
+    suspend fun unsavePost(@Path("postId") postId: String): ApiResponse<PostResponseDto>
 
     @POST("api/social/users/{userId}/follow")
     suspend fun followUser(@Path("userId") userId: String): ApiResponse<RelationshipResponseDto>
@@ -442,9 +487,23 @@ data class PagedResponseDto<T>(
 
 data class RegisterRequestDto(
     val fullName: String,
+    val firstName: String = "",
+    val lastName: String = "",
     val email: String,
     val phone: String,
-    val password: String
+    val password: String,
+    val confirmPassword: String = password,
+    val acceptTerms: Boolean = true,
+    val acceptKvkk: Boolean = true
+)
+
+data class VerifyCodeRequestDto(
+    val emailOrPhone: String,
+    val code: String
+)
+
+data class ResendCodeRequestDto(
+    val emailOrPhone: String
 )
 
 data class LoginRequestDto(
@@ -469,6 +528,46 @@ data class UpdateProfileRequestDto(
     val showPastEvents: Boolean = true,
     val showActiveEvents: Boolean = true,
     val messagePermission: String = "Everyone"
+)
+
+data class UpdateBasicProfileRequestDto(
+    val username: String,
+    val birthDate: String,
+    val city: String,
+    val district: String?,
+    val avatarUrl: String? = null,
+    val bio: String? = null,
+    val gender: String? = null,
+    val coverImageUrl: String? = null
+)
+
+data class UpdateInterestsRequestDto(
+    val interests: List<String>,
+    val activityPreferences: List<String> = emptyList()
+)
+
+data class UpdatePreferencesRequestDto(
+    val purposePreferences: List<String>,
+    val socialLinks: Map<String, String> = emptyMap()
+)
+
+data class OnboardingCompleteRequestDto(
+    val completed: Boolean = true
+)
+
+data class CheckUsernameResponseDto(
+    val username: String,
+    val isAvailable: Boolean,
+    val message: String?
+)
+
+data class OnboardingStatusResponseDto(
+    val isEmailVerified: Boolean,
+    val isPhoneVerified: Boolean,
+    val isOnboardingCompleted: Boolean,
+    val profileCompletionPercent: Int,
+    val missingFields: List<String>,
+    val user: UserResponseDto
 )
 
 data class UpdatePrivacySettingsRequestDto(
@@ -622,12 +721,26 @@ data class UserSummaryDto(
 data class UserResponseDto(
     val id: String,
     val fullName: String,
+    val firstName: String? = null,
+    val lastName: String? = null,
+    val username: String? = null,
     val email: String,
     val phone: String,
     val avatarUrl: String?,
     val coverImageUrl: String? = null,
     val bio: String? = null,
+    val birthDate: String? = null,
+    val city: String? = null,
+    val district: String? = null,
+    val gender: String? = null,
     val interests: List<String>? = null,
+    val activityPreferences: List<String>? = null,
+    val purposePreferences: List<String>? = null,
+    val socialLinks: Map<String, String>? = null,
+    val isEmailVerified: Boolean? = null,
+    val isPhoneVerified: Boolean? = null,
+    val isOnboardingCompleted: Boolean? = null,
+    val profileCompletionPercent: Int? = null,
     val trustScore: Int?,
     val rating: Double?,
     val joinedEventCount: Int?,
@@ -655,7 +768,9 @@ data class AuthResponseDto(
     val accessToken: String,
     val refreshToken: String,
     val expiresAt: String,
-    val user: UserResponseDto
+    val user: UserResponseDto,
+    val requiresVerification: Boolean? = null,
+    val verificationChannel: String? = null
 )
 
 data class CategoryResponseDto(
@@ -1038,6 +1153,13 @@ data class CreatePostMediaRequestDto(
     val thumbnailUrl: String? = null
 )
 
+data class SocialMediaUploadResponseDto(
+    val url: String,
+    val type: String,
+    val thumbnailUrl: String? = null,
+    val contentType: String
+)
+
 data class CreatePostCommentRequestDto(
     val text: String,
     val parentCommentId: String? = null
@@ -1112,6 +1234,14 @@ data class PostResponseDto(
     val createdAt: String
 )
 
+data class PostLikeUserResponseDto(
+    val userId: String,
+    val fullName: String,
+    val avatarUrl: String? = null,
+    val relationshipStatus: String,
+    val likedAt: String
+)
+
 data class StoryResponseDto(
     val id: String,
     val authorUserId: String,
@@ -1148,12 +1278,26 @@ data class ClubResponseDto(
 fun UserResponseDto.toDomain() = User(
     id = id,
     fullName = fullName,
+    firstName = firstName.orEmpty(),
+    lastName = lastName.orEmpty(),
+    username = username.orEmpty(),
     email = email,
     phone = phone,
     avatarUrl = ApiConfig.resolveMediaUrl(avatarUrl),
     coverImageUrl = ApiConfig.resolveMediaUrl(coverImageUrl),
     bio = bio.orEmpty(),
+    birthDate = birthDate.orEmpty(),
+    city = city.orEmpty(),
+    district = district.orEmpty(),
+    gender = gender.orEmpty(),
     interests = interests.orEmpty(),
+    activityPreferences = activityPreferences.orEmpty(),
+    purposePreferences = purposePreferences.orEmpty(),
+    socialLinks = socialLinks.orEmpty(),
+    isEmailVerified = isEmailVerified ?: false,
+    isPhoneVerified = isPhoneVerified ?: false,
+    isOnboardingCompleted = isOnboardingCompleted ?: true,
+    profileCompletionPercent = profileCompletionPercent ?: 100,
     trustScore = trustScore ?: 80,
     rating = rating ?: 0.0,
     joinedEventCount = joinedEventCount ?: 0,
@@ -1611,6 +1755,14 @@ fun PostCommentResponseDto.toDomain() = PostComment(
     text = text,
     parentCommentId = parentCommentId,
     createdAt = createdAt.toDisplayDateTime()
+)
+
+fun PostLikeUserResponseDto.toDomain() = PostLikeUser(
+    userId = userId,
+    fullName = fullName,
+    avatarUrl = ApiConfig.resolveNullableMediaUrl(avatarUrl),
+    relationshipStatus = relationshipStatus,
+    likedAt = likedAt.toDisplayDateTime()
 )
 
 fun FollowRequestResponseDto.toDomain() = FollowRequest(

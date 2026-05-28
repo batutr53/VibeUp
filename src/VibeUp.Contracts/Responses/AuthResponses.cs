@@ -4,12 +4,26 @@ public sealed class UserResponse
 {
     public Guid Id { get; set; }
     public string FullName { get; set; } = string.Empty;
+    public string FirstName { get; set; } = string.Empty;
+    public string LastName { get; set; } = string.Empty;
+    public string? Username { get; set; }
     public string Email { get; set; } = string.Empty;
     public string Phone { get; set; } = string.Empty;
     public string? AvatarUrl { get; set; }
     public string? CoverImageUrl { get; set; }
     public string? Bio { get; set; }
+    public DateOnly? BirthDate { get; set; }
+    public string City { get; set; } = string.Empty;
+    public string? District { get; set; }
+    public string? Gender { get; set; }
     public IReadOnlyCollection<string> Interests { get; set; } = Array.Empty<string>();
+    public IReadOnlyCollection<string> ActivityPreferences { get; set; } = Array.Empty<string>();
+    public IReadOnlyCollection<string> PurposePreferences { get; set; } = Array.Empty<string>();
+    public IReadOnlyDictionary<string, string> SocialLinks { get; set; } = new Dictionary<string, string>();
+    public bool IsEmailVerified { get; set; }
+    public bool IsPhoneVerified { get; set; }
+    public bool IsOnboardingCompleted { get; set; }
+    public int ProfileCompletionPercent { get; set; }
     public int TrustScore { get; set; }
     public decimal Rating { get; set; }
     public int JoinedEventCount { get; set; }
@@ -38,5 +52,24 @@ public sealed class AuthResponse
     public string AccessToken { get; set; } = string.Empty;
     public string RefreshToken { get; set; } = string.Empty;
     public DateTime ExpiresAt { get; set; }
+    public UserResponse User { get; set; } = new();
+    public bool RequiresVerification { get; set; }
+    public string VerificationChannel { get; set; } = string.Empty;
+}
+
+public sealed class CheckUsernameResponse
+{
+    public string Username { get; set; } = string.Empty;
+    public bool IsAvailable { get; set; }
+    public string? Message { get; set; }
+}
+
+public sealed class OnboardingStatusResponse
+{
+    public bool IsEmailVerified { get; set; }
+    public bool IsPhoneVerified { get; set; }
+    public bool IsOnboardingCompleted { get; set; }
+    public int ProfileCompletionPercent { get; set; }
+    public IReadOnlyCollection<string> MissingFields { get; set; } = Array.Empty<string>();
     public UserResponse User { get; set; } = new();
 }

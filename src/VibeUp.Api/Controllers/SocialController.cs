@@ -12,10 +12,17 @@ namespace VibeUp.Api.Controllers;
 public sealed class SocialController : BaseApiController
 {
     private readonly ISocialService _socialService;
+    private readonly IFileStorageService _fileStorageService;
 
-    public SocialController(ISocialService socialService)
+    public sealed class SocialMediaUploadForm
+    {
+        public IFormFile File { get; set; } = default!;
+    }
+
+    public SocialController(ISocialService socialService, IFileStorageService fileStorageService)
     {
         _socialService = socialService;
+        _fileStorageService = fileStorageService;
     }
 
     [HttpPost("users/{userId:guid}/follow")]
@@ -55,8 +62,41 @@ public sealed class SocialController : BaseApiController
         => OkResponse(await _socialService.GetBlockedUsersAsync(cancellationToken), "Engellenen kullanicilar getirildi");
 
     [HttpGet("feed")]
-    public async Task<ActionResult<ApiResponse<PagedResponse<PostResponse>>>> Feed([FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken cancellationToken = default)
-        => OkResponse((await _socialService.GetFeedAsync(page, pageSize, cancellationToken)).ToResponse(), "Feed getirildi");
+    public async Task<ActionResult<ApiResponse<PagedResponse<PostResponse>>>> Feed([FromQuery] int page = 1, [FromQuery] int pageSize = 20, [FromQuery] string scope = "network", CancellationToken cancellationToken = default)
+        => OkResponse((await _socialService.GetFeedAsync(page, pageSize, scope, cancellationToken)).ToResponse(), "Feed getirildi");
+
+    [HttpPost("media")]
+    [Consumes("multipart/form-data")]
+    public async Task<ActionResult<ApiResponse<SocialMediaUploadResponse>>> UploadMedia([FromForm] SocialMediaUploadForm request, CancellationToken cancellationToken)
+    {
+        var file = request.File;
+        if (file.Length == 0)
+        {
+            return BadRequest(ApiResponse<SocialMediaUploadResponse>.Fail("Dosya bos olamaz."));
+        }
+
+        var isImage = file.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase);
+        var isVideo = file.ContentType.StartsWith("video/", StringComparison.OrdinalIgnoreCase);
+        if (!isImage && !isVideo)
+        {
+            return BadRequest(ApiResponse<SocialMediaUploadResponse>.Fail("Sadece gorsel veya video yuklenebilir."));
+        }
+
+        var maxBytes = isVideo ? 50 * 1024 * 1024 : 10 * 1024 * 1024;
+        if (file.Length > maxBytes)
+        {
+            return BadRequest(ApiResponse<SocialMediaUploadResponse>.Fail(isVideo ? "Video boyutu 50 MB sinirini asamaz." : "Gorsel boyutu 10 MB sinirini asamaz."));
+        }
+
+        await using var stream = file.OpenReadStream();
+        var url = await _fileStorageService.SaveAsync(stream, file.FileName, isVideo ? "social/videos" : "social/images", file.ContentType, cancellationToken);
+        return OkResponse(new SocialMediaUploadResponse
+        {
+            Url = url ?? string.Empty,
+            Type = isVideo ? "Video" : "Image",
+            ContentType = file.ContentType
+        }, "Medya yuklendi");
+    }
 
     [HttpGet("users/{userId:guid}/posts")]
     [AllowAnonymous]
@@ -72,6 +112,10 @@ public sealed class SocialController : BaseApiController
     [AllowAnonymous]
     public async Task<ActionResult<ApiResponse<PagedResponse<PostCommentResponse>>>> PostComments(Guid postId, [FromQuery] int page = 1, [FromQuery] int pageSize = 30, CancellationToken cancellationToken = default)
         => OkResponse((await _socialService.GetPostCommentsAsync(postId, page, pageSize, cancellationToken)).ToResponse(), "Yorumlar getirildi");
+
+    [HttpGet("posts/{postId:guid}/likes")]
+    public async Task<ActionResult<ApiResponse<PagedResponse<PostLikeUserResponse>>>> PostLikes(Guid postId, [FromQuery] int page = 1, [FromQuery] int pageSize = 50, CancellationToken cancellationToken = default)
+        => OkResponse((await _socialService.GetPostLikesAsync(postId, page, pageSize, cancellationToken)).ToResponse(), "Begeniler getirildi");
 
     [HttpPost("posts")]
     public async Task<ActionResult<ApiResponse<PostResponse>>> CreatePost([FromBody] CreatePostRequest request, CancellationToken cancellationToken)

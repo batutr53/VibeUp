@@ -8,6 +8,8 @@ namespace VibeUp.Application.Abstractions;
 public interface IAuthService
 {
     Task<AuthResponse> RegisterAsync(RegisterRequest request, CancellationToken cancellationToken = default);
+    Task<AuthResponse> VerifyCodeAsync(VerifyCodeRequest request, CancellationToken cancellationToken = default);
+    Task ResendCodeAsync(ResendCodeRequest request, CancellationToken cancellationToken = default);
     Task<AuthResponse> LoginAsync(LoginRequest request, CancellationToken cancellationToken = default);
     Task<AuthResponse> RefreshTokenAsync(RefreshTokenRequest request, CancellationToken cancellationToken = default);
     Task LogoutAsync(RefreshTokenRequest request, CancellationToken cancellationToken = default);
@@ -23,6 +25,12 @@ public interface IProfileService
     Task<UserResponse> UpdatePrivacyAsync(UpdatePrivacySettingsRequest request, CancellationToken cancellationToken = default);
     Task<UserResponse> GetByIdAsync(Guid userId, CancellationToken cancellationToken = default);
     Task<PagedResult<UserResponse>> SearchAsync(string? query, int page, int pageSize, CancellationToken cancellationToken = default);
+    Task<CheckUsernameResponse> CheckUsernameAsync(string username, CancellationToken cancellationToken = default);
+    Task<OnboardingStatusResponse> GetOnboardingAsync(CancellationToken cancellationToken = default);
+    Task<UserResponse> UpdateBasicProfileAsync(UpdateBasicProfileRequest request, CancellationToken cancellationToken = default);
+    Task<UserResponse> UpdateInterestsAsync(UpdateInterestsRequest request, CancellationToken cancellationToken = default);
+    Task<UserResponse> UpdatePreferencesAsync(UpdatePreferencesRequest request, CancellationToken cancellationToken = default);
+    Task<OnboardingStatusResponse> CompleteOnboardingAsync(OnboardingCompleteRequest request, CancellationToken cancellationToken = default);
 }
 
 public interface ICategoryService
@@ -190,10 +198,11 @@ public interface ISocialService
     Task<RelationshipResponse> BlockAsync(Guid userId, BlockUserRequest request, CancellationToken cancellationToken = default);
     Task<RelationshipResponse> UnblockAsync(Guid userId, CancellationToken cancellationToken = default);
     Task<IReadOnlyCollection<UserResponse>> GetBlockedUsersAsync(CancellationToken cancellationToken = default);
-    Task<PagedResult<PostResponse>> GetFeedAsync(int page, int pageSize, CancellationToken cancellationToken = default);
+    Task<PagedResult<PostResponse>> GetFeedAsync(int page, int pageSize, string scope = "network", CancellationToken cancellationToken = default);
     Task<PagedResult<PostResponse>> GetUserPostsAsync(Guid userId, int page, int pageSize, CancellationToken cancellationToken = default);
     Task<PostResponse> GetPostByIdAsync(Guid postId, CancellationToken cancellationToken = default);
     Task<PagedResult<PostCommentResponse>> GetPostCommentsAsync(Guid postId, int page, int pageSize, CancellationToken cancellationToken = default);
+    Task<PagedResult<PostLikeUserResponse>> GetPostLikesAsync(Guid postId, int page, int pageSize, CancellationToken cancellationToken = default);
     Task<PostResponse> CreatePostAsync(CreatePostRequest request, CancellationToken cancellationToken = default);
     Task<PostResponse> LikePostAsync(Guid postId, CancellationToken cancellationToken = default);
     Task<PostResponse> UnlikePostAsync(Guid postId, CancellationToken cancellationToken = default);

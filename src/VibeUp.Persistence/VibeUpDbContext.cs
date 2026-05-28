@@ -21,6 +21,7 @@ public sealed class VibeUpDbContext : DbContext, IUnitOfWork
 
     public DbSet<User> Users => Set<User>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<UserVerificationCode> UserVerificationCodes => Set<UserVerificationCode>();
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Event> Events => Set<Event>();
     public DbSet<EventSportDetail> EventSportDetails => Set<EventSportDetail>();
@@ -106,6 +107,7 @@ public sealed class VibeUpDbContext : DbContext, IUnitOfWork
     private static void ApplySoftDeleteFilters(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<User>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<UserVerificationCode>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<Category>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<Event>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<EventSportDetail>().HasQueryFilter(x => !x.IsDeleted);

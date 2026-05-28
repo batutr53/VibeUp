@@ -143,20 +143,127 @@ class AppViewModel(
         }
     }
 
-    fun registerUser(fullName: String, email: String, phone: String, password: String, onSuccess: () -> Unit) {
+    fun registerUser(firstName: String, lastName: String, email: String, phone: String, password: String, confirmPassword: String, acceptTerms: Boolean, onSuccess: () -> Unit) {
         _authState.value = AuthUiState.Loading
         viewModelScope.launch {
-            val result = registerUseCase(fullName, email, phone, password)
+            val result = registerUseCase(firstName, lastName, email, phone, password, confirmPassword, acceptTerms)
             result.fold(
                 onSuccess = {
                     _authState.value = AuthUiState.Success(it)
-                    viewModelScope.launch { registerDeviceUseCase() }
-                    refreshProfileFeatures()
                     onSuccess()
                 },
                 onFailure = {
                     _authState.value = AuthUiState.Error(it.message ?: "Kayıt başarısız.")
                 }
+            )
+        }
+    }
+
+    fun verifyRegisterCode(emailOrPhone: String, code: String, onSuccess: () -> Unit) {
+        _authState.value = AuthUiState.Loading
+        viewModelScope.launch {
+            val result = appRepository.verifyCode(emailOrPhone, code)
+            result.fold(
+                onSuccess = {
+                    _authState.value = AuthUiState.Success(it)
+                    onSuccess()
+                },
+                onFailure = { _authState.value = AuthUiState.Error(it.message ?: "Kod doğrulanamadı.") }
+            )
+        }
+    }
+
+    fun resendRegisterCode(emailOrPhone: String, onResult: (Result<Unit>) -> Unit) {
+        viewModelScope.launch {
+            onResult(appRepository.resendCode(emailOrPhone))
+        }
+    }
+
+    fun checkUsername(username: String, onResult: (Result<Boolean>) -> Unit) {
+        viewModelScope.launch {
+            onResult(appRepository.checkUsername(username))
+        }
+    }
+
+    fun updateOnboardingBasicProfile(username: String, birthDate: String, city: String, district: String?, onResult: (Result<User>) -> Unit) {
+        _authState.value = AuthUiState.Loading
+        viewModelScope.launch {
+            val result = appRepository.updateBasicProfile(username, birthDate, city, district)
+            result.fold(
+                onSuccess = {
+                    _authState.value = AuthUiState.Success(it)
+                    onResult(Result.success(it))
+                },
+                onFailure = {
+                    _authState.value = AuthUiState.Error(it.message ?: "Profil güncellenemedi.")
+                    onResult(Result.failure(it))
+                }
+            )
+        }
+    }
+
+    fun uploadOnboardingAvatar(byteArray: ByteArray, fileName: String, onResult: (Result<User>) -> Unit) {
+        viewModelScope.launch {
+            val result = appRepository.updateAvatar(byteArray, fileName)
+            result.onFailure { _profileFeedback.value = it.message ?: "Profil fotoğrafı yüklenemedi." }
+            onResult(result)
+        }
+    }
+
+    fun updateOnboardingInterests(interests: List<String>, onResult: (Result<User>) -> Unit) {
+        viewModelScope.launch {
+            onResult(appRepository.updateOnboardingInterests(interests, interests))
+        }
+    }
+
+    fun updateOnboardingPreferences(purposes: List<String>, onResult: (Result<User>) -> Unit) {
+        viewModelScope.launch {
+            onResult(appRepository.updateOnboardingPreferences(purposes))
+        }
+    }
+
+    fun saveProfileCompletion(
+        username: String,
+        birthDate: String,
+        city: String,
+        district: String?,
+        bio: String,
+        interests: List<String>,
+        onResult: (Result<User>) -> Unit
+    ) {
+        viewModelScope.launch {
+            val basicResult = appRepository.updateBasicProfile(username, birthDate, city, district, bio = bio.ifBlank { null })
+            if (basicResult.isFailure) {
+                _profileFeedback.value = basicResult.exceptionOrNull()?.message ?: "Profil bilgileri kaydedilemedi."
+                onResult(basicResult)
+                return@launch
+            }
+
+            val interestsResult = appRepository.updateOnboardingInterests(interests, interests)
+            if (interestsResult.isFailure) {
+                _profileFeedback.value = interestsResult.exceptionOrNull()?.message ?: "İlgi alanları kaydedilemedi."
+                onResult(interestsResult)
+                return@launch
+            }
+
+            appRepository.completeOnboarding(true)
+            _profileFeedback.value = "Profilin güncellendi."
+            onResult(interestsResult)
+        }
+    }
+
+    fun completeOnboarding(onSuccess: () -> Unit) {
+        _authState.value = AuthUiState.Loading
+        viewModelScope.launch {
+            val result = appRepository.completeOnboarding(true)
+            result.fold(
+                onSuccess = {
+                    _authState.value = AuthUiState.Idle
+                    viewModelScope.launch { registerDeviceUseCase() }
+                    refreshProfileFeatures()
+                    onSuccess()
+                },
+                onFailure = { _authState.value = AuthUiState.Error(it.message ?: "Onboarding tamamlanamadı.") }
             )
         }
     }
@@ -368,6 +475,9 @@ class AppViewModel(
         }
     }
 
+    suspend fun getSocialFeed(scope: String, page: Int = 1, pageSize: Int = 20): Result<List<SocialPost>> =
+        appRepository.getSocialFeed(scope, page, pageSize)
+
     suspend fun getUserPosts(userId: String, page: Int = 1, pageSize: Int = 30): Result<List<SocialPost>> =
         appRepository.getUserPosts(userId, page, pageSize)
 
@@ -413,15 +523,18 @@ class AppViewModel(
         }
     }
 
-    fun createPost(text: String, visibility: String = "Public", onResult: (Result<SocialPost>) -> Unit = {}) {
+    suspend fun uploadSocialMedia(byteArray: ByteArray, fileName: String, contentType: String): Result<SocialMediaUpload> =
+        appRepository.uploadSocialMedia(byteArray, fileName, contentType)
+
+    fun createPost(text: String, visibility: String = "Public", media: SocialMediaUpload? = null, onResult: (Result<SocialPost>) -> Unit = {}) {
         viewModelScope.launch {
-            onResult(appRepository.createPost(text, visibility))
+            onResult(appRepository.createPost(text, visibility, media))
         }
     }
 
-    fun createStory(text: String, visibility: String = "Public", onResult: (Result<Story>) -> Unit = {}) {
+    fun createStory(text: String, visibility: String = "Public", media: SocialMediaUpload? = null, onResult: (Result<Story>) -> Unit = {}) {
         viewModelScope.launch {
-            onResult(appRepository.createStory(text, visibility))
+            onResult(appRepository.createStory(text, visibility, media))
         }
     }
 
@@ -437,9 +550,17 @@ class AppViewModel(
         }
     }
 
+    fun togglePostSave(post: SocialPost, onResult: (Result<SocialPost>) -> Unit = {}) {
+        viewModelScope.launch {
+            onResult(appRepository.savePost(post.id, !post.isSavedByCurrentUser))
+        }
+    }
+
     suspend fun getPostById(postId: String): Result<SocialPost> = appRepository.getPostById(postId)
 
     suspend fun getPostComments(postId: String): Result<List<PostComment>> = appRepository.getPostComments(postId)
+
+    suspend fun getPostLikes(postId: String): Result<List<PostLikeUser>> = appRepository.getPostLikes(postId)
 
     fun commentPost(postId: String, text: String, onResult: (Result<PostComment>) -> Unit = {}) {
         viewModelScope.launch {

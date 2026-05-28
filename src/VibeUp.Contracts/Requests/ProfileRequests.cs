@@ -26,6 +26,35 @@ public sealed class UpdatePrivacySettingsRequest
     public string MessagePermission { get; set; } = "Everyone";
 }
 
+public sealed class UpdateBasicProfileRequest
+{
+    public string Username { get; set; } = string.Empty;
+    public DateOnly? BirthDate { get; set; }
+    public string City { get; set; } = string.Empty;
+    public string? District { get; set; }
+    public string? AvatarUrl { get; set; }
+    public string? Bio { get; set; }
+    public string? Gender { get; set; }
+    public string? CoverImageUrl { get; set; }
+}
+
+public sealed class UpdateInterestsRequest
+{
+    public IReadOnlyCollection<string> Interests { get; set; } = Array.Empty<string>();
+    public IReadOnlyCollection<string> ActivityPreferences { get; set; } = Array.Empty<string>();
+}
+
+public sealed class UpdatePreferencesRequest
+{
+    public IReadOnlyCollection<string> PurposePreferences { get; set; } = Array.Empty<string>();
+    public IReadOnlyDictionary<string, string> SocialLinks { get; set; } = new Dictionary<string, string>();
+}
+
+public sealed class OnboardingCompleteRequest
+{
+    public bool Completed { get; set; } = true;
+}
+
 public sealed class BlockUserRequest
 {
     public string? Reason { get; set; }

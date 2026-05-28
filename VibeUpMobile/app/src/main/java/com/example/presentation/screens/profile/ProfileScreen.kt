@@ -1,6 +1,8 @@
 package com.example.presentation.screens.profile
 
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,6 +18,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,6 +37,7 @@ import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.ReceiptLong
@@ -46,19 +51,25 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -83,11 +94,15 @@ import com.example.domain.model.User
 import com.example.domain.model.VenueOwnerDashboard
 import com.example.presentation.components.RatingBadge
 import com.example.presentation.components.TrustScoreBadge
+import com.example.presentation.screens.social.ProfilePostGrid
+import com.example.presentation.screens.social.SocialMediaCarousel
 import com.example.presentation.viewmodel.AppViewModel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ProfileScreen(
     viewModel: AppViewModel,
@@ -115,6 +130,7 @@ fun ProfileScreen(
     var profilePosts by remember { mutableStateOf<List<SocialPost>>(emptyList()) }
     var profilePostsLoading by remember { mutableStateOf(false) }
     var profilePostsError by remember { mutableStateOf<String?>(null) }
+    var showProfileCompletionSheet by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     val user = currentUser ?: return
@@ -307,6 +323,10 @@ fun ProfileScreen(
         }
 
         Spacer(modifier = Modifier.height(18.dp))
+        if (!user.isOnboardingCompleted || user.profileCompletionPercent < 100) {
+            ProfileCompletionCard(user = user, onClick = { showProfileCompletionSheet = true })
+            Spacer(modifier = Modifier.height(14.dp))
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -566,6 +586,191 @@ fun ProfileScreen(
         Spacer(modifier = Modifier.height(110.dp))
         }
     }
+
+    if (showProfileCompletionSheet) {
+        ProfileCompletionSheet(
+            user = user,
+            viewModel = viewModel,
+            onDismiss = { showProfileCompletionSheet = false }
+        )
+    }
+}
+
+@Composable
+private fun ProfileCompletionCard(user: User, onClick: () -> Unit) {
+    val progress = user.profileCompletionPercent.coerceIn(0, 100) / 100f
+    ElevatedCard(
+        onClick = onClick,
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp)
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.QueryStats, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Profil tamamlama", fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text(
+                        "Fotoğraf, bio ve ilgi alanları profilini daha güvenilir gösterir.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
+                    )
+                }
+                Text("${user.profileCompletionPercent.coerceIn(0, 100)}%", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            }
+            Spacer(Modifier.height(12.dp))
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(100.dp))
+            )
+            Spacer(Modifier.height(12.dp))
+            FilledTonalButton(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Eksikleri tamamla")
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun ProfileCompletionSheet(
+    user: User,
+    viewModel: AppViewModel,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var username by remember(user.id) { mutableStateOf(user.username) }
+    var birthDate by remember(user.id) { mutableStateOf(user.birthDate) }
+    var city by remember(user.id) { mutableStateOf(user.city) }
+    var district by remember(user.id) { mutableStateOf(user.district) }
+    var bio by remember(user.id) { mutableStateOf(user.bio) }
+    val selectedInterests = remember(user.id) { mutableStateListOf<String>().also { it.addAll(user.interests) } }
+    var avatarUploading by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val interests = listOf("Futbol", "Basketbol", "Voleybol", "Tenis", "Koşu", "Bisiklet", "Kamp", "SUP board", "Yüzme", "Doğa yürüyüşü", "Fitness", "Yoga", "Kahve buluşmaları", "Konser", "Festival", "Networking")
+    val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            avatarUploading = true
+            val bytes = withContext(Dispatchers.IO) {
+                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            }
+            if (bytes == null) {
+                avatarUploading = false
+                error = "Görsel okunamadı."
+                return@launch
+            }
+            val fileName = uri.lastPathSegment?.substringAfterLast('/') ?: "profile-avatar.jpg"
+            viewModel.uploadOnboardingAvatar(bytes, fileName) { result ->
+                avatarUploading = false
+                result.onFailure { error = it.message ?: "Profil fotoğrafı yüklenemedi." }
+            }
+        }
+    }
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 22.dp)
+                .padding(bottom = 28.dp)
+                .verticalScroll(rememberScrollState())
+        ) {
+            Text("Profilini tamamla", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+            Text("Profil fotoğrafı, kullanıcı adı, şehir, bio ve ilgi alanlarını buradan tamamlayabilirsin.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(18.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                AsyncImage(
+                    model = user.avatarUrl,
+                    contentDescription = "Profil fotoğrafı",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(78.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
+                )
+                FilledTonalButton(onClick = { avatarPicker.launch("image/*") }, enabled = !avatarUploading) {
+                    if (avatarUploading) {
+                        androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.Default.PhotoCamera, contentDescription = null)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (user.avatarUrl.isBlank()) "Fotoğraf yükle" else "Fotoğrafı değiştir")
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+            OutlinedTextField(value = username, onValueChange = { username = it.lowercase().filter { c -> c.isLetterOrDigit() || c == '.' || c == '_' }.take(20); error = null }, label = { Text("Kullanıcı adı") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(10.dp))
+            OutlinedTextField(value = birthDate, onValueChange = { birthDate = it.filter { c -> c.isDigit() || c == '-' }.take(10); error = null }, label = { Text("Doğum tarihi") }, placeholder = { Text("2000-05-28") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(value = city, onValueChange = { city = it; error = null }, label = { Text("Şehir") }, singleLine = true, modifier = Modifier.weight(1f))
+                OutlinedTextField(value = district, onValueChange = { district = it }, label = { Text("İlçe") }, singleLine = true, modifier = Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(10.dp))
+            OutlinedTextField(value = bio, onValueChange = { bio = it.take(500) }, label = { Text("Bio") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(16.dp))
+            Text("İlgi alanları", fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                interests.forEach { item ->
+                    FilterChip(
+                        selected = item in selectedInterests,
+                        onClick = { if (item in selectedInterests) selectedInterests.remove(item) else selectedInterests.add(item) },
+                        label = { Text(item) }
+                    )
+                }
+            }
+            if (!error.isNullOrBlank()) {
+                Spacer(Modifier.height(12.dp))
+                Text(error.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+            Spacer(Modifier.height(18.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                TextButton(onClick = onDismiss, modifier = Modifier.weight(1f), enabled = !saving) { Text("Vazgeç") }
+                Button(
+                    onClick = {
+                        error = when {
+                            !Regex("^[A-Za-z0-9._]{3,20}$").matches(username) -> "Kullanıcı adı 3-20 karakter olmalı."
+                            !Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(birthDate) -> "Doğum tarihi YYYY-AA-GG formatında olmalı."
+                            city.isBlank() -> "Şehir zorunlu."
+                            selectedInterests.size < 3 -> "En az 3 ilgi alanı seçmen önerilir."
+                            else -> null
+                        }
+                        if (error != null) return@Button
+                        saving = true
+                        viewModel.saveProfileCompletion(username, birthDate, city, district.ifBlank { null }, bio, selectedInterests.toList()) { result ->
+                            saving = false
+                            result.fold(
+                                onSuccess = { onDismiss() },
+                                onFailure = { error = it.message ?: "Profil kaydedilemedi." }
+                            )
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    enabled = !saving,
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    if (saving) {
+                        androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text("Kaydet")
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -694,13 +899,30 @@ private fun ProfilePostsSection(
             actionText = "Gönderi Paylaş",
             onAction = onCreatePost
         )
-        else -> Column(
-            modifier = Modifier.padding(horizontal = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            posts.forEach { post ->
-                ProfilePostPreviewCard(post = post)
+        else -> Column(modifier = Modifier.padding(horizontal = 24.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ProfilePostMetric("Medya", posts.count { it.media.isNotEmpty() }.toString(), Modifier.weight(1f))
+                ProfilePostMetric("Beğeni", posts.sumOf { it.likeCount }.toString(), Modifier.weight(1f))
+                ProfilePostMetric("Yorum", posts.sumOf { it.commentCount }.toString(), Modifier.weight(1f))
             }
+            ProfilePostGrid(posts = posts, modifier = Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+private fun ProfilePostMetric(title: String, value: String, modifier: Modifier) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        modifier = modifier
+    ) {
+        Column(Modifier.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(value, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
+            Text(title, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -736,15 +958,12 @@ private fun ProfilePostPreviewCard(post: SocialPost) {
             val media = post.media.firstOrNull()
             if (media != null) {
                 Spacer(modifier = Modifier.height(10.dp))
-                AsyncImage(
-                    model = media.url,
-                    contentDescription = post.text,
-                    contentScale = ContentScale.Crop,
+                SocialMediaCarousel(
+                    media = post.media,
+                    height = 190.dp,
+                    compact = true,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(180.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
                 )
             }
             Spacer(modifier = Modifier.height(10.dp))

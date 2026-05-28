@@ -6,6 +6,7 @@ sealed class Screen(val route: String) {
     object Register : Screen("register")
     object Home : Screen("home")
     object Discover : Screen("discover")
+    object SocialFeed : Screen("social_feed")
     object CreateEvent : Screen("create_event")
     object Teams : Screen("teams")
     object TeamDetail : Screen("team_detail/{teamId}") {

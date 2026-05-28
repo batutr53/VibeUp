@@ -10,8 +10,8 @@ class LoginUseCase(private val repository: AppRepository) {
 }
 
 class RegisterUseCase(private val repository: AppRepository) {
-    suspend operator fun invoke(fullName: String, email: String, phone: String, password: String): Result<User> =
-        repository.register(fullName, email, phone, password)
+    suspend operator fun invoke(firstName: String, lastName: String, email: String, phone: String, password: String, confirmPassword: String, acceptTerms: Boolean): Result<User> =
+        repository.register(firstName, lastName, email, phone, password, confirmPassword, acceptTerms)
 }
 
 class LogoutUseCase(private val repository: AppRepository) {

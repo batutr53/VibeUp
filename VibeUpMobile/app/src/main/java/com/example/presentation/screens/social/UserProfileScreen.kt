@@ -2,6 +2,7 @@ package com.example.presentation.screens.social
 
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -198,7 +199,16 @@ private fun PublicProfileContent(
                         model = user.avatarUrl,
                         contentDescription = user.fullName,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(92.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
+                        modifier = Modifier
+                            .size(92.dp)
+                            .border(
+                                width = if (user.storyCount > 0) 3.dp else 0.dp,
+                                brush = Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary)),
+                                shape = CircleShape
+                            )
+                            .padding(if (user.storyCount > 0) 4.dp else 0.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
                     )
                     Spacer(Modifier.width(18.dp))
                     Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -272,6 +282,8 @@ private fun PublicProfileContent(
             PublicProfileTabs(selected = selectedTab, onSelected = onTabSelected)
             if (selectedTab == "Gönderiler") {
                 PublicProfilePosts(posts = posts, isLoading = postsLoading)
+            } else if (selectedTab == "Hikayeler") {
+                PublicProfileStories(user = user)
             } else {
                 PublicProfileAbout(user = user)
             }
@@ -294,7 +306,7 @@ private fun PublicProfileTabs(selected: String, onSelected: (String) -> Unit) {
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        listOf("Gönderiler" to Icons.Default.GridOn, "Hakkında" to Icons.Default.Info).forEach { (label, icon) ->
+        listOf("Gönderiler" to Icons.Default.GridOn, "Hikayeler" to Icons.Default.AutoStories, "Hakkında" to Icons.Default.Info).forEach { (label, icon) ->
             val isSelected = selected == label
             Surface(
                 onClick = { onSelected(label) },
@@ -325,27 +337,54 @@ private fun PublicProfilePosts(posts: List<SocialPost>, isLoading: Boolean) {
             CircularProgressIndicator()
         }
         posts.isEmpty() -> RestrictedProfileMessage("Bu profilde henüz görünür gönderi yok.")
-        else -> Column(
-            modifier = Modifier.padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            posts.forEach { post ->
-                Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                    Column(Modifier.padding(14.dp)) {
-                        Text(post.text.ifBlank { "Medya gönderisi" }, maxLines = 4, overflow = TextOverflow.Ellipsis)
-                        post.media.firstOrNull()?.let { media ->
-                            Spacer(Modifier.height(10.dp))
-                            AsyncImage(
-                                model = media.url,
-                                contentDescription = post.text,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
-                            )
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        Text("${post.likeCount} beğeni • ${post.commentCount} yorum", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    }
-                }
+        else -> Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ProfileMetric("Medya", posts.count { it.media.isNotEmpty() }.toString(), Modifier.weight(1f))
+                ProfileMetric("Beğeni", posts.sumOf { it.likeCount }.toString(), Modifier.weight(1f))
+                ProfileMetric("Yorum", posts.sumOf { it.commentCount }.toString(), Modifier.weight(1f))
+            }
+            ProfilePostGrid(posts = posts, modifier = Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+private fun PublicProfileStories(user: User) {
+    Spacer(Modifier.height(14.dp))
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)
+    ) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(58.dp)
+                    .background(
+                        Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary)),
+                        CircleShape
+                    )
+                    .padding(3.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                AsyncImage(
+                    model = user.avatarUrl,
+                    contentDescription = user.fullName,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("${user.storyCount} aktif hikaye", fontWeight = FontWeight.ExtraBold)
+                Text(
+                    "Gizlilik kurallarına uygun görünür hikayeler burada öne çıkar.",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }

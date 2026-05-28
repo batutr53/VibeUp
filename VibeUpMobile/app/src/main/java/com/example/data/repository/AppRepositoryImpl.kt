@@ -13,6 +13,7 @@ import com.example.data.api.CreateStoryRequestDto
 import com.example.data.api.CreateReviewRequestDto
 import com.example.data.api.CreateTeamJoinRequestDto
 import com.example.data.api.LoginRequestDto
+import com.example.data.api.OnboardingCompleteRequestDto
 import com.example.data.api.RefreshTokenRequestDto
 import com.example.data.api.ReactStoryRequestDto
 import com.example.data.api.RegisterDeviceTokenRequestDto
@@ -20,6 +21,11 @@ import com.example.data.api.RegisterRequestDto
 import com.example.data.api.RejectVenueRequestDto
 import com.example.data.api.RemoveDeviceTokenRequestDto
 import com.example.data.api.ReplyStoryRequestDto
+import com.example.data.api.ResendCodeRequestDto
+import com.example.data.api.UpdateBasicProfileRequestDto
+import com.example.data.api.UpdateInterestsRequestDto
+import com.example.data.api.UpdatePreferencesRequestDto
+import com.example.data.api.VerifyCodeRequestDto
 import com.example.data.api.VibeUpApiService
 import com.example.data.api.toCreateRequest
 import com.example.data.api.toCreateVenueRequestDto
@@ -33,6 +39,7 @@ import com.example.domain.model.Event
 import com.example.domain.model.EventInvitation
 import com.example.domain.model.Reservation
 import com.example.domain.model.Review
+import com.example.domain.model.SocialMediaUpload
 import com.example.domain.model.SocialPost
 import com.example.domain.model.Story
 import com.example.domain.model.Team
@@ -227,20 +234,138 @@ class AppRepositoryImpl(
         }
     }
 
-    override suspend fun register(fullName: String, email: String, phone: String, password: String): Result<User> {
+    override suspend fun register(firstName: String, lastName: String, email: String, phone: String, password: String, confirmPassword: String, acceptTerms: Boolean): Result<User> {
         if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
 
         return try {
-            val response = apiService.register(RegisterRequestDto(fullName, email, phone, password))
+            val fullName = "$firstName $lastName".trim()
+            val response = apiService.register(
+                RegisterRequestDto(
+                    fullName = fullName,
+                    firstName = firstName,
+                    lastName = lastName,
+                    email = email,
+                    phone = phone,
+                    password = password,
+                    confirmPassword = confirmPassword,
+                    acceptTerms = acceptTerms,
+                    acceptKvkk = acceptTerms
+                )
+            )
             if (response.success && response.data != null) {
                 val data = response.data
                 val domainUser = data.user.toDomain()
                 sessionManager?.saveSession(domainUser, data.accessToken, data.refreshToken)
                 _currentUserState.value = domainUser
-                scope.launch { loadInitialData() }
                 Result.success(domainUser)
             } else {
                 Result.failure(Exception(getApiErrorMessage(response, "Kayıt başarısız.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun verifyCode(emailOrPhone: String, code: String): Result<User> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+        return try {
+            val response = apiService.verifyCode(VerifyCodeRequestDto(emailOrPhone, code))
+            if (response.success && response.data != null) {
+                val data = response.data
+                val domainUser = data.user.toDomain()
+                sessionManager?.saveSession(domainUser, data.accessToken, data.refreshToken)
+                _currentUserState.value = domainUser
+                Result.success(domainUser)
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Kod doğrulanamadı.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun resendCode(emailOrPhone: String): Result<Unit> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+        return try {
+            val response = apiService.resendCode(ResendCodeRequestDto(emailOrPhone))
+            if (response.success) Result.success(Unit) else Result.failure(Exception(getApiErrorMessage(response, "Kod tekrar gönderilemedi.")))
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun checkUsername(username: String): Result<Boolean> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+        return try {
+            val response = apiService.checkUsername(username)
+            if (response.success && response.data != null) Result.success(response.data.isAvailable)
+            else Result.failure(Exception(getApiErrorMessage(response, "Kullanıcı adı kontrol edilemedi.")))
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun updateBasicProfile(username: String, birthDate: String, city: String, district: String?, avatarUrl: String?, bio: String?): Result<User> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+        return try {
+            val response = apiService.updateBasicProfile(UpdateBasicProfileRequestDto(username, birthDate, city, district, avatarUrl, bio))
+            if (response.success && response.data != null) {
+                val updated = response.data.toDomain()
+                sessionManager?.saveSession(updated, sessionManager?.getAccessToken().orEmpty(), sessionManager?.getRefreshToken().orEmpty())
+                _currentUserState.value = updated
+                Result.success(updated)
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Profil güncellenemedi.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun updateOnboardingInterests(interests: List<String>, activityPreferences: List<String>): Result<User> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+        return try {
+            val response = apiService.updateInterests(UpdateInterestsRequestDto(interests, activityPreferences))
+            if (response.success && response.data != null) {
+                val updated = response.data.toDomain()
+                _currentUserState.value = updated
+                Result.success(updated)
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "İlgi alanları kaydedilemedi.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun updateOnboardingPreferences(purposes: List<String>): Result<User> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+        return try {
+            val response = apiService.updatePreferences(UpdatePreferencesRequestDto(purposes))
+            if (response.success && response.data != null) {
+                val updated = response.data.toDomain()
+                _currentUserState.value = updated
+                Result.success(updated)
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Tercihler kaydedilemedi.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun completeOnboarding(completed: Boolean): Result<Unit> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+        return try {
+            val response = apiService.completeOnboarding(OnboardingCompleteRequestDto(completed))
+            if (response.success && response.data != null) {
+                val updated = response.data.user.toDomain()
+                sessionManager?.saveSession(updated, sessionManager?.getAccessToken().orEmpty(), sessionManager?.getRefreshToken().orEmpty())
+                _currentUserState.value = updated
+                scope.launch { loadInitialData() }
+                Result.success(Unit)
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Onboarding tamamlanamadı.")))
             }
         } catch (e: Exception) {
             Result.failure(Exception(ApiCallHandler.parseException(e)))
@@ -395,11 +520,56 @@ class AppRepositoryImpl(
         }
     }
 
-    override suspend fun createPost(text: String, visibility: String): Result<SocialPost> {
+    override suspend fun getSocialFeed(scope: String, page: Int, pageSize: Int): Result<List<SocialPost>> {
         if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
 
         return try {
-            val response = apiService.createPost(CreatePostRequestDto(text = text, visibility = visibility))
+            val response = apiService.getSocialFeed(page = page, pageSize = pageSize, scope = scope)
+            if (response.success && response.data != null) {
+                Result.success(response.data.items.map { it.toDomain() })
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Akış getirilemedi.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun uploadSocialMedia(byteArray: ByteArray, fileName: String, contentType: String): Result<SocialMediaUpload> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+
+        return try {
+            val requestFile = byteArray.toRequestBody(contentType.toMediaType())
+            val body = MultipartBody.Part.createFormData("file", fileName, requestFile)
+            val response = apiService.uploadSocialMedia(body)
+            if (response.success && response.data != null) {
+                Result.success(
+                    SocialMediaUpload(
+                        url = response.data.url,
+                        type = response.data.type,
+                        thumbnailUrl = response.data.thumbnailUrl,
+                        contentType = response.data.contentType
+                    )
+                )
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Medya yüklenemedi.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun createPost(text: String, visibility: String, media: SocialMediaUpload?): Result<SocialPost> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+
+        return try {
+            val response = apiService.createPost(
+                CreatePostRequestDto(
+                    text = text,
+                    visibility = visibility,
+                    media = media?.let { listOf(com.example.data.api.CreatePostMediaRequestDto(type = it.type, url = it.url, thumbnailUrl = it.thumbnailUrl)) } ?: emptyList()
+                )
+            )
             if (response.success && response.data != null) {
                 val post = response.data.toDomain()
                 _socialFeedState.update { listOf(post) + it }
@@ -454,6 +624,20 @@ class AppRepositoryImpl(
         }
     }
 
+    override suspend fun getPostLikes(postId: String): Result<List<com.example.domain.model.PostLikeUser>> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+        return try {
+            val response = apiService.getPostLikes(postId)
+            if (response.success && response.data != null) {
+                Result.success(response.data.items.map { it.toDomain() })
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Beğeniler alınamadı.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
     override suspend fun commentPost(postId: String, text: String): Result<com.example.domain.model.PostComment> {
         if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
         return try {
@@ -474,11 +658,19 @@ class AppRepositoryImpl(
         }
     }
 
-    override suspend fun createStory(text: String, visibility: String): Result<Story> {
+    override suspend fun createStory(text: String, visibility: String, media: SocialMediaUpload?): Result<Story> {
         if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
 
         return try {
-            val response = apiService.createStory(CreateStoryRequestDto(text = text, visibility = visibility))
+            val response = apiService.createStory(
+                CreateStoryRequestDto(
+                    type = media?.type ?: "Text",
+                    text = text,
+                    mediaUrl = media?.url,
+                    thumbnailUrl = media?.thumbnailUrl,
+                    visibility = visibility
+                )
+            )
             if (response.success && response.data != null) {
                 val story = response.data.toDomain()
                 _storiesState.update { listOf(story) + it }
@@ -700,6 +892,23 @@ class AppRepositoryImpl(
                 Result.success(post)
             } else {
                 Result.failure(Exception(getApiErrorMessage(response, "Gönderi güncellenemedi.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun savePost(postId: String, saved: Boolean): Result<SocialPost> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+
+        return try {
+            val response = if (saved) apiService.savePost(postId) else apiService.unsavePost(postId)
+            if (response.success && response.data != null) {
+                val post = response.data.toDomain()
+                _socialFeedState.update { current -> current.map { if (it.id == post.id) post else it } }
+                Result.success(post)
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Kaydetme işlemi başarısız.")))
             }
         } catch (e: Exception) {
             Result.failure(Exception(ApiCallHandler.parseException(e)))

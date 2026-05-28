@@ -7,10 +7,23 @@ public sealed class RegisterRequestValidator : AbstractValidator<RegisterRequest
 {
     public RegisterRequestValidator()
     {
-        RuleFor(x => x.FullName).NotEmpty().MaximumLength(150);
-        RuleFor(x => x.Email).NotEmpty().EmailAddress();
-        RuleFor(x => x.Phone).NotEmpty().MaximumLength(20);
+        RuleFor(x => x.FirstName).NotEmpty().WithMessage("Ad bos olamaz.").MaximumLength(80)
+            .When(x => !string.IsNullOrWhiteSpace(x.FirstName) || !string.IsNullOrWhiteSpace(x.LastName));
+        RuleFor(x => x.LastName).NotEmpty().WithMessage("Soyad bos olamaz.").MaximumLength(80)
+            .When(x => !string.IsNullOrWhiteSpace(x.FirstName) || !string.IsNullOrWhiteSpace(x.LastName));
+        RuleFor(x => x.FullName).NotEmpty().WithMessage("Ad soyad bos olamaz.").MaximumLength(150)
+            .When(x => string.IsNullOrWhiteSpace(x.FirstName) && string.IsNullOrWhiteSpace(x.LastName));
+        RuleFor(x => x).Must(x => !string.IsNullOrWhiteSpace(x.Email) || !string.IsNullOrWhiteSpace(x.Phone))
+            .WithMessage("Telefon veya e-posta alanlarindan en az biri zorunludur.");
+        RuleFor(x => x.Email).EmailAddress().When(x => !string.IsNullOrWhiteSpace(x.Email))
+            .WithMessage("Gecerli bir e-posta adresi girin.");
+        RuleFor(x => x.Phone).Matches(@"^\+?[0-9\s]{10,20}$").When(x => !string.IsNullOrWhiteSpace(x.Phone))
+            .WithMessage("Gecerli bir telefon numarasi girin.");
         RuleFor(x => x.Password).NotEmpty().MinimumLength(8);
+        RuleFor(x => x.ConfirmPassword).Equal(x => x.Password).When(x => !string.IsNullOrWhiteSpace(x.ConfirmPassword))
+            .WithMessage("Sifre tekrari eslesmiyor.");
+        RuleFor(x => x.AcceptTerms).Equal(true).WithMessage("Kullanim sartlarini onaylamalisiniz.");
+        RuleFor(x => x.AcceptKvkk).Equal(true).WithMessage("KVKK onayini vermelisiniz.");
     }
 }
 
@@ -37,6 +50,25 @@ public sealed class UpdateProfileRequestValidator : AbstractValidator<UpdateProf
     {
         RuleFor(x => x.FullName).NotEmpty();
         RuleFor(x => x.Phone).NotEmpty();
+    }
+}
+
+public sealed class UpdateBasicProfileRequestValidator : AbstractValidator<UpdateBasicProfileRequest>
+{
+    public UpdateBasicProfileRequestValidator()
+    {
+        RuleFor(x => x.Username)
+            .NotEmpty().WithMessage("Kullanici adi zorunludur.")
+            .MinimumLength(3).MaximumLength(20)
+            .Matches(@"^[A-Za-z0-9._]+$").WithMessage("Kullanici adi sadece harf, rakam, nokta ve alt cizgi icerebilir.");
+        RuleFor(x => x.BirthDate)
+            .NotNull().WithMessage("Dogum tarihi zorunludur.")
+            .Must(x => x.HasValue && x.Value <= DateOnly.FromDateTime(DateTime.UtcNow.AddYears(-13)) && x.Value >= DateOnly.FromDateTime(DateTime.UtcNow.AddYears(-100)))
+            .WithMessage("Dogum tarihi gecerli olmali ve kullanici en az 13 yasinda olmalidir.");
+        RuleFor(x => x.City).NotEmpty().WithMessage("Sehir zorunludur.").MaximumLength(100);
+        RuleFor(x => x.District).MaximumLength(100);
+        RuleFor(x => x.Bio).MaximumLength(500);
+        RuleFor(x => x.Gender).MaximumLength(40);
     }
 }
 
