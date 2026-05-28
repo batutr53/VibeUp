@@ -412,6 +412,20 @@ class AppRepositoryImpl(
         }
     }
 
+    override suspend fun getUserPosts(userId: String, page: Int, pageSize: Int): Result<List<SocialPost>> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+        return try {
+            val response = apiService.getUserPosts(userId = userId, page = page, pageSize = pageSize)
+            if (response.success && response.data != null) {
+                Result.success(response.data.items.map { it.toDomain() })
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Profil gönderileri alınamadı.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
     override suspend fun getPostById(postId: String): Result<SocialPost> {
         if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
         return try {

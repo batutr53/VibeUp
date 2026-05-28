@@ -75,7 +75,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.example.domain.model.Club
+import com.example.domain.model.Event
 import com.example.domain.model.EventInvitation
+import com.example.domain.model.SocialPost
 import com.example.domain.model.User
 import com.example.domain.model.VenueOwnerDashboard
 import com.example.presentation.components.RatingBadge
@@ -100,6 +103,8 @@ fun ProfileScreen(
 ) {
     val context = LocalContext.current
     val currentUser by viewModel.currentUser.collectAsState()
+    val events by viewModel.events.collectAsState()
+    val clubs by viewModel.clubs.collectAsState()
     val reservations by viewModel.reservations.collectAsState()
     val invitations by viewModel.eventInvitations.collectAsState()
     val dashboard by viewModel.venueOwnerDashboard.collectAsState()
@@ -107,12 +112,29 @@ fun ProfileScreen(
     val profileFeedback by viewModel.profileFeedback.collectAsState()
     var isRefreshing by remember { mutableStateOf(false) }
     var selectedProfileTab by remember { mutableStateOf("Gönderiler") }
+    var profilePosts by remember { mutableStateOf<List<SocialPost>>(emptyList()) }
+    var profilePostsLoading by remember { mutableStateOf(false) }
+    var profilePostsError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     val user = currentUser ?: return
 
     LaunchedEffect(Unit) {
         viewModel.refreshProfileFeatures()
+    }
+
+    LaunchedEffect(user.id) {
+        profilePostsLoading = true
+        viewModel.getUserPosts(user.id).fold(
+            onSuccess = {
+                profilePosts = it
+                profilePostsError = null
+            },
+            onFailure = {
+                profilePostsError = it.message ?: "Gönderiler alınamadı."
+            }
+        )
+        profilePostsLoading = false
     }
 
     LaunchedEffect(profileFeedback) {
@@ -331,6 +353,12 @@ fun ProfileScreen(
         ProfileTabContent(
             selected = selectedProfileTab,
             user = user,
+            posts = profilePosts,
+            postsLoading = profilePostsLoading,
+            postsError = profilePostsError,
+            joinedEvents = events.filter { it.participantIds.contains(user.id) || it.participants.any { participant -> participant.userId == user.id } },
+            createdEvents = events.filter { it.organizerId == user.id },
+            clubs = clubs.filter { it.ownerUserId == user.id || it.isMember || it.isFollowedByCurrentUser },
             onCreatePost = onCreatePost,
             onCreateStory = onCreateStory,
             onOpenPrivacySettings = onOpenPrivacySettings
@@ -619,28 +647,133 @@ private fun ProfileTabBar(
 private fun ProfileTabContent(
     selected: String,
     user: User,
+    posts: List<SocialPost>,
+    postsLoading: Boolean,
+    postsError: String?,
+    joinedEvents: List<Event>,
+    createdEvents: List<Event>,
+    clubs: List<Club>,
     onCreatePost: () -> Unit,
     onCreateStory: () -> Unit,
     onOpenPrivacySettings: () -> Unit
 ) {
     Spacer(modifier = Modifier.height(14.dp))
     when (selected) {
-        "Gönderiler" -> ProfileEmptyFeatureCard(
+        "Gönderiler" -> ProfilePostsSection(
+            posts = posts,
+            isLoading = postsLoading,
+            error = postsError,
+            onCreatePost = onCreatePost
+        )
+        "Etkinlikler" -> ProfileEventSummaryCard(user = user, joinedEvents = joinedEvents, createdEvents = createdEvents)
+        "Kulüpler" -> ProfileClubsSection(clubs = clubs, onCreateStory = onCreateStory)
+        else -> ProfileAboutCard(user = user, onOpenPrivacySettings = onOpenPrivacySettings)
+    }
+}
+
+@Composable
+private fun ProfilePostsSection(
+    posts: List<SocialPost>,
+    isLoading: Boolean,
+    error: String?,
+    onCreatePost: () -> Unit
+) {
+    when {
+        isLoading -> ProfileLoadingCard("Gönderiler yükleniyor...")
+        error != null && posts.isEmpty() -> ProfileEmptyFeatureCard(
             icon = Icons.Default.GridOn,
-            title = if (user.postCount == 0) "Henüz gönderi yok" else "${user.postCount} gönderi",
+            title = "Gönderiler alınamadı",
+            description = error,
+            actionText = "Gönderi Paylaş",
+            onAction = onCreatePost
+        )
+        posts.isEmpty() -> ProfileEmptyFeatureCard(
+            icon = Icons.Default.GridOn,
+            title = "Henüz gönderi yok",
             description = "Profil akışında fotoğraf, video, metin ve etkinlik bağlantılı gönderiler burada listelenecek.",
             actionText = "Gönderi Paylaş",
             onAction = onCreatePost
         )
-        "Etkinlikler" -> ProfileEventSummaryCard(user = user)
-        "Kulüpler" -> ProfileEmptyFeatureCard(
-            icon = Icons.Default.Groups,
-            title = "Kulüp vitrini",
-            description = "Takip ettiğin kulüpler, üye olduğun gruplar ve kulüp etkinlikleri burada görünecek.",
-            actionText = "Hikaye Paylaş",
-            onAction = onCreateStory
-        )
-        else -> ProfileAboutCard(user = user, onOpenPrivacySettings = onOpenPrivacySettings)
+        else -> Column(
+            modifier = Modifier.padding(horizontal = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            posts.forEach { post ->
+                ProfilePostPreviewCard(post = post)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfilePostPreviewCard(post: SocialPost) {
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AsyncImage(
+                    model = post.authorAvatarUrl,
+                    contentDescription = post.authorFullName,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(post.authorFullName, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${post.createdAt} • ${profileVisibilityLabel(post.visibility)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            if (post.text.isNotBlank()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(post.text, style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
+            }
+            val media = post.media.firstOrNull()
+            if (media != null) {
+                Spacer(modifier = Modifier.height(10.dp))
+                AsyncImage(
+                    model = media.url,
+                    contentDescription = post.text,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(180.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text("${post.likeCount} beğeni", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Text("${post.commentCount} yorum", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("${post.saveCount} kayıt", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileLoadingCard(text: String) {
+    Card(
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(20.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(text, fontWeight = FontWeight.Bold)
+        }
     }
 }
 
@@ -689,7 +822,7 @@ private fun ProfileEmptyFeatureCard(
 }
 
 @Composable
-private fun ProfileEventSummaryCard(user: User) {
+private fun ProfileEventSummaryCard(user: User, joinedEvents: List<Event>, createdEvents: List<Event>) {
     Card(
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -710,6 +843,83 @@ private fun ProfileEventSummaryCard(user: User) {
                 append(" • ")
                 append(if (user.showActiveEvents) "Aktif açık" else "Aktif gizli")
             })
+            if (createdEvents.isNotEmpty()) {
+                Text("Oluşturdukların", fontWeight = FontWeight.ExtraBold)
+                createdEvents.take(4).forEach { event ->
+                    ProfileEventRow(event = event)
+                }
+            }
+            if (joinedEvents.isNotEmpty()) {
+                Text("Katıldıkların", fontWeight = FontWeight.ExtraBold)
+                joinedEvents.take(4).forEach { event ->
+                    ProfileEventRow(event = event)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileEventRow(event: Event) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.12f), RoundedCornerShape(12.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+        }
+        Spacer(modifier = Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(event.title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${event.district}, ${event.city} • ${event.startDate}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Text(event.status, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun ProfileClubsSection(clubs: List<Club>, onCreateStory: () -> Unit) {
+    if (clubs.isEmpty()) {
+        ProfileEmptyFeatureCard(
+            icon = Icons.Default.Groups,
+            title = "Kulüp vitrini",
+            description = "Takip ettiğin kulüpler, üye olduğun gruplar ve kulüp etkinlikleri burada görünecek.",
+            actionText = "Hikaye Paylaş",
+            onAction = onCreateStory
+        )
+        return
+    }
+
+    Column(
+        modifier = Modifier.padding(horizontal = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        clubs.forEach { club ->
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AsyncImage(
+                        model = club.avatarUrl,
+                        contentDescription = club.name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(club.name, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(club.description.ifBlank { club.visibility }, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("${club.followerCount} takipçi • ${club.memberCount} üye", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
         }
     }
 }

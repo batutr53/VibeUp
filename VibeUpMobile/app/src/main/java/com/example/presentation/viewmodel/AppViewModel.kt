@@ -368,6 +368,9 @@ class AppViewModel(
         }
     }
 
+    suspend fun getUserPosts(userId: String, page: Int = 1, pageSize: Int = 30): Result<List<SocialPost>> =
+        appRepository.getUserPosts(userId, page, pageSize)
+
     fun refreshClubs() {
         viewModelScope.launch {
             appRepository.refreshClubs()

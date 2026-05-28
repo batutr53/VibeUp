@@ -221,6 +221,13 @@ interface VibeUpApiService {
         @Query("pageSize") pageSize: Int = 20
     ): ApiResponse<PagedResponseDto<PostResponseDto>>
 
+    @GET("api/social/users/{userId}/posts")
+    suspend fun getUserPosts(
+        @Path("userId") userId: String,
+        @Query("page") page: Int = 1,
+        @Query("pageSize") pageSize: Int = 30
+    ): ApiResponse<PagedResponseDto<PostResponseDto>>
+
     @GET("api/social/stories")
     suspend fun getStories(): ApiResponse<List<StoryResponseDto>>
 

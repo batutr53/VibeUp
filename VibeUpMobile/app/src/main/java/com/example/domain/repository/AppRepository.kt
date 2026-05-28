@@ -40,6 +40,7 @@ interface AppRepository {
     val notificationsState: StateFlow<List<AppNotification>>
     suspend fun refreshSocial(): Result<Unit>
     suspend fun loadMoreSocialFeed(): Result<Unit>
+    suspend fun getUserPosts(userId: String, page: Int = 1, pageSize: Int = 30): Result<List<SocialPost>>
     suspend fun getPostById(postId: String): Result<SocialPost>
     suspend fun getPostComments(postId: String): Result<List<PostComment>>
     suspend fun commentPost(postId: String, text: String): Result<PostComment>
