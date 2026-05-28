@@ -97,6 +97,9 @@ import com.example.presentation.components.TrustScoreBadge
 import com.example.presentation.screens.social.ProfilePostGrid
 import com.example.presentation.screens.social.SocialMediaCarousel
 import com.example.presentation.viewmodel.AppViewModel
+import com.example.ui.theme.isCompactWidth
+import com.example.ui.theme.responsiveHeroHeight
+import com.example.ui.theme.responsiveHorizontalPadding
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -132,6 +135,8 @@ fun ProfileScreen(
     var profilePostsError by remember { mutableStateOf<String?>(null) }
     var showProfileCompletionSheet by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val compact = isCompactWidth()
+    val horizontalPadding = responsiveHorizontalPadding()
 
     val user = currentUser ?: return
 
@@ -187,7 +192,7 @@ fun ProfileScreen(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(360.dp)
+                .height(responsiveHeroHeight())
                 .background(MaterialTheme.colorScheme.surface)
                 .statusBarsPadding()
         ) {
@@ -239,7 +244,7 @@ fun ProfileScreen(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    .padding(horizontal = 22.dp, vertical = 18.dp)
+                    .padding(horizontal = horizontalPadding, vertical = if (compact) 14.dp else 18.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically
@@ -249,12 +254,12 @@ fun ProfileScreen(
                         contentDescription = user.fullName,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(96.dp)
+                            .size(if (compact) 76.dp else 96.dp)
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.surface)
                             .border(4.dp, MaterialTheme.colorScheme.background, CircleShape)
                     )
-                    Spacer(modifier = Modifier.width(18.dp))
+                    Spacer(modifier = Modifier.width(if (compact) 12.dp else 18.dp))
                     Row(
                         modifier = Modifier.weight(1f),
                         horizontalArrangement = Arrangement.SpaceBetween
@@ -300,9 +305,9 @@ fun ProfileScreen(
                     )
                 }
                 Spacer(modifier = Modifier.height(12.dp))
-                Row(
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     RatingBadge(rating = user.rating)
                     TrustScoreBadge(score = user.trustScore)
@@ -330,7 +335,7 @@ fun ProfileScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp),
+                .padding(horizontal = horizontalPadding),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Button(
@@ -653,11 +658,14 @@ private fun ProfileCompletionSheet(
     var city by remember(user.id) { mutableStateOf(user.city) }
     var district by remember(user.id) { mutableStateOf(user.district) }
     var bio by remember(user.id) { mutableStateOf(user.bio) }
+    var avatarUrl by remember(user.id) { mutableStateOf(user.avatarUrl) }
     val selectedInterests = remember(user.id) { mutableStateListOf<String>().also { it.addAll(user.interests) } }
+    val selectedPurposes = remember(user.id) { mutableStateListOf<String>().also { it.addAll(user.purposePreferences) } }
     var avatarUploading by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val interests = listOf("Futbol", "Basketbol", "Voleybol", "Tenis", "Koşu", "Bisiklet", "Kamp", "SUP board", "Yüzme", "Doğa yürüyüşü", "Fitness", "Yoga", "Kahve buluşmaları", "Konser", "Festival", "Networking")
+    val purposes = listOf("Etkinliklere katılmak istiyorum", "Yeni arkadaşlar edinmek istiyorum", "Spor grupları bulmak istiyorum", "Kamp/doğa aktiviteleri bulmak istiyorum", "Kendi etkinliğimi oluşturmak istiyorum", "Kulüp/topluluk takip etmek istiyorum")
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
@@ -673,7 +681,13 @@ private fun ProfileCompletionSheet(
             val fileName = uri.lastPathSegment?.substringAfterLast('/') ?: "profile-avatar.jpg"
             viewModel.uploadOnboardingAvatar(bytes, fileName) { result ->
                 avatarUploading = false
-                result.onFailure { error = it.message ?: "Profil fotoğrafı yüklenemedi." }
+                result.fold(
+                    onSuccess = {
+                        avatarUrl = it.avatarUrl
+                        error = null
+                    },
+                    onFailure = { error = it.message ?: "Profil fotoğrafı yüklenemedi." }
+                )
             }
         }
     }
@@ -691,7 +705,7 @@ private fun ProfileCompletionSheet(
             Spacer(Modifier.height(18.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 AsyncImage(
-                    model = user.avatarUrl,
+                    model = avatarUrl,
                     contentDescription = "Profil fotoğrafı",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
@@ -706,7 +720,7 @@ private fun ProfileCompletionSheet(
                         Icon(Icons.Default.PhotoCamera, contentDescription = null)
                     }
                     Spacer(Modifier.width(8.dp))
-                    Text(if (user.avatarUrl.isBlank()) "Fotoğraf yükle" else "Fotoğrafı değiştir")
+                    Text(if (avatarUrl.isBlank()) "Fotoğraf yükle" else "Fotoğrafı değiştir")
                 }
             }
             Spacer(Modifier.height(18.dp))
@@ -732,6 +746,18 @@ private fun ProfileCompletionSheet(
                     )
                 }
             }
+            Spacer(Modifier.height(16.dp))
+            Text("VibeUp hedefin", fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                purposes.forEach { item ->
+                    FilterChip(
+                        selected = item in selectedPurposes,
+                        onClick = { if (item in selectedPurposes) selectedPurposes.remove(item) else selectedPurposes.add(item) },
+                        label = { Text(item) }
+                    )
+                }
+            }
             if (!error.isNullOrBlank()) {
                 Spacer(Modifier.height(12.dp))
                 Text(error.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -746,11 +772,12 @@ private fun ProfileCompletionSheet(
                             !Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(birthDate) -> "Doğum tarihi YYYY-AA-GG formatında olmalı."
                             city.isBlank() -> "Şehir zorunlu."
                             selectedInterests.size < 3 -> "En az 3 ilgi alanı seçmen önerilir."
+                            selectedPurposes.isEmpty() -> "En az 1 VibeUp hedefi seçmelisin."
                             else -> null
                         }
                         if (error != null) return@Button
                         saving = true
-                        viewModel.saveProfileCompletion(username, birthDate, city, district.ifBlank { null }, bio, selectedInterests.toList()) { result ->
+                        viewModel.saveProfileCompletion(username, birthDate, city, district.ifBlank { null }, bio, selectedInterests.toList(), selectedPurposes.toList(), avatarUrl.ifBlank { null }) { result ->
                             saving = false
                             result.fold(
                                 onSuccess = { onDismiss() },
@@ -791,10 +818,11 @@ private fun ProfileIconAction(
 
 @Composable
 private fun ProfileStat(title: String, value: String) {
+    val compact = isCompactWidth()
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = value,
-            style = MaterialTheme.typography.titleLarge,
+            style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.ExtraBold,
             color = MaterialTheme.colorScheme.onBackground
         )
@@ -802,7 +830,8 @@ private fun ProfileStat(title: String, value: String) {
             text = title,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.62f),
-            maxLines = 1
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -821,7 +850,7 @@ private fun ProfileTabBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp),
+            .padding(horizontal = responsiveHorizontalPadding()),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         tabs.forEach { (label, icon) ->
@@ -1228,8 +1257,10 @@ private fun SectionTitle(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-        modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp),
-        color = MaterialTheme.colorScheme.onBackground
+        modifier = Modifier.padding(start = responsiveHorizontalPadding(), end = responsiveHorizontalPadding(), bottom = 12.dp),
+        color = MaterialTheme.colorScheme.onBackground,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
     )
 }
 

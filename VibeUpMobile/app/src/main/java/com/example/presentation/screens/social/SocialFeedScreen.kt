@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -74,6 +76,8 @@ import coil.compose.AsyncImage
 import com.example.domain.model.SocialPost
 import com.example.domain.model.Story
 import com.example.presentation.viewmodel.AppViewModel
+import com.example.ui.theme.isCompactWidth
+import com.example.ui.theme.responsiveHorizontalPadding
 import kotlinx.coroutines.launch
 
 private data class FeedScopeOption(val key: String, val label: String, val description: String)
@@ -83,7 +87,7 @@ private val feedScopes = listOf(
     FeedScopeOption("friends", "Arkadaşlarım", "Karşılıklı takipler")
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SocialFeedScreen(
     viewModel: AppViewModel,
@@ -105,6 +109,8 @@ fun SocialFeedScreen(
     var error by remember(selectedScope.key) { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    val compact = isCompactWidth()
+    val horizontalPadding = responsiveHorizontalPadding()
 
     fun load(reset: Boolean) {
         scope.launch {
@@ -152,23 +158,28 @@ fun SocialFeedScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(MaterialTheme.colorScheme.background)
-                    .padding(horizontal = 18.dp, vertical = 12.dp)
+                    .padding(horizontal = horizontalPadding, vertical = 12.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     Column(Modifier.weight(1f)) {
-                        Text("Sosyal Akış", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
-                        Text(selectedScope.description, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Sosyal Akış", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(selectedScope.description, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    FilledTonalButton(onClick = onCreateStory, shape = RoundedCornerShape(14.dp)) {
-                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text("Hikaye")
+                    if (!compact) {
+                        FeedActionButtons(onCreateStory = onCreateStory, onCreatePost = onCreatePost)
                     }
-                    Spacer(Modifier.width(8.dp))
-                    Button(onClick = onCreatePost, shape = RoundedCornerShape(14.dp)) {
-                        Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text("Post")
+                }
+                if (compact) {
+                    Spacer(Modifier.height(10.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        FeedActionButtons(onCreateStory = onCreateStory, onCreatePost = onCreatePost)
                     }
                 }
                 Spacer(Modifier.height(12.dp))
@@ -259,7 +270,26 @@ fun SocialFeedScreen(
 }
 
 @Composable
+private fun FeedActionButtons(
+    onCreateStory: () -> Unit,
+    onCreatePost: () -> Unit
+) {
+    FilledTonalButton(onClick = onCreateStory, shape = RoundedCornerShape(14.dp)) {
+        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(5.dp))
+        Text("Hikaye", maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    Spacer(Modifier.width(8.dp))
+    Button(onClick = onCreatePost, shape = RoundedCornerShape(14.dp)) {
+        Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(5.dp))
+        Text("Post", maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
 private fun FeedScopeTabs(selected: FeedScopeOption, onSelected: (FeedScopeOption) -> Unit) {
+    val compact = isCompactWidth()
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -280,7 +310,12 @@ private fun FeedScopeTabs(selected: FeedScopeOption, onSelected: (FeedScopeOptio
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     Icon(if (option.key == "friends") Icons.Default.Groups else Icons.Default.DynamicFeed, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(option.label, fontWeight = FontWeight.ExtraBold)
+                    Text(
+                        if (compact && option.key == "friends") "Arkadaş" else option.label,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
@@ -289,8 +324,9 @@ private fun FeedScopeTabs(selected: FeedScopeOption, onSelected: (FeedScopeOptio
 
 @Composable
 private fun StoryRail(stories: List<Story>, onStoryClick: (String) -> Unit, modifier: Modifier = Modifier) {
+    val horizontalPadding = responsiveHorizontalPadding()
     Column(modifier = modifier) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = horizontalPadding), verticalAlignment = Alignment.CenterVertically) {
             Text("Hikayeler", fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
             Text("${stories.size} aktif", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
         }
@@ -299,12 +335,12 @@ private fun StoryRail(stories: List<Story>, onStoryClick: (String) -> Unit, modi
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.colorScheme.surface,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp)
+                modifier = Modifier.fillMaxWidth().padding(horizontal = horizontalPadding)
             ) {
                 Text("Şu anda aktif hikaye yok.", modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else {
-            LazyRow(contentPadding = PaddingValues(horizontal = 18.dp), horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+            LazyRow(contentPadding = PaddingValues(horizontal = horizontalPadding), horizontalArrangement = Arrangement.spacedBy(13.dp)) {
                 items(stories, key = { it.id }) { story ->
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -371,7 +407,6 @@ private fun SocialFeedPostCard(
             if (post.media.isNotEmpty()) {
                 SocialMediaCarousel(
                     media = post.media,
-                    height = 360.dp,
                     modifier = Modifier.fillMaxWidth().clickable { onPostClick() }
                 )
             }

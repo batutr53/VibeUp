@@ -47,22 +47,24 @@ import coil.compose.AsyncImage
 import com.example.domain.model.SocialPost
 import com.example.domain.model.SocialPostMedia
 import com.example.domain.model.Story
+import com.example.ui.theme.responsiveMediaHeight
 
 @Composable
 fun SocialMediaCarousel(
     media: List<SocialPostMedia>,
     modifier: Modifier = Modifier,
-    height: Dp = 260.dp,
+    height: Dp? = null,
     compact: Boolean = false,
     enableVideoPlayback: Boolean = false
 ) {
     if (media.isEmpty()) return
 
     val pagerState = rememberPagerState(pageCount = { media.size })
+    val resolvedHeight = height ?: responsiveMediaHeight()
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(height)
+            .height(resolvedHeight)
             .clip(RoundedCornerShape(if (compact) 14.dp else 18.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
     ) {

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -62,6 +63,7 @@ import com.example.domain.model.PostComment
 import com.example.domain.model.PostLikeUser
 import com.example.domain.model.SocialPost
 import com.example.presentation.viewmodel.AppViewModel
+import com.example.ui.theme.responsiveMediaHeight
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -360,7 +362,7 @@ private fun LikesBottomSheet(
                     Text("Henüz beğeni yok.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 else -> LazyColumn(
-                    modifier = Modifier.fillMaxWidth().height(360.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(max = responsiveMediaHeight() + 96.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(likes, key = { it.userId }) { like ->

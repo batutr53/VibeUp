@@ -33,6 +33,8 @@ import com.example.domain.model.User
 import com.example.domain.model.Venue
 import com.example.presentation.components.*
 import com.example.presentation.viewmodel.AppViewModel
+import com.example.ui.theme.isCompactWidth
+import com.example.ui.theme.responsiveHorizontalPadding
 import java.util.Calendar
 import kotlinx.coroutines.launch
 
@@ -64,6 +66,8 @@ fun HomeScreen(
     var isRefreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
+    val compact = isCompactWidth()
+    val horizontalPadding = responsiveHorizontalPadding()
 
     val userName = currentUser?.fullName?.split(" ")?.firstOrNull() ?: "Batuhan"
     val nearbyEvents = remember(events) {
@@ -131,21 +135,24 @@ fun HomeScreen(
                     )
                 )
                 .statusBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 20.dp)
+                .padding(horizontal = horizontalPadding, vertical = if (compact) 14.dp else 20.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column {
+                Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = "Merhaba $userName 👋",
                             style = MaterialTheme.typography.titleLarge.copy(
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onBackground
-                            )
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
                         if (isRefreshing) {
                             Spacer(modifier = Modifier.width(8.dp))
@@ -159,7 +166,9 @@ fun HomeScreen(
                     Text(
                         text = "Bugün yeni insanlar ve etkinlikler keşfet!",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 
@@ -186,10 +195,11 @@ fun HomeScreen(
         Column(
             modifier = Modifier
                 .weight(1f)
+                .navigationBarsPadding()
                 .verticalScroll(scrollState)
         ) {
             // 2. Bold Subtitle & Premium Search Bar
-            Column(modifier = Modifier.padding(horizontal = 24.dp)) {
+            Column(modifier = Modifier.padding(horizontal = horizontalPadding)) {
                 currentUser?.let { user ->
                     if (!user.isOnboardingCompleted || user.profileCompletionPercent < 100) {
                         ProfileCompletionBanner(user = user, onClick = onCompleteProfileClick)
@@ -203,6 +213,8 @@ fun HomeScreen(
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = (-0.5).sp
                     ),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Spacer(modifier = Modifier.height(12.dp))
@@ -231,7 +243,7 @@ fun HomeScreen(
                         onActionClick = onClubsClick
                     )
                     LazyRow(
-                        contentPadding = PaddingValues(horizontal = 24.dp),
+                        contentPadding = PaddingValues(horizontal = horizontalPadding),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         items(clubs.take(8), key = { it.id }) { club ->
@@ -248,8 +260,8 @@ fun HomeScreen(
                     title = "Kategoriler"
                 )
                 LazyRow(
-                    contentPadding = PaddingValues(horizontal = 24.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    contentPadding = PaddingValues(horizontal = horizontalPadding),
+                    horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 16.dp)
                 ) {
                     items(categories) { category ->
                         val bgColor = getCategoryColor(category.first)
@@ -258,13 +270,14 @@ fun HomeScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier
                                 .clickable { onCategoryClick(category.first) }
+                                .width(if (compact) 72.dp else 82.dp)
                                 .padding(vertical = 4.dp)
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(60.dp)
+                                    .size(if (compact) 52.dp else 60.dp)
                                     .background(bgColor, RoundedCornerShape(18.dp))
-                                    .padding(14.dp),
+                                    .padding(if (compact) 12.dp else 14.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
@@ -307,7 +320,7 @@ fun HomeScreen(
                     }
                 } else {
                     LazyRow(
-                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        contentPadding = PaddingValues(horizontal = horizontalPadding),
                         horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         items(nearbyEvents.take(5)) { event ->
@@ -334,13 +347,13 @@ fun HomeScreen(
                 
                 val availableVenues = nearbyVenues.filter { it.hasAvailableSlotToday || it.availableSlots.any { slot -> slot.isAvailable } }.take(3)
                 if (availableVenues.isEmpty()) {
-                    Box(modifier = Modifier.padding(horizontal = 24.dp)) {
+                    Box(modifier = Modifier.padding(horizontal = horizontalPadding)) {
                         com.example.presentation.components.EmptyState(
                             message = "Bugün için müsait saha kaydı bulunmuyor."
                         )
                     }
                 } else {
-                    Column(modifier = Modifier.padding(horizontal = 24.dp)) {
+                    Column(modifier = Modifier.padding(horizontal = horizontalPadding)) {
                         availableVenues.forEach { venue ->
                             StaggeredReveal {
                                 com.example.presentation.components.VenueRow(
@@ -365,13 +378,13 @@ fun HomeScreen(
                 )
                 
                 if (teams.isEmpty()) {
-                    Box(modifier = Modifier.padding(horizontal = 24.dp)) {
+                    Box(modifier = Modifier.padding(horizontal = horizontalPadding)) {
                         com.example.presentation.components.EmptyState(
                             message = "Bu bölgede kayıtlı aktif spor kulübü yok."
                         )
                     }
                 } else {
-                    Column(modifier = Modifier.padding(horizontal = 24.dp)) {
+                    Column(modifier = Modifier.padding(horizontal = horizontalPadding)) {
                         teams.take(2).forEach { team ->
                             StaggeredReveal {
                                 com.example.presentation.components.TeamCard(
@@ -392,7 +405,7 @@ fun HomeScreen(
                 shape = RoundedCornerShape(18.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
+                    .padding(horizontal = horizontalPadding)
                     .height(54.dp)
             ) {
                 Icon(Icons.Default.AddCircle, contentDescription = null)
@@ -440,21 +453,22 @@ private fun ProfileCompletionBanner(user: User, onClick: () -> Unit) {
 
 @Composable
 private fun HomeClubCard(club: Club, onClick: () -> Unit) {
+    val compact = isCompactWidth()
     Card(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         modifier = Modifier
-            .width(210.dp)
+            .width(if (compact) 176.dp else 210.dp)
             .clickable { onClick() }
     ) {
-        Column(Modifier.padding(14.dp)) {
+        Column(Modifier.padding(if (compact) 12.dp else 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AsyncImage(
                     model = club.avatarUrl,
                     contentDescription = club.name,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(if (compact) 38.dp else 44.dp)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f))
                 )

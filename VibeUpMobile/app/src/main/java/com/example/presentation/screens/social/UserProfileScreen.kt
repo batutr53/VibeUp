@@ -25,8 +25,11 @@ import coil.compose.AsyncImage
 import com.example.domain.model.SocialPost
 import com.example.domain.model.User
 import com.example.presentation.viewmodel.AppViewModel
+import com.example.ui.theme.isCompactWidth
+import com.example.ui.theme.responsiveHeroHeight
+import com.example.ui.theme.responsiveHorizontalPadding
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun UserProfileScreen(
     viewModel: AppViewModel,
@@ -147,6 +150,7 @@ fun UserProfileScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PublicProfileContent(
     modifier: Modifier,
@@ -160,15 +164,18 @@ private fun PublicProfileContent(
     onBlock: () -> Unit,
     onMessage: () -> Unit
 ) {
+    val compact = isCompactWidth()
+    val horizontalPadding = responsiveHorizontalPadding()
     Column(
         modifier = modifier
             .fillMaxSize()
+            .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(300.dp)
+                .height(responsiveHeroHeight())
                 .background(MaterialTheme.colorScheme.surface)
         ) {
             if (user.coverImageUrl.isNotBlank() && user.canViewFullProfile) {
@@ -192,7 +199,7 @@ private fun PublicProfileContent(
                     )
             )
             Column(
-                modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(20.dp)
+                modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontalPadding)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AsyncImage(
@@ -200,7 +207,7 @@ private fun PublicProfileContent(
                         contentDescription = user.fullName,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(92.dp)
+                            .size(if (compact) 76.dp else 92.dp)
                             .border(
                                 width = if (user.storyCount > 0) 3.dp else 0.dp,
                                 brush = Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary)),
@@ -210,7 +217,7 @@ private fun PublicProfileContent(
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.surfaceVariant)
                     )
-                    Spacer(Modifier.width(18.dp))
+                    Spacer(Modifier.width(if (compact) 12.dp else 18.dp))
                     Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween) {
                         ProfileStat("Gönderi", user.postCount.toString())
                         ProfileStat("Takipçi", user.followerCount.toString())
@@ -232,14 +239,15 @@ private fun PublicProfileContent(
             RestrictedProfileMessage("Bu profil gizli. İçerikleri görmek için ilişki durumunuzun uygun olması gerekiyor.")
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = horizontalPadding, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             val status = user.relationshipStatus
             when (status) {
                 "Friend" -> {
-                    Button(onClick = onUnfollow, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(14.dp)) { Text("Arkadaşsınız") }
+                    Button(onClick = onUnfollow, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(14.dp)) { Text("Arkadaşsınız", maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
                 "Following" -> {
                     Button(
@@ -247,13 +255,13 @@ private fun PublicProfileContent(
                         modifier = Modifier.weight(1f).height(46.dp),
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
-                    ) { Text("Takibi bırak") }
+                    ) { Text("Takibi bırak", maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
                 "Requested" -> {
-                    FilledTonalButton(onClick = {}, enabled = false, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(14.dp)) { Text("İstek gönderildi") }
+                    FilledTonalButton(onClick = {}, enabled = false, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(14.dp)) { Text("İstek gönderildi", maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
                 else -> {
-                    Button(onClick = onFollow, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(14.dp)) { Text("Takip et") }
+                    Button(onClick = onFollow, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(14.dp)) { Text("Takip et", maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
             }
             FilledTonalButton(
@@ -268,7 +276,7 @@ private fun PublicProfileContent(
             ) {
                 Icon(Icons.Default.Chat, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Mesaj")
+                Text("Mesaj", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             IconButton(
                 onClick = onBlock,

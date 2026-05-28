@@ -22,6 +22,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.core.content.ContextCompat
@@ -159,11 +160,11 @@ fun MainAppContainer(viewModel: AppViewModel) {
 
     // Define items for the bottom navigation bar
     val navigationItems = listOf(
-        BottomNavItem("Ana Sayfa", Screen.Home.route, Icons.Default.Home, Icons.Outlined.Home),
+        BottomNavItem("Ana", Screen.Home.route, Icons.Default.Home, Icons.Outlined.Home),
         BottomNavItem("Keşfet", Screen.Discover.route, Icons.Default.Explore, Icons.Outlined.Explore),
         BottomNavItem("Akış", Screen.SocialFeed.route, Icons.Default.DynamicFeed, Icons.Outlined.DynamicFeed),
-        BottomNavItem("Sohbetler", Screen.Chats.route, Icons.Default.Chat, Icons.Outlined.Chat),
-        BottomNavItem("Sahalar", Screen.Venues.route, Icons.Default.Map, Icons.Outlined.Map),
+        BottomNavItem("Sohbet", Screen.Chats.route, Icons.Default.Chat, Icons.Outlined.Chat),
+        BottomNavItem("Saha", Screen.Venues.route, Icons.Default.Map, Icons.Outlined.Map),
         BottomNavItem("Profil", Screen.Profile.route, Icons.Default.Person, Icons.Outlined.Person)
     )
 
@@ -197,12 +198,23 @@ fun MainAppContainer(viewModel: AppViewModel) {
                 ) {
                     val currentDest = navBackStackEntry?.destination
                     navigationItems.forEach { item ->
-                        val isSel = currentDest?.route == item.route
+                        val destinationRoute = currentDest?.route.orEmpty()
+                        val isSel = destinationRoute == item.route ||
+                                destinationRoute.startsWith(item.route + "?") ||
+                                destinationRoute.startsWith(item.route + "/")
                         NavigationBarItem(
                             selected = isSel,
                             onClick = {
-                                if (currentDest?.route == item.route) {
+                                if (isSel) {
                                     viewModel.refreshAll()
+                                } else if (item.route == Screen.Home.route) {
+                                    viewModel.refreshAll()
+                                    val returnedToHome = navController.popBackStack(Screen.Home.route, inclusive = false)
+                                    if (!returnedToHome) {
+                                        navController.navigate(Screen.Home.route) {
+                                            launchSingleTop = true
+                                        }
+                                    }
                                 } else {
                                     viewModel.refreshAll()
                                     navController.navigate(item.route) {
@@ -220,11 +232,14 @@ fun MainAppContainer(viewModel: AppViewModel) {
                                     contentDescription = item.title
                                 )
                             },
+                            alwaysShowLabel = false,
                             label = {
                                 Text(
                                     text = item.title,
                                     style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal
+                                    fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         )

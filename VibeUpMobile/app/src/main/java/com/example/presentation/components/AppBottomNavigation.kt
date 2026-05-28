@@ -18,8 +18,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.presentation.navigation.Screen
+import com.example.ui.theme.isCompactWidth
 
 data class BottomNavItem(
     val title: String,
@@ -34,12 +36,13 @@ fun AppBottomNavigation(
     onNavigate: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val compact = isCompactWidth()
     val items = listOf(
         BottomNavItem("Giriş", Screen.Home.route, Icons.Default.Home, Icons.Outlined.Home),
         BottomNavItem("Keşfet", Screen.Discover.route, Icons.Default.Explore, Icons.Outlined.Explore),
         BottomNavItem("Oluştur", Screen.CreateEvent.route, Icons.Default.AddCircle, Icons.Outlined.AddCircle),
         BottomNavItem("Kulüpler", Screen.Teams.route, Icons.Default.Shield, Icons.Outlined.Shield),
-        BottomNavItem("Rezervasyon", Screen.Venues.route, Icons.Default.Map, Icons.Outlined.Map),
+        BottomNavItem(if (compact) "Yer" else "Yerler", Screen.Venues.route, Icons.Default.Map, Icons.Outlined.Map),
         BottomNavItem("Profil", Screen.Profile.route, Icons.Default.Person, Icons.Outlined.Person)
     )
 
@@ -51,6 +54,17 @@ fun AppBottomNavigation(
         items.forEach { item ->
             // Clean up subroute matching or direct check
             val isSelected = currentRoute == item.route || currentRoute.startsWith(item.route + "?")
+            val label: (@Composable () -> Unit)? = if (compact) null else {
+                {
+                    Text(
+                        text = item.title,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
             NavigationBarItem(
                 selected = isSelected,
                 onClick = { onNavigate(item.route) },
@@ -60,13 +74,7 @@ fun AppBottomNavigation(
                         contentDescription = item.title
                     )
                 },
-                label = {
-                    Text(
-                        text = item.title,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                    )
-                },
+                label = label,
                 colors = NavigationBarItemDefaults.colors(
                     selectedIconColor = MaterialTheme.colorScheme.primary,
                     unselectedIconColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),

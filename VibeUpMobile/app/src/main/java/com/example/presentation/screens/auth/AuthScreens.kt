@@ -38,6 +38,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -45,6 +46,9 @@ import com.example.R
 import com.example.presentation.components.LoadingState
 import com.example.presentation.viewmodel.AppViewModel
 import com.example.presentation.viewmodel.AuthUiState
+import com.example.ui.theme.isCompactWidth
+import com.example.ui.theme.responsiveScreenPadding
+import com.example.ui.theme.responsiveTitleSizeSp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -89,13 +93,24 @@ fun SplashScreen(
                 )
         )
 
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = responsiveScreenPadding(), vertical = 64.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Bottom
+        ) {
             AnimatedVisibility(
                 visible = animateIcon,
                 enter = fadeIn(animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy)) +
                         scaleIn(initialScale = 0.6f)
             ) {
-                Spacer(modifier = Modifier.height(420.dp))
+                Icon(
+                    imageVector = Icons.Default.Favorite,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(56.dp)
+                )
             }
             Spacer(modifier = Modifier.height(24.dp))
             Text(
@@ -133,6 +148,7 @@ fun LoginScreen(
     var passwordError by remember { mutableStateOf<String?>(null) }
     
     val authState by viewModel.authState.collectAsState()
+    val screenPadding = responsiveScreenPadding()
 
     // Real-time validation helper
     fun validate(): Boolean {
@@ -167,7 +183,9 @@ fun LoginScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(24.dp)
+                .imePadding()
+                .navigationBarsPadding()
+                .padding(screenPadding)
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
@@ -192,7 +210,8 @@ fun LoginScreen(
             Text(
                 text = "Tekrar Hoş Geldiniz!",
                 style = MaterialTheme.typography.headlineMedium.copy(
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    fontSize = responsiveTitleSizeSp()
                 ),
                 color = MaterialTheme.colorScheme.primary
             )
@@ -334,6 +353,8 @@ fun RegisterScreen(
     val contact = if (phone.isNotBlank()) com.example.domain.validation.PhoneValidator.normalize(phone) else email.trim()
     val interests = listOf("Futbol", "Basketbol", "Voleybol", "Tenis", "Koşu", "Bisiklet", "Kamp", "SUP board", "Yüzme", "Doğa yürüyüşü", "Fitness", "Yoga", "Kahve buluşmaları", "Konser", "Festival", "Networking")
     val purposes = listOf("Etkinliklere katılmak istiyorum", "Yeni arkadaşlar edinmek istiyorum", "Spor grupları bulmak istiyorum", "Kamp/doğa aktiviteleri bulmak istiyorum", "Kendi etkinliğimi oluşturmak istiyorum", "Kulüp/topluluk takip etmek istiyorum")
+    val compact = isCompactWidth()
+    val screenPadding = responsiveScreenPadding()
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
@@ -408,7 +429,9 @@ fun RegisterScreen(
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
                 .padding(padding)
-                .padding(24.dp)
+                .imePadding()
+                .navigationBarsPadding()
+                .padding(screenPadding)
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -429,6 +452,8 @@ fun RegisterScreen(
                     else -> "Son adım"
                 },
                 style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.primary
             )
             Text("$step/6", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -449,11 +474,16 @@ fun RegisterScreen(
 
             when (step) {
                 1 -> {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        com.example.presentation.components.AppTextField(firstName, { firstName = it; formError = null }, "Ad", leadingIcon = Icons.Default.Badge, modifier = Modifier.weight(1f))
-                        com.example.presentation.components.AppTextField(lastName, { lastName = it; formError = null }, "Soyad", leadingIcon = Icons.Default.Badge, modifier = Modifier.weight(1f))
+                    if (compact) {
+                        com.example.presentation.components.AppTextField(firstName, { firstName = it; formError = null }, "Ad", leadingIcon = Icons.Default.Badge, modifier = Modifier.padding(bottom = 14.dp))
+                        com.example.presentation.components.AppTextField(lastName, { lastName = it; formError = null }, "Soyad", leadingIcon = Icons.Default.Badge, modifier = Modifier.padding(bottom = 14.dp))
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            com.example.presentation.components.AppTextField(firstName, { firstName = it; formError = null }, "Ad", leadingIcon = Icons.Default.Badge, modifier = Modifier.weight(1f))
+                            com.example.presentation.components.AppTextField(lastName, { lastName = it; formError = null }, "Soyad", leadingIcon = Icons.Default.Badge, modifier = Modifier.weight(1f))
+                        }
+                        Spacer(Modifier.height(14.dp))
                     }
-                    Spacer(Modifier.height(14.dp))
                     com.example.presentation.components.AppTextField(email, { email = it; formError = null }, "E-posta", leadingIcon = Icons.Default.Email, keyboardType = KeyboardType.Email, modifier = Modifier.padding(bottom = 14.dp))
                     com.example.presentation.components.AppTextField(phone, { phone = it.filter { c -> c.isDigit() || c == '+' || c == ' ' }; formError = null }, "Telefon", placeholder = "0555 555 55 55", leadingIcon = Icons.Default.Phone, keyboardType = KeyboardType.Phone, modifier = Modifier.padding(bottom = 14.dp))
                     com.example.presentation.components.AppTextField(password, { password = it; formError = null }, "Şifre", leadingIcon = Icons.Default.VpnKey, keyboardType = KeyboardType.Password, modifier = Modifier.padding(bottom = 14.dp))
@@ -483,8 +513,8 @@ fun RegisterScreen(
                     }, enabled = !isLoading) { Text("Kodu tekrar gönder") }
                 }
                 3 -> {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
+                    FlowRow(
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                         modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)
                     ) {
@@ -514,7 +544,7 @@ fun RegisterScreen(
                     com.example.presentation.components.AppTextField(city, { city = it; formError = null }, "Şehir", leadingIcon = Icons.Default.LocationCity, modifier = Modifier.padding(bottom = 14.dp))
                     com.example.presentation.components.AppTextField(district, { district = it }, "İlçe (opsiyonel)", leadingIcon = Icons.Default.Place, modifier = Modifier.padding(bottom = 16.dp))
                     com.example.presentation.components.AppPrimaryButton("Profili kaydet", {
-                        if (validateBasicProfile()) viewModel.updateOnboardingBasicProfile(username, birthDate, city, district.ifBlank { null }) { if (it.isSuccess) step = 4 }
+                        if (validateBasicProfile()) viewModel.updateOnboardingBasicProfile(username, birthDate, city, district.ifBlank { null }, avatarUrl.ifBlank { null }) { if (it.isSuccess) step = 4 }
                     }, isLoading = isLoading, enabled = !isLoading, modifier = Modifier.fillMaxWidth())
                 }
                 4 -> {

@@ -185,10 +185,10 @@ class AppViewModel(
         }
     }
 
-    fun updateOnboardingBasicProfile(username: String, birthDate: String, city: String, district: String?, onResult: (Result<User>) -> Unit) {
+    fun updateOnboardingBasicProfile(username: String, birthDate: String, city: String, district: String?, avatarUrl: String? = null, onResult: (Result<User>) -> Unit) {
         _authState.value = AuthUiState.Loading
         viewModelScope.launch {
-            val result = appRepository.updateBasicProfile(username, birthDate, city, district)
+            val result = appRepository.updateBasicProfile(username, birthDate, city, district, avatarUrl = avatarUrl)
             result.fold(
                 onSuccess = {
                     _authState.value = AuthUiState.Success(it)
@@ -229,10 +229,19 @@ class AppViewModel(
         district: String?,
         bio: String,
         interests: List<String>,
+        purposePreferences: List<String>,
+        avatarUrl: String?,
         onResult: (Result<User>) -> Unit
     ) {
         viewModelScope.launch {
-            val basicResult = appRepository.updateBasicProfile(username, birthDate, city, district, bio = bio.ifBlank { null })
+            val basicResult = appRepository.updateBasicProfile(
+                username = username,
+                birthDate = birthDate,
+                city = city,
+                district = district,
+                avatarUrl = avatarUrl?.ifBlank { null },
+                bio = bio.ifBlank { null }
+            )
             if (basicResult.isFailure) {
                 _profileFeedback.value = basicResult.exceptionOrNull()?.message ?: "Profil bilgileri kaydedilemedi."
                 onResult(basicResult)
@@ -246,9 +255,16 @@ class AppViewModel(
                 return@launch
             }
 
+            val preferencesResult = appRepository.updateOnboardingPreferences(purposePreferences)
+            if (preferencesResult.isFailure) {
+                _profileFeedback.value = preferencesResult.exceptionOrNull()?.message ?: "Hedeflerin kaydedilemedi."
+                onResult(preferencesResult)
+                return@launch
+            }
+
             appRepository.completeOnboarding(true)
             _profileFeedback.value = "Profilin güncellendi."
-            onResult(interestsResult)
+            onResult(preferencesResult)
         }
     }
 

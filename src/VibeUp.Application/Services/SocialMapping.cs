@@ -108,7 +108,10 @@ internal static class SocialMapping
         if (string.IsNullOrWhiteSpace(user.Username)) missing.Add("Kullanici adi");
         if (!user.BirthDate.HasValue) missing.Add("Dogum tarihi");
         if (string.IsNullOrWhiteSpace(user.City)) missing.Add("Sehir");
+        if (string.IsNullOrWhiteSpace(user.AvatarUrl)) missing.Add("Profil fotografi");
+        if (string.IsNullOrWhiteSpace(user.Bio)) missing.Add("Bio");
         if (string.IsNullOrWhiteSpace(user.Interests)) missing.Add("Ilgi alanlari");
+        if (string.IsNullOrWhiteSpace(user.PurposePreferences)) missing.Add("VibeUp hedefi");
         return missing;
     }
 }

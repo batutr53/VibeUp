@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.domain.model.User
 import com.example.presentation.viewmodel.AppViewModel
+import com.example.ui.theme.responsiveMediaHeight
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -249,7 +250,7 @@ fun CreateStoryScreen(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(360.dp)
+                    .height(responsiveMediaHeight() + 96.dp)
             ) {
                 Box(
                     modifier = Modifier

@@ -530,10 +530,16 @@ public sealed class ProfileService : ServiceBase, IProfileService
         user.BirthDate = request.BirthDate;
         user.City = request.City.Trim();
         user.District = request.District?.Trim();
-        user.AvatarUrl = request.AvatarUrl?.Trim();
+        if (request.AvatarUrl is not null)
+        {
+            user.AvatarUrl = request.AvatarUrl.Trim();
+        }
         user.Bio = request.Bio?.Trim();
         user.Gender = request.Gender?.Trim();
-        user.CoverImageUrl = request.CoverImageUrl?.Trim();
+        if (request.CoverImageUrl is not null)
+        {
+            user.CoverImageUrl = request.CoverImageUrl.Trim();
+        }
         _users.Update(user);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         return await BuildUserResponseAsync(user, userId, cancellationToken);

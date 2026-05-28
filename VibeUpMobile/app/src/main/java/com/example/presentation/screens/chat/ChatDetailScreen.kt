@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.VibeUpApp
 import com.example.presentation.viewmodel.ChatDetailViewModel
+import com.example.ui.theme.responsiveMediaHeight
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -444,7 +445,7 @@ fun ChatDetailScreen(
                         contentDescription = "Tam ekran görsel",
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(420.dp),
+                            .height(responsiveMediaHeight() + 96.dp),
                         contentScale = androidx.compose.ui.layout.ContentScale.Fit
                     )
                     Spacer(modifier = Modifier.height(8.dp))

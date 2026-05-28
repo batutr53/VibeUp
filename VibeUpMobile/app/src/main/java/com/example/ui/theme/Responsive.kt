@@ -47,11 +47,11 @@ fun responsiveScreenPadding(): Dp {
 fun responsiveHeroHeight(): Dp {
     val configuration = LocalConfiguration.current
     val width = configuration.screenWidthDp.dp
-    val maxHeight = (configuration.screenHeightDp * 0.44f).dp
+    val viewportCap = (configuration.screenHeightDp * 0.44f).dp
     return when (rememberWindowWidthSizeClass()) {
-        WindowWidthSizeClass.Compact -> (width * 0.88f).coerceIn(250.dp, maxHeight)
-        WindowWidthSizeClass.Medium -> (width * 0.92f).coerceIn(300.dp, maxHeight)
-        WindowWidthSizeClass.Expanded -> 420.dp.coerceAtMost(maxHeight)
+        WindowWidthSizeClass.Compact -> (width * 0.88f).coerceIn(250.dp, viewportCap.coerceAtLeast(250.dp))
+        WindowWidthSizeClass.Medium -> (width * 0.92f).coerceIn(300.dp, viewportCap.coerceAtLeast(300.dp))
+        WindowWidthSizeClass.Expanded -> 420.dp.coerceAtMost(viewportCap.coerceAtLeast(320.dp))
     }
 }
 
