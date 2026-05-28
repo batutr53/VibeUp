@@ -3,7 +3,7 @@ name: Deploy VibeUp API to IIS
 on:
   push:
     branches:
-      - main
+      - test1
 
 jobs:
   deploy:
