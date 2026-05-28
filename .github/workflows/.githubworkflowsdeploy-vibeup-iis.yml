@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - test1
+  workflow_dispatch:
 
 jobs:
   deploy:
@@ -16,16 +17,30 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: '8.0.x'
+
+      - name: List project files
+        shell: powershell
+        run: |
+          Get-ChildItem -Recurse -Filter *.csproj | Select-Object FullName
 
       - name: Restore
-        run: dotnet restore
+        run: dotnet restore .\src\VibeUp.Api\VibeUp.Api.csproj
 
       - name: Build
-        run: dotnet build -c Release --no-restore
+        run: dotnet build .\src\VibeUp.Api\VibeUp.Api.csproj -c Release --no-restore
 
       - name: Publish
         run: dotnet publish .\src\VibeUp.Api\VibeUp.Api.csproj -c Release -o .\publish --no-build
+
+      - name: Check publish output
+        shell: powershell
+        run: |
+          if (!(Test-Path ".\publish")) {
+            throw "Publish klasörü oluşmadı."
+          }
+
+          Get-ChildItem ".\publish" | Select-Object Name, Length
 
       - name: Zip publish
         shell: powershell
