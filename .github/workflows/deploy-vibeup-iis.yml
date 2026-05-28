@@ -6,6 +6,18 @@ on:
       - test1
   workflow_dispatch:
 
+env:
+  DOTNET_VERSION: '10.0.x'
+  SOLUTION_PATH: .\VibeUp.slnx
+  PROJECT_PATH: .\src\VibeUp.Api\VibeUp.Api.csproj
+  PUBLISH_DIR: .\publish
+  PUBLISH_ZIP: .\vibeup-publish.zip
+  REMOTE_DEPLOY_PATH: C:\deploy\vibeup
+  IIS_SITE_PATH: C:\inetpub\wwwroot\vibeup
+  IIS_SITE_NAME: vibeup
+  IIS_APP_POOL_NAME: vibeup
+  IIS_BINDING_PORT: '80'
+
 jobs:
   deploy:
     runs-on: windows-latest
@@ -17,7 +29,7 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: ${{ env.DOTNET_VERSION }}
 
       - name: List project files
         shell: powershell
@@ -25,41 +37,76 @@ jobs:
           Get-ChildItem -Recurse -Filter *.csproj | Select-Object FullName
 
       - name: Restore
-        run: dotnet restore .\src\VibeUp.Api\VibeUp.Api.csproj
+        run: dotnet restore ${{ env.SOLUTION_PATH }}
 
       - name: Build
-        run: dotnet build .\src\VibeUp.Api\VibeUp.Api.csproj -c Release --no-restore
+        run: dotnet build ${{ env.SOLUTION_PATH }} -c Release --no-restore
+
+      - name: Test
+        run: dotnet test ${{ env.SOLUTION_PATH }} -c Release --no-build --verbosity normal
 
       - name: Publish
-        run: dotnet publish .\src\VibeUp.Api\VibeUp.Api.csproj -c Release -o .\publish --no-build
+        run: dotnet publish ${{ env.PROJECT_PATH }} -c Release -o ${{ env.PUBLISH_DIR }} --no-build
 
       - name: Check publish output
         shell: powershell
         run: |
-          if (!(Test-Path ".\publish")) {
+          if (!(Test-Path "${{ env.PUBLISH_DIR }}")) {
             throw "Publish klasörü oluşmadı."
           }
 
-          Get-ChildItem ".\publish" | Select-Object Name, Length
+          if (!(Test-Path "${{ env.PUBLISH_DIR }}\VibeUp.Api.dll")) {
+            throw "VibeUp.Api.dll publish çıktısında yok."
+          }
+
+          if (!(Test-Path "${{ env.PUBLISH_DIR }}\web.config")) {
+            throw "web.config publish çıktısında yok. IIS deploy eksik çalışır."
+          }
+
+          Remove-Item "${{ env.PUBLISH_DIR }}\appsettings.Development.json" -Force -ErrorAction SilentlyContinue
+
+          Get-ChildItem "${{ env.PUBLISH_DIR }}" | Select-Object Name, Length
 
       - name: Zip publish
         shell: powershell
-        run: Compress-Archive -Path ".\publish\*" -DestinationPath ".\vibeup-publish.zip" -Force
+        run: Compress-Archive -Path "${{ env.PUBLISH_DIR }}\*" -DestinationPath "${{ env.PUBLISH_ZIP }}" -Force
+
+      - name: Validate deploy secrets
+        shell: powershell
+        run: |
+          $missing = @()
+          if ([string]::IsNullOrWhiteSpace("${{ secrets.SERVER_HOST }}")) { $missing += "SERVER_HOST" }
+          if ([string]::IsNullOrWhiteSpace("${{ secrets.SERVER_USER }}")) { $missing += "SERVER_USER" }
+          if ([string]::IsNullOrWhiteSpace("${{ secrets.SERVER_PASSWORD }}")) { $missing += "SERVER_PASSWORD" }
+
+          if ($missing.Count -gt 0) {
+            throw "Eksik GitHub secret: $($missing -join ', ')"
+          }
 
       - name: Deploy to IIS server
         shell: powershell
         run: |
           $ErrorActionPreference = "Stop"
 
+          $serverHost = "${{ secrets.SERVER_HOST }}"
           $password = ConvertTo-SecureString "${{ secrets.SERVER_PASSWORD }}" -AsPlainText -Force
           $credential = New-Object System.Management.Automation.PSCredential ("${{ secrets.SERVER_USER }}", $password)
 
-          $session = New-PSSession -ComputerName "${{ secrets.SERVER_HOST }}" -Credential $credential
+          Set-Item WSMan:\localhost\Client\TrustedHosts -Value $serverHost -Force
 
-          $remoteDeployPath = "C:\deploy\vibeup"
-          $remoteZipPath = "C:\deploy\vibeup\vibeup-publish.zip"
-          $sitePath = "C:\inetpub\wwwroot\vibeup"
-          $appPoolName = "vibeup"
+          $sessionOptions = New-PSSessionOption -OperationTimeout 180000
+          $session = New-PSSession `
+            -ComputerName $serverHost `
+            -Credential $credential `
+            -Authentication Negotiate `
+            -SessionOption $sessionOptions
+
+          $remoteDeployPath = "${{ env.REMOTE_DEPLOY_PATH }}"
+          $remoteZipPath = Join-Path $remoteDeployPath "vibeup-publish.zip"
+          $sitePath = "${{ env.IIS_SITE_PATH }}"
+          $siteName = "${{ env.IIS_SITE_NAME }}"
+          $appPoolName = "${{ env.IIS_APP_POOL_NAME }}"
+          $bindingPort = [int]"${{ env.IIS_BINDING_PORT }}"
 
           Invoke-Command -Session $session -ScriptBlock {
               param($remoteDeployPath)
@@ -73,10 +120,10 @@ jobs:
               }
           } -ArgumentList $remoteDeployPath
 
-          Copy-Item ".\vibeup-publish.zip" -Destination $remoteZipPath -ToSession $session -Force
+          Copy-Item "${{ env.PUBLISH_ZIP }}" -Destination $remoteZipPath -ToSession $session -Force
 
           Invoke-Command -Session $session -ScriptBlock {
-              param($sitePath, $remoteDeployPath, $appPoolName)
+              param($sitePath, $remoteDeployPath, $appPoolName, $siteName, $bindingPort)
 
               Import-Module WebAdministration
 
@@ -94,17 +141,36 @@ jobs:
 
               Expand-Archive -Path $zipPath -DestinationPath $extractPath -Force
 
-              Stop-WebAppPool -Name $appPoolName
+              if (!(Test-Path "IIS:\AppPools\$appPoolName")) {
+                  New-WebAppPool -Name $appPoolName
+              }
+
+              Set-ItemProperty "IIS:\AppPools\$appPoolName" -Name managedRuntimeVersion -Value ""
+              Set-ItemProperty "IIS:\AppPools\$appPoolName" -Name processModel.identityType -Value "ApplicationPoolIdentity"
+
+              if (!(Test-Path $sitePath)) {
+                  New-Item -ItemType Directory -Path $sitePath -Force
+              }
+
+              if (!(Get-Website -Name $siteName -ErrorAction SilentlyContinue)) {
+                  New-Website -Name $siteName -PhysicalPath $sitePath -ApplicationPool $appPoolName -Port $bindingPort
+              } else {
+                  Set-ItemProperty "IIS:\Sites\$siteName" -Name physicalPath -Value $sitePath
+                  Set-ItemProperty "IIS:\Sites\$siteName" -Name applicationPool -Value $appPoolName
+              }
+
+              if ((Get-WebAppPoolState -Name $appPoolName).Value -ne "Stopped") {
+                  Stop-WebAppPool -Name $appPoolName
+              }
               Start-Sleep -Seconds 3
 
               if (Test-Path $sitePath) {
                   New-Item -ItemType Directory -Path $backupPath -Force
                   Copy-Item "$sitePath\*" $backupPath -Recurse -Force -ErrorAction SilentlyContinue
-              } else {
-                  New-Item -ItemType Directory -Path $sitePath -Force
               }
 
               $keepPaths = @(
+                  "appsettings.json",
                   "appsettings.Production.json",
                   "logs",
                   "uploads",
@@ -154,6 +220,7 @@ jobs:
               }
 
               Start-WebAppPool -Name $appPoolName
+              Start-Website -Name $siteName
               Start-Sleep -Seconds 5
 
               if (Test-Path $extractPath) {
@@ -164,6 +231,6 @@ jobs:
                   Remove-Item $tempKeepPath -Recurse -Force
               }
 
-          } -ArgumentList $sitePath, $remoteDeployPath, $appPoolName
+          } -ArgumentList $sitePath, $remoteDeployPath, $appPoolName, $siteName, $bindingPort
 
           Remove-PSSession $session
