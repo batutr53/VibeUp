@@ -1,5 +1,6 @@
 using VibeUp.Application.Abstractions;
 using VibeUp.Contracts.Common;
+using VibeUp.Contracts.Requests;
 using VibeUp.Contracts.Responses;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -26,8 +27,12 @@ public sealed class AdminController : BaseApiController
         => OkResponse((await _adminService.GetEventsAsync(page, pageSize, cancellationToken)).ToResponse(), "Liste getirildi");
 
     [HttpGet("venues")]
-    public async Task<ActionResult<ApiResponse<PagedResponse<VenueListItemResponse>>>> Venues([FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken cancellationToken = default)
-        => OkResponse((await _adminService.GetVenuesAsync(page, pageSize, cancellationToken)).ToResponse(), "Liste getirildi");
+    public async Task<ActionResult<ApiResponse<PagedResponse<VenueListItemResponse>>>> Venues(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20,
+        [FromQuery] string? status = null,
+        CancellationToken cancellationToken = default)
+        => OkResponse((await _adminService.GetVenuesAsync(page, pageSize, status, cancellationToken)).ToResponse(), "Liste getirildi");
 
     [HttpGet("reservations")]
     public async Task<ActionResult<ApiResponse<PagedResponse<ReservationResponse>>>> Reservations([FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken cancellationToken = default)
@@ -38,6 +43,13 @@ public sealed class AdminController : BaseApiController
     {
         await _adminService.ApproveVenueAsync(id, cancellationToken);
         return OkResponse<object?>(null, "Mekan onaylandi");
+    }
+
+    [HttpPost("venues/{id:guid}/reject")]
+    public async Task<ActionResult<ApiResponse<object?>>> RejectVenue(Guid id, [FromBody] RejectVenueRequest request, CancellationToken cancellationToken)
+    {
+        await _adminService.RejectVenueAsync(id, request, cancellationToken);
+        return OkResponse<object?>(null, "Mekan reddedildi");
     }
 
     [HttpPost("users/{id:guid}/block")]

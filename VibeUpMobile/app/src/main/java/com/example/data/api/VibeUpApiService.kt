@@ -1,10 +1,18 @@
 package com.example.data.api
 
 import com.example.domain.model.Event
+import com.example.domain.model.Club
+import com.example.domain.model.AppNotification
+import com.example.domain.model.Complaint
 import com.example.domain.model.EventParticipantSummary
 import com.example.domain.model.EventInvitation
+import com.example.domain.model.FollowRequest
+import com.example.domain.model.PostComment
 import com.example.domain.model.Reservation
 import com.example.domain.model.SportDetails
+import com.example.domain.model.SocialPost
+import com.example.domain.model.SocialPostMedia
+import com.example.domain.model.Story
 import com.example.domain.model.Team
 import com.example.domain.model.TeamMemberSummary
 import com.example.domain.model.User
@@ -161,6 +169,16 @@ interface VibeUpApiService {
     @GET("api/venues/{id}")
     suspend fun getVenueById(@Path("id") id: String): ApiResponse<VenueDetailResponseDto>
 
+    @POST("api/venues")
+    suspend fun createVenue(@Body request: CreateVenueRequestDto): ApiResponse<VenueDetailResponseDto>
+
+    @Multipart
+    @POST("api/venues/{id}/ownership-proof")
+    suspend fun uploadVenueOwnershipProof(
+        @Path("id") id: String,
+        @Part file: MultipartBody.Part
+    ): ApiResponse<VenueDetailResponseDto>
+
     @GET("api/venues/{id}/availability")
     suspend fun getVenueAvailability(
         @Path("id") id: String,
@@ -182,14 +200,111 @@ interface VibeUpApiService {
     @GET("api/profile/me")
     suspend fun getProfile(): ApiResponse<UserResponseDto>
 
+    @GET("api/profile/{userId}")
+    suspend fun getProfileById(@Path("userId") userId: String): ApiResponse<UserResponseDto>
+
     @PUT("api/profile/me")
     suspend fun updateProfile(@Body user: UpdateProfileRequestDto): ApiResponse<UserResponseDto>
+
+    @PUT("api/profile/privacy")
+    suspend fun updatePrivacy(@Body request: UpdatePrivacySettingsRequestDto): ApiResponse<UserResponseDto>
 
     @Multipart
     @POST("api/profile/avatar")
     suspend fun uploadAvatar(
         @Part file: MultipartBody.Part
     ): ApiResponse<UserResponseDto>
+
+    @GET("api/social/feed")
+    suspend fun getSocialFeed(
+        @Query("page") page: Int = 1,
+        @Query("pageSize") pageSize: Int = 20
+    ): ApiResponse<PagedResponseDto<PostResponseDto>>
+
+    @GET("api/social/stories")
+    suspend fun getStories(): ApiResponse<List<StoryResponseDto>>
+
+    @GET("api/social/stories/{storyId}")
+    suspend fun getStoryById(@Path("storyId") storyId: String): ApiResponse<StoryResponseDto>
+
+    @POST("api/social/stories")
+    suspend fun createStory(@Body request: CreateStoryRequestDto): ApiResponse<StoryResponseDto>
+
+    @POST("api/social/stories/{storyId}/view")
+    suspend fun viewStory(@Path("storyId") storyId: String): ApiResponse<StoryResponseDto>
+
+    @POST("api/social/stories/{storyId}/reaction")
+    suspend fun reactStory(@Path("storyId") storyId: String, @Body request: ReactStoryRequestDto): ApiResponse<StoryResponseDto>
+
+    @POST("api/social/stories/{storyId}/reply")
+    suspend fun replyStory(@Path("storyId") storyId: String, @Body request: ReplyStoryRequestDto): ApiResponse<Any?>
+
+    @POST("api/social/posts")
+    suspend fun createPost(@Body request: CreatePostRequestDto): ApiResponse<PostResponseDto>
+
+    @GET("api/social/posts/{postId}")
+    suspend fun getPostById(@Path("postId") postId: String): ApiResponse<PostResponseDto>
+
+    @GET("api/social/posts/{postId}/comments")
+    suspend fun getPostComments(
+        @Path("postId") postId: String,
+        @Query("page") page: Int = 1,
+        @Query("pageSize") pageSize: Int = 30
+    ): ApiResponse<PagedResponseDto<PostCommentResponseDto>>
+
+    @POST("api/social/posts/{postId}/comments")
+    suspend fun commentPost(@Path("postId") postId: String, @Body request: CreatePostCommentRequestDto): ApiResponse<PostCommentResponseDto>
+
+    @POST("api/social/posts/{postId}/like")
+    suspend fun likePost(@Path("postId") postId: String): ApiResponse<PostResponseDto>
+
+    @DELETE("api/social/posts/{postId}/like")
+    suspend fun unlikePost(@Path("postId") postId: String): ApiResponse<PostResponseDto>
+
+    @POST("api/social/users/{userId}/follow")
+    suspend fun followUser(@Path("userId") userId: String): ApiResponse<RelationshipResponseDto>
+
+    @DELETE("api/social/users/{userId}/follow")
+    suspend fun unfollowUser(@Path("userId") userId: String): ApiResponse<RelationshipResponseDto>
+
+    @POST("api/social/users/{userId}/block")
+    suspend fun blockUser(@Path("userId") userId: String, @Body request: BlockUserRequestDto): ApiResponse<RelationshipResponseDto>
+
+    @POST("api/chats/direct/{userId}")
+    suspend fun getOrCreateDirectChat(@Path("userId") userId: String): ApiResponse<ChatRoomDetailDto>
+
+    @DELETE("api/social/users/{userId}/block")
+    suspend fun unblockUser(@Path("userId") userId: String): ApiResponse<RelationshipResponseDto>
+
+    @GET("api/social/blocked-users")
+    suspend fun getBlockedUsers(): ApiResponse<List<UserResponseDto>>
+
+    @GET("api/social/follow-requests")
+    suspend fun getFollowRequests(): ApiResponse<List<FollowRequestResponseDto>>
+
+    @POST("api/social/follow-requests/{requestId}/accept")
+    suspend fun acceptFollowRequest(@Path("requestId") requestId: String): ApiResponse<RelationshipResponseDto>
+
+    @POST("api/social/follow-requests/{requestId}/reject")
+    suspend fun rejectFollowRequest(@Path("requestId") requestId: String): ApiResponse<RelationshipResponseDto>
+
+    @GET("api/social/clubs")
+    suspend fun getClubs(
+        @Query("page") page: Int = 1,
+        @Query("pageSize") pageSize: Int = 30
+    ): ApiResponse<PagedResponseDto<ClubResponseDto>>
+
+    @POST("api/social/clubs")
+    suspend fun createClub(@Body request: CreateClubRequestDto): ApiResponse<ClubResponseDto>
+
+    @POST("api/social/clubs/{clubId}/follow")
+    suspend fun followClub(@Path("clubId") clubId: String): ApiResponse<ClubResponseDto>
+
+    @DELETE("api/social/clubs/{clubId}/follow")
+    suspend fun unfollowClub(@Path("clubId") clubId: String): ApiResponse<ClubResponseDto>
+
+    @POST("api/social/clubs/{clubId}/join-request")
+    suspend fun requestClubMembership(@Path("clubId") clubId: String, @Body request: CreateClubJoinRequestDto): ApiResponse<ClubResponseDto>
 
     // Reviews
     @GET("api/reviews/venue/{venueId}")
@@ -206,6 +321,34 @@ interface VibeUpApiService {
 
     @DELETE("api/notifications/device-token")
     suspend fun removeDeviceToken(@Body request: RemoveDeviceTokenRequestDto): ApiResponse<Any?>
+
+    @GET("api/notifications/my")
+    suspend fun getMyNotifications(
+        @Query("page") page: Int = 1,
+        @Query("pageSize") pageSize: Int = 30
+    ): ApiResponse<PagedResponseDto<NotificationResponseDto>>
+
+    @POST("api/notifications/{id}/mark-as-read")
+    suspend fun markNotificationAsRead(@Path("id") id: String): ApiResponse<Any?>
+
+    @POST("api/complaints")
+    suspend fun createComplaint(@Body request: CreateComplaintRequestDto): ApiResponse<ComplaintResponseDto>
+
+    @GET("api/admin/venues")
+    suspend fun getAdminVenues(
+        @Query("page") page: Int = 1,
+        @Query("pageSize") pageSize: Int = 50,
+        @Query("status") status: String? = null
+    ): ApiResponse<PagedResponseDto<VenueListItemResponseDto>>
+
+    @POST("api/admin/venues/{id}/approve")
+    suspend fun approveAdminVenue(@Path("id") id: String): ApiResponse<Any?>
+
+    @POST("api/admin/venues/{id}/reject")
+    suspend fun rejectAdminVenue(
+        @Path("id") id: String,
+        @Body request: RejectVenueRequestDto
+    ): ApiResponse<Any?>
 
     @GET("api/venue-owner/dashboard")
     suspend fun getVenueOwnerDashboard(): ApiResponse<VenueOwnerDashboardResponseDto>
@@ -234,6 +377,18 @@ interface VibeUpApiService {
     @POST("api/venue-owner/reservations/{reservationId}/complete")
     suspend fun completeVenueOwnerReservation(
         @Path("reservationId") reservationId: String
+    ): ApiResponse<ReservationResponseDto>
+
+    @POST("api/venue-owner/reservations/{reservationId}/no-show")
+    suspend fun markVenueOwnerReservationNoShow(
+        @Path("reservationId") reservationId: String,
+        @Body request: MarkVenueOwnerReservationNoShowRequestDto
+    ): ApiResponse<ReservationResponseDto>
+
+    @POST("api/venue-owner/reservations/{reservationId}/manual-refund")
+    suspend fun manualRefundVenueOwnerReservation(
+        @Path("reservationId") reservationId: String,
+        @Body request: ManualRefundVenueOwnerReservationRequestDto
     ): ApiResponse<ReservationResponseDto>
 
     @GET("api/venue-owner/calendar")
@@ -297,7 +452,25 @@ data class RefreshTokenRequestDto(
 data class UpdateProfileRequestDto(
     val fullName: String,
     val phone: String,
-    val avatarUrl: String?
+    val avatarUrl: String?,
+    val coverImageUrl: String? = null,
+    val bio: String? = null,
+    val interests: List<String> = emptyList(),
+    val profileVisibility: String = "Public",
+    val joinedEventsVisibility: String = "Public",
+    val createdEventsVisibility: String = "Public",
+    val showPastEvents: Boolean = true,
+    val showActiveEvents: Boolean = true,
+    val messagePermission: String = "Everyone"
+)
+
+data class UpdatePrivacySettingsRequestDto(
+    val profileVisibility: String,
+    val joinedEventsVisibility: String,
+    val createdEventsVisibility: String,
+    val showPastEvents: Boolean,
+    val showActiveEvents: Boolean,
+    val messagePermission: String
 )
 
 data class CreateEventRequestDto(
@@ -381,6 +554,46 @@ data class RemoveDeviceTokenRequestDto(
     val token: String
 )
 
+data class NotificationResponseDto(
+    val id: String,
+    val title: String,
+    val body: String,
+    val type: String,
+    val isRead: Boolean,
+    val createdAt: String
+)
+
+data class CreateComplaintRequestDto(
+    val targetUserId: String? = null,
+    val eventId: String? = null,
+    val venueId: String? = null,
+    val postId: String? = null,
+    val postCommentId: String? = null,
+    val clubId: String? = null,
+    val chatRoomId: String? = null,
+    val chatMessageId: String? = null,
+    val targetType: String,
+    val reason: String,
+    val description: String
+)
+
+data class ComplaintResponseDto(
+    val id: String,
+    val targetType: String,
+    val targetUserId: String?,
+    val eventId: String?,
+    val venueId: String?,
+    val postId: String?,
+    val postCommentId: String?,
+    val clubId: String?,
+    val chatRoomId: String?,
+    val chatMessageId: String?,
+    val reason: String,
+    val description: String,
+    val status: String,
+    val createdAt: String
+)
+
 data class ReviewResponseDto(
     val id: String,
     val reviewerUserId: String,
@@ -405,11 +618,30 @@ data class UserResponseDto(
     val email: String,
     val phone: String,
     val avatarUrl: String?,
+    val coverImageUrl: String? = null,
+    val bio: String? = null,
+    val interests: List<String>? = null,
     val trustScore: Int?,
     val rating: Double?,
     val joinedEventCount: Int?,
     val createdEventCount: Int?,
-    val role: String?
+    val followerCount: Int? = null,
+    val followingCount: Int? = null,
+    val friendCount: Int? = null,
+    val postCount: Int? = null,
+    val storyCount: Int? = null,
+    val role: String?,
+    val profileVisibility: String? = null,
+    val joinedEventsVisibility: String? = null,
+    val createdEventsVisibility: String? = null,
+    val showPastEvents: Boolean? = null,
+    val showActiveEvents: Boolean? = null,
+    val messagePermission: String? = null,
+    val relationshipStatus: String? = null,
+    val canViewFullProfile: Boolean? = null,
+    val canMessage: Boolean? = null,
+    val isBlockedByCurrentUser: Boolean? = null,
+    val hasBlockedCurrentUser: Boolean? = null
 )
 
 data class AuthResponseDto(
@@ -561,7 +793,12 @@ data class VenueListItemResponseDto(
     val rating: Double?,
     val pricePerHour: Double?,
     val hasAvailableSlotToday: Boolean,
-    val distanceKm: Double?
+    val distanceKm: Double?,
+    val approvalStatus: String? = null,
+    val isVerified: Boolean = false,
+    val hasOwnershipProof: Boolean = false,
+    val ownershipProofUrl: String? = null,
+    val verificationNote: String? = null
 )
 
 data class VenueDetailResponseDto(
@@ -578,7 +815,33 @@ data class VenueDetailResponseDto(
     val rating: Double?,
     val pricePerHour: Double?,
     val availableSlots: List<VenueSlotResponseDto>,
-    val distanceKm: Double?
+    val distanceKm: Double?,
+    val approvalStatus: String? = null,
+    val isVerified: Boolean = false,
+    val hasOwnershipProof: Boolean = false,
+    val ownershipProofUrl: String? = null,
+    val ownershipProofFileName: String? = null,
+    val verificationNote: String? = null,
+    val submittedForReviewAt: String? = null,
+    val approvedAt: String? = null,
+    val rejectedAt: String? = null
+)
+
+data class CreateVenueRequestDto(
+    val name: String,
+    val type: String,
+    val description: String,
+    val city: String,
+    val district: String,
+    val address: String,
+    val latitude: Double,
+    val longitude: Double,
+    val imageUrl: String?,
+    val pricePerHour: Double
+)
+
+data class RejectVenueRequestDto(
+    val reason: String
 )
 
 data class ReservationResponseDto(
@@ -586,6 +849,7 @@ data class ReservationResponseDto(
     val venueId: String,
     val venueName: String,
     val slotId: String,
+    val eventId: String? = null,
     val startTime: String,
     val endTime: String,
     val totalAmount: Double,
@@ -635,7 +899,11 @@ data class VenueOwnerVenueResponseDto(
     val pricePerHour: Double,
     val occupancyRate: Double,
     val upcomingReservationCount: Int,
-    val todayRevenue: Double
+    val todayRevenue: Double,
+    val approvalStatus: String? = null,
+    val isVerified: Boolean = false,
+    val hasOwnershipProof: Boolean = false,
+    val verificationNote: String? = null
 )
 
 data class VenueOwnerReservationResponseDto(
@@ -684,13 +952,39 @@ data class VenueOwnerReservationOperationResponseDto(
     val canCancel: Boolean,
     val canCollectRemainingPayment: Boolean,
     val canComplete: Boolean,
+    val canMarkNoShow: Boolean,
+    val canManualRefund: Boolean,
     val isFullyPaid: Boolean,
     val refundAmount: Double,
-    val operationHint: String
+    val refundedAmount: Double,
+    val operationHint: String,
+    val latestOperationType: String?,
+    val latestOperationAt: String?,
+    val history: List<ReservationHistoryResponseDto> = emptyList()
 )
 
 data class CancelVenueOwnerReservationRequestDto(
     val reason: String?
+)
+
+data class MarkVenueOwnerReservationNoShowRequestDto(
+    val note: String?
+)
+
+data class ManualRefundVenueOwnerReservationRequestDto(
+    val amount: Double,
+    val reason: String?
+)
+
+data class ReservationHistoryResponseDto(
+    val id: String,
+    val reservationId: String,
+    val userId: String?,
+    val operationType: String,
+    val note: String,
+    val previousStatus: String?,
+    val newStatus: String?,
+    val createdAt: String
 )
 
 data class VenueOwnerCalendarDayResponseDto(
@@ -701,23 +995,194 @@ data class VenueOwnerCalendarDayResponseDto(
     val revenue: Double
 )
 
+data class RelationshipResponseDto(
+    val userId: String,
+    val status: String,
+    val canMessage: Boolean,
+    val isBlockedByCurrentUser: Boolean,
+    val hasBlockedCurrentUser: Boolean
+)
+
+data class FollowRequestResponseDto(
+    val id: String,
+    val followerUserId: String,
+    val followerFullName: String,
+    val followerAvatarUrl: String?,
+    val followingUserId: String,
+    val status: String,
+    val requestedAt: String
+)
+
+data class BlockUserRequestDto(
+    val reason: String? = null
+)
+
+data class CreatePostRequestDto(
+    val text: String,
+    val visibility: String = "Public",
+    val eventId: String? = null,
+    val clubId: String? = null,
+    val media: List<CreatePostMediaRequestDto> = emptyList()
+)
+
+data class CreatePostMediaRequestDto(
+    val type: String,
+    val url: String,
+    val thumbnailUrl: String? = null
+)
+
+data class CreatePostCommentRequestDto(
+    val text: String,
+    val parentCommentId: String? = null
+)
+
+data class CreateStoryRequestDto(
+    val type: String = "Text",
+    val text: String,
+    val mediaUrl: String? = null,
+    val thumbnailUrl: String? = null,
+    val visibility: String = "Public"
+)
+
+data class ReactStoryRequestDto(
+    val type: String
+)
+
+data class ReplyStoryRequestDto(
+    val text: String
+)
+
+data class CreateClubRequestDto(
+    val name: String,
+    val description: String,
+    val avatarUrl: String? = null,
+    val coverImageUrl: String? = null,
+    val visibility: String = "Public",
+    val createChatRoom: Boolean = true
+)
+
+data class CreateClubJoinRequestDto(
+    val message: String? = null
+)
+
+data class PostMediaResponseDto(
+    val id: String,
+    val type: String,
+    val url: String,
+    val thumbnailUrl: String?,
+    val displayOrder: Int
+)
+
+data class PostCommentResponseDto(
+    val id: String,
+    val postId: String,
+    val userId: String,
+    val fullName: String,
+    val avatarUrl: String?,
+    val text: String,
+    val parentCommentId: String?,
+    val createdAt: String
+)
+
+data class PostResponseDto(
+    val id: String,
+    val authorUserId: String,
+    val authorFullName: String,
+    val authorAvatarUrl: String?,
+    val eventId: String?,
+    val eventTitle: String?,
+    val clubId: String?,
+    val clubName: String?,
+    val text: String,
+    val visibility: String,
+    val likeCount: Int,
+    val commentCount: Int,
+    val shareCount: Int,
+    val saveCount: Int,
+    val isLikedByCurrentUser: Boolean,
+    val isSavedByCurrentUser: Boolean,
+    val media: List<PostMediaResponseDto>,
+    val createdAt: String
+)
+
+data class StoryResponseDto(
+    val id: String,
+    val authorUserId: String,
+    val authorFullName: String,
+    val authorAvatarUrl: String?,
+    val type: String,
+    val text: String,
+    val mediaUrl: String?,
+    val thumbnailUrl: String?,
+    val visibility: String,
+    val viewCount: Int,
+    val reactionCount: Int,
+    val isViewedByCurrentUser: Boolean,
+    val createdAt: String,
+    val expiresAt: String
+)
+
+data class ClubResponseDto(
+    val id: String,
+    val ownerUserId: String,
+    val name: String,
+    val slug: String,
+    val description: String,
+    val avatarUrl: String?,
+    val coverImageUrl: String?,
+    val visibility: String,
+    val followerCount: Int,
+    val memberCount: Int,
+    val chatRoomId: String?,
+    val isFollowedByCurrentUser: Boolean,
+    val isMember: Boolean
+)
+
 fun UserResponseDto.toDomain() = User(
     id = id,
     fullName = fullName,
     email = email,
     phone = phone,
-    avatarUrl = avatarUrl.orEmpty(),
+    avatarUrl = ApiConfig.resolveMediaUrl(avatarUrl),
+    coverImageUrl = ApiConfig.resolveMediaUrl(coverImageUrl),
+    bio = bio.orEmpty(),
+    interests = interests.orEmpty(),
     trustScore = trustScore ?: 80,
     rating = rating ?: 0.0,
     joinedEventCount = joinedEventCount ?: 0,
     createdEventCount = createdEventCount ?: 0,
-    role = role ?: "User"
+    followerCount = followerCount ?: 0,
+    followingCount = followingCount ?: 0,
+    friendCount = friendCount ?: 0,
+    postCount = postCount ?: 0,
+    storyCount = storyCount ?: 0,
+    role = role ?: "User",
+    profileVisibility = profileVisibility ?: "Public",
+    joinedEventsVisibility = joinedEventsVisibility ?: "Public",
+    createdEventsVisibility = createdEventsVisibility ?: "Public",
+    showPastEvents = showPastEvents ?: true,
+    showActiveEvents = showActiveEvents ?: true,
+    messagePermission = messagePermission ?: "Everyone",
+    relationshipStatus = relationshipStatus ?: "None",
+    canViewFullProfile = canViewFullProfile ?: true,
+    canMessage = canMessage ?: false,
+    isBlockedByCurrentUser = isBlockedByCurrentUser ?: false,
+    hasBlockedCurrentUser = hasBlockedCurrentUser ?: false
 )
 
 fun User.toUpdateProfileRequest() = UpdateProfileRequestDto(
     fullName = fullName,
     phone = phone,
-    avatarUrl = avatarUrl
+    avatarUrl = avatarUrl,
+    coverImageUrl = coverImageUrl.ifBlank { null },
+    bio = bio.ifBlank { null },
+    interests = interests,
+    profileVisibility = profileVisibility,
+    joinedEventsVisibility = joinedEventsVisibility,
+    createdEventsVisibility = createdEventsVisibility,
+    showPastEvents = showPastEvents,
+    showActiveEvents = showActiveEvents,
+    messagePermission = messagePermission
 )
 
 fun EventListItemResponseDto.toDomain() = Event(
@@ -747,7 +1212,7 @@ fun EventListItemResponseDto.toDomain() = Event(
     waitlistCount = waitlistCount,
     isInWaitlistByCurrentUser = isInWaitlistByCurrentUser,
     distanceKm = distanceKm,
-    imageUrl = coverImageUrl.orEmpty()
+    imageUrl = ApiConfig.resolveMediaUrl(coverImageUrl)
 )
 
 fun EventDetailResponseDto.toDomain() = Event(
@@ -777,13 +1242,13 @@ fun EventDetailResponseDto.toDomain() = Event(
     waitlistCount = waitlistCount,
     isInWaitlistByCurrentUser = isInWaitlistByCurrentUser,
     distanceKm = distanceKm,
-    imageUrl = coverImageUrl.orEmpty()
+    imageUrl = ApiConfig.resolveMediaUrl(coverImageUrl)
 )
 
 fun EventParticipantResponseDto.toDomain() = EventParticipantSummary(
     userId = userId,
     fullName = fullName,
-    avatarUrl = avatarUrl,
+    avatarUrl = ApiConfig.resolveNullableMediaUrl(avatarUrl),
     status = status,
     joinedAt = joinedAt.toDisplayDateTime()
 )
@@ -806,7 +1271,7 @@ fun TeamListItemResponseDto.toDomain() = Team(
     maxPlayerCount = maxPlayerCount,
     level = level.toUiTeamLevel(),
     openPositions = openPositions.toOpenPositionsList(),
-    logoUrl = logoUrl.orEmpty(),
+    logoUrl = ApiConfig.resolveMediaUrl(logoUrl),
     description = "",
     isRecruiting = isRecruiting,
     members = emptyList(),
@@ -824,7 +1289,7 @@ fun TeamDetailResponseDto.toDomain() = Team(
     maxPlayerCount = maxPlayerCount,
     level = level.toUiTeamLevel(),
     openPositions = openPositions.toOpenPositionsList(),
-    logoUrl = logoUrl.orEmpty(),
+    logoUrl = ApiConfig.resolveMediaUrl(logoUrl),
     description = description,
     isRecruiting = isRecruiting,
     members = members.map { it.toDomain() },
@@ -834,7 +1299,7 @@ fun TeamDetailResponseDto.toDomain() = Team(
 fun TeamMemberResponseDto.toDomain() = TeamMemberSummary(
     userId = userId,
     fullName = fullName,
-    avatarUrl = avatarUrl,
+    avatarUrl = ApiConfig.resolveNullableMediaUrl(avatarUrl),
     role = role,
     joinedAt = joinedAt.toDisplayDateTime()
 )
@@ -861,12 +1326,17 @@ fun VenueListItemResponseDto.toDomain() = Venue(
     address = address,
     latitude = latitude,
     longitude = longitude,
-    imageUrl = imageUrl.orEmpty(),
+    imageUrl = ApiConfig.resolveMediaUrl(imageUrl),
     rating = rating ?: 0.0,
     pricePerHour = pricePerHour ?: 0.0,
     hasAvailableSlotToday = hasAvailableSlotToday,
     availableSlots = emptyList(),
-    distanceKm = distanceKm
+    distanceKm = distanceKm,
+    approvalStatus = approvalStatus?.toUiVenueApprovalStatus().orEmpty(),
+    isVerified = isVerified,
+    hasOwnershipProof = hasOwnershipProof,
+    ownershipProofUrl = ApiConfig.resolveNullableMediaUrl(ownershipProofUrl),
+    verificationNote = verificationNote
 )
 
 fun VenueDetailResponseDto.toDomain() = Venue(
@@ -879,12 +1349,31 @@ fun VenueDetailResponseDto.toDomain() = Venue(
     address = address,
     latitude = latitude,
     longitude = longitude,
-    imageUrl = imageUrl.orEmpty(),
+    imageUrl = ApiConfig.resolveMediaUrl(imageUrl),
     rating = rating ?: 0.0,
     pricePerHour = pricePerHour ?: 0.0,
     hasAvailableSlotToday = availableSlots.any { it.isAvailable && !it.isReserved },
     availableSlots = availableSlots.map { it.toDomain() },
-    distanceKm = distanceKm
+    distanceKm = distanceKm,
+    approvalStatus = approvalStatus?.toUiVenueApprovalStatus().orEmpty(),
+    isVerified = isVerified,
+    hasOwnershipProof = hasOwnershipProof,
+    ownershipProofUrl = ApiConfig.resolveNullableMediaUrl(ownershipProofUrl),
+    ownershipProofFileName = ownershipProofFileName,
+    verificationNote = verificationNote
+)
+
+fun Venue.toCreateVenueRequestDto() = CreateVenueRequestDto(
+    name = name,
+    type = type.toBackendVenueType(),
+    description = description,
+    city = city,
+    district = district,
+    address = address,
+    latitude = latitude,
+    longitude = longitude,
+    imageUrl = imageUrl.ifBlank { null },
+    pricePerHour = pricePerHour
 )
 
 fun VenueSlotResponseDto.toDomain() = VenueSlot(
@@ -893,14 +1382,17 @@ fun VenueSlotResponseDto.toDomain() = VenueSlot(
     endTime = endTime.toDisplayTime(),
     isAvailable = isAvailable && !isReserved,
     price = price,
-    isReserved = isReserved
+    isReserved = isReserved,
+    date = startTime.toDisplayDate(),
+    startTimeIso = startTime,
+    endTimeIso = endTime
 )
 
 fun ReservationResponseDto.toDomain(userId: String = "") = Reservation(
     id = id,
     venueId = venueId,
     venueName = venueName,
-    eventId = null,
+    eventId = eventId,
     userId = userId,
     startTime = startTime.toDisplayTime(),
     endTime = endTime.toDisplayTime(),
@@ -976,7 +1468,11 @@ fun VenueOwnerVenueResponseDto.toDomain() = VenueOwnerVenue(
     pricePerHour = pricePerHour,
     occupancyRate = occupancyRate,
     upcomingReservationCount = upcomingReservationCount,
-    todayRevenue = todayRevenue
+    todayRevenue = todayRevenue,
+    approvalStatus = approvalStatus?.toUiVenueApprovalStatus().orEmpty(),
+    isVerified = isVerified,
+    hasOwnershipProof = hasOwnershipProof,
+    verificationNote = verificationNote
 )
 
 fun VenueOwnerReservationResponseDto.toDomain() = VenueOwnerReservation(
@@ -1025,9 +1521,26 @@ fun VenueOwnerReservationOperationResponseDto.toDomain() = com.example.domain.mo
     canCancel = canCancel,
     canCollectRemainingPayment = canCollectRemainingPayment,
     canComplete = canComplete,
+    canMarkNoShow = canMarkNoShow,
+    canManualRefund = canManualRefund,
     isFullyPaid = isFullyPaid,
     refundAmount = refundAmount,
-    operationHint = operationHint
+    refundedAmount = refundedAmount,
+    operationHint = operationHint,
+    latestOperationType = latestOperationType?.toUiReservationOperationType(),
+    latestOperationAt = latestOperationAt?.toDisplayDateTime(),
+    history = history.map { it.toDomain() }
+)
+
+fun ReservationHistoryResponseDto.toDomain() = com.example.domain.model.ReservationHistory(
+    id = id,
+    reservationId = reservationId,
+    userId = userId,
+    operationType = operationType.toUiReservationOperationType(),
+    note = note,
+    previousStatus = previousStatus?.toUiReservationStatus(),
+    newStatus = newStatus?.toUiReservationStatus(),
+    createdAt = createdAt.toDisplayDateTime()
 )
 
 fun VenueOwnerCalendarDayResponseDto.toDomain() = com.example.domain.model.VenueOwnerCalendarDay(
@@ -1036,6 +1549,113 @@ fun VenueOwnerCalendarDayResponseDto.toDomain() = com.example.domain.model.Venue
     confirmedCount = confirmedCount,
     pendingPaymentCount = pendingPaymentCount,
     revenue = revenue
+)
+
+fun PostMediaResponseDto.toDomain() = SocialPostMedia(
+    id = id,
+    type = type,
+    url = ApiConfig.resolveMediaUrl(url),
+    thumbnailUrl = ApiConfig.resolveNullableMediaUrl(thumbnailUrl)
+)
+
+fun PostResponseDto.toDomain() = SocialPost(
+    id = id,
+    authorUserId = authorUserId,
+    authorFullName = authorFullName,
+    authorAvatarUrl = ApiConfig.resolveNullableMediaUrl(authorAvatarUrl),
+    eventId = eventId,
+    eventTitle = eventTitle,
+    clubId = clubId,
+    clubName = clubName,
+    text = text,
+    visibility = visibility,
+    likeCount = likeCount,
+    commentCount = commentCount,
+    shareCount = shareCount,
+    saveCount = saveCount,
+    isLikedByCurrentUser = isLikedByCurrentUser,
+    isSavedByCurrentUser = isSavedByCurrentUser,
+    media = media.sortedBy { it.displayOrder }.map { it.toDomain() },
+    createdAt = createdAt.toDisplayDateTime()
+)
+
+fun StoryResponseDto.toDomain() = Story(
+    id = id,
+    authorUserId = authorUserId,
+    authorFullName = authorFullName,
+    authorAvatarUrl = ApiConfig.resolveNullableMediaUrl(authorAvatarUrl),
+    type = type,
+    text = text,
+    mediaUrl = ApiConfig.resolveNullableMediaUrl(mediaUrl),
+    thumbnailUrl = ApiConfig.resolveNullableMediaUrl(thumbnailUrl),
+    viewCount = viewCount,
+    reactionCount = reactionCount,
+    isViewedByCurrentUser = isViewedByCurrentUser,
+    createdAt = createdAt.toDisplayDateTime(),
+    expiresAt = expiresAt.toDisplayDateTime()
+)
+
+fun PostCommentResponseDto.toDomain() = PostComment(
+    id = id,
+    postId = postId,
+    userId = userId,
+    fullName = fullName,
+    avatarUrl = ApiConfig.resolveNullableMediaUrl(avatarUrl),
+    text = text,
+    parentCommentId = parentCommentId,
+    createdAt = createdAt.toDisplayDateTime()
+)
+
+fun FollowRequestResponseDto.toDomain() = FollowRequest(
+    id = id,
+    followerUserId = followerUserId,
+    followerFullName = followerFullName,
+    followerAvatarUrl = ApiConfig.resolveNullableMediaUrl(followerAvatarUrl),
+    followingUserId = followingUserId,
+    status = status,
+    requestedAt = requestedAt.toDisplayDateTime()
+)
+
+fun ClubResponseDto.toDomain() = Club(
+    id = id,
+    ownerUserId = ownerUserId,
+    name = name,
+    slug = slug,
+    description = description,
+    avatarUrl = ApiConfig.resolveNullableMediaUrl(avatarUrl),
+    coverImageUrl = ApiConfig.resolveNullableMediaUrl(coverImageUrl),
+    visibility = visibility,
+    followerCount = followerCount,
+    memberCount = memberCount,
+    chatRoomId = chatRoomId,
+    isFollowedByCurrentUser = isFollowedByCurrentUser,
+    isMember = isMember
+)
+
+fun NotificationResponseDto.toDomain() = AppNotification(
+    id = id,
+    title = title,
+    body = body,
+    type = type,
+    isRead = isRead,
+    createdAt = createdAt.toDisplayDateTime()
+)
+
+fun ComplaintResponseDto.toDomain() = Complaint(
+    id = id,
+    targetType = targetType,
+    targetUserId = targetUserId,
+    eventId = eventId,
+    venueId = venueId,
+    postId = postId,
+    postCommentId = postCommentId,
+    clubId = clubId,
+    chatRoomId = chatRoomId,
+    chatMessageId = chatMessageId,
+    reason = reason,
+    description = description,
+    status = status,
+    createdAt = createdAt.toDisplayDateTime()
 )
 
 private fun String.toApiIsoDateTime(): String {
@@ -1156,6 +1776,7 @@ fun String.toUiEventStatus(): String = when (toNormalizedKey()) {
     "draft" -> "Taslak"
     "cancelled" -> "İptal"
     "completed" -> "Tamamlandı"
+    "noshow" -> "No-show"
     else -> this
 }
 
@@ -1164,6 +1785,7 @@ fun String.toUiReservationStatus(): String = when (toNormalizedKey()) {
     "confirmed" -> "Onaylandı"
     "cancelled" -> "İptal"
     "completed" -> "Tamamlandı"
+    "noshow" -> "No-show"
     else -> this
 }
 
@@ -1172,6 +1794,16 @@ fun String.toUiPaymentStatus(): String = when (toNormalizedKey()) {
     "paid" -> "Ödendi"
     "failed" -> "Başarısız"
     "refunded" -> "İade Edildi"
+    "partiallyrefunded" -> "Kismi Iade"
+    else -> this
+}
+
+fun String.toUiReservationOperationType(): String = when (toNormalizedKey()) {
+    "cancelledbyowner" -> "Owner iptal"
+    "remainingpaymentcollected" -> "Kalan odeme"
+    "completed" -> "Tamamlandi"
+    "noshow" -> "No-show"
+    "manualrefund" -> "Manuel iade"
     else -> this
 }
 
@@ -1183,6 +1815,26 @@ fun String.toUiVenueType(): String = when (toNormalizedKey()) {
     "tabletennis" -> "Masa Tenisi"
     "cafe" -> "Sosyal Mekan"
     "cinema" -> "Sinema"
+    else -> this
+}
+
+fun String.toBackendVenueType(): String = when (toNormalizedKey()) {
+    "hali saha", "halisaha", "futbol", "footballfield" -> "FootballField"
+    "tenis kortu", "tenis", "tenniscourt" -> "TennisCourt"
+    "voleybol sahasi", "voleybol", "volleyballcourt" -> "VolleyballCourt"
+    "basketbol sahasi", "basketbol", "basketballcourt" -> "BasketballCourt"
+    "masa tenisi", "tabletennis" -> "TableTennis"
+    "sosyal mekan", "kafe", "cafe" -> "Cafe"
+    "sinema", "cinema" -> "Cinema"
+    else -> this
+}
+
+fun String.toUiVenueApprovalStatus(): String = when (toNormalizedKey()) {
+    "draft" -> "Kanıt Bekliyor"
+    "pendingreview" -> "Onay Bekliyor"
+    "approved" -> "Onaylandı"
+    "rejected" -> "Reddedildi"
+    "suspended" -> "Askıda"
     else -> this
 }
 

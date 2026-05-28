@@ -1,0 +1,154 @@
+name: Deploy VibeUp API to IIS
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore
+        run: dotnet restore
+
+      - name: Build
+        run: dotnet build -c Release --no-restore
+
+      - name: Publish
+        run: dotnet publish .\src\VibeUp.Api\VibeUp.Api.csproj -c Release -o .\publish --no-build
+
+      - name: Zip publish
+        shell: powershell
+        run: Compress-Archive -Path ".\publish\*" -DestinationPath ".\vibeup-publish.zip" -Force
+
+      - name: Deploy to IIS server
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          $password = ConvertTo-SecureString "${{ secrets.SERVER_PASSWORD }}" -AsPlainText -Force
+          $credential = New-Object System.Management.Automation.PSCredential ("${{ secrets.SERVER_USER }}", $password)
+
+          $session = New-PSSession -ComputerName "${{ secrets.SERVER_HOST }}" -Credential $credential
+
+          $remoteDeployPath = "C:\deploy\vibeup"
+          $remoteZipPath = "C:\deploy\vibeup\vibeup-publish.zip"
+          $sitePath = "C:\inetpub\wwwroot\vibeup"
+          $appPoolName = "vibeup"
+
+          Invoke-Command -Session $session -ScriptBlock {
+              param($remoteDeployPath)
+
+              if (!(Test-Path $remoteDeployPath)) {
+                  New-Item -ItemType Directory -Path $remoteDeployPath -Force
+              }
+
+              if (!(Test-Path "$remoteDeployPath\backup")) {
+                  New-Item -ItemType Directory -Path "$remoteDeployPath\backup" -Force
+              }
+          } -ArgumentList $remoteDeployPath
+
+          Copy-Item ".\vibeup-publish.zip" -Destination $remoteZipPath -ToSession $session -Force
+
+          Invoke-Command -Session $session -ScriptBlock {
+              param($sitePath, $remoteDeployPath, $appPoolName)
+
+              Import-Module WebAdministration
+
+              $zipPath = "$remoteDeployPath\vibeup-publish.zip"
+              $extractPath = "$remoteDeployPath\extract"
+              $backupRoot = "$remoteDeployPath\backup"
+              $timestamp = Get-Date -Format "yyyyMMdd-HHmmss"
+              $backupPath = "$backupRoot\$timestamp"
+
+              if (Test-Path $extractPath) {
+                  Remove-Item $extractPath -Recurse -Force
+              }
+
+              New-Item -ItemType Directory -Path $extractPath -Force
+
+              Expand-Archive -Path $zipPath -DestinationPath $extractPath -Force
+
+              Stop-WebAppPool -Name $appPoolName
+              Start-Sleep -Seconds 3
+
+              if (Test-Path $sitePath) {
+                  New-Item -ItemType Directory -Path $backupPath -Force
+                  Copy-Item "$sitePath\*" $backupPath -Recurse -Force -ErrorAction SilentlyContinue
+              } else {
+                  New-Item -ItemType Directory -Path $sitePath -Force
+              }
+
+              $keepPaths = @(
+                  "appsettings.Production.json",
+                  "logs",
+                  "uploads",
+                  "wwwroot\uploads"
+              )
+
+              $tempKeepPath = "$remoteDeployPath\keep"
+
+              if (Test-Path $tempKeepPath) {
+                  Remove-Item $tempKeepPath -Recurse -Force
+              }
+
+              New-Item -ItemType Directory -Path $tempKeepPath -Force
+
+              foreach ($keep in $keepPaths) {
+                  $source = Join-Path $sitePath $keep
+
+                  if (Test-Path $source) {
+                      $destination = Join-Path $tempKeepPath $keep
+                      $destinationParent = Split-Path $destination -Parent
+
+                      if (!(Test-Path $destinationParent)) {
+                          New-Item -ItemType Directory -Path $destinationParent -Force
+                      }
+
+                      Copy-Item $source $destination -Recurse -Force
+                  }
+              }
+
+              Remove-Item "$sitePath\*" -Recurse -Force -ErrorAction SilentlyContinue
+
+              Copy-Item "$extractPath\*" $sitePath -Recurse -Force
+
+              foreach ($keep in $keepPaths) {
+                  $source = Join-Path $tempKeepPath $keep
+
+                  if (Test-Path $source) {
+                      $destination = Join-Path $sitePath $keep
+                      $destinationParent = Split-Path $destination -Parent
+
+                      if (!(Test-Path $destinationParent)) {
+                          New-Item -ItemType Directory -Path $destinationParent -Force
+                      }
+
+                      Copy-Item $source $destination -Recurse -Force
+                  }
+              }
+
+              Start-WebAppPool -Name $appPoolName
+              Start-Sleep -Seconds 5
+
+              if (Test-Path $extractPath) {
+                  Remove-Item $extractPath -Recurse -Force
+              }
+
+              if (Test-Path $tempKeepPath) {
+                  Remove-Item $tempKeepPath -Recurse -Force
+              }
+
+          } -ArgumentList $sitePath, $remoteDeployPath, $appPoolName
+
+          Remove-PSSession $session

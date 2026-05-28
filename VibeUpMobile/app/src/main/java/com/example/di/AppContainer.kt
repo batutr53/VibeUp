@@ -203,6 +203,11 @@ class AppContainer(private val context: Context) {
     val getVenueByIdUseCase by lazy { GetVenueByIdUseCase(appRepository) }
     val getReservationsUseCase by lazy { GetReservationsUseCase(appRepository) }
     val createReservationUseCase by lazy { CreateReservationUseCase(appRepository) }
+    val createVenueUseCase by lazy { CreateVenueUseCase(appRepository) }
+    val uploadVenueOwnershipProofUseCase by lazy { UploadVenueOwnershipProofUseCase(appRepository) }
+    val getAdminVenuesUseCase by lazy { GetAdminVenuesUseCase(appRepository) }
+    val approveAdminVenueUseCase by lazy { ApproveAdminVenueUseCase(appRepository) }
+    val rejectAdminVenueUseCase by lazy { RejectAdminVenueUseCase(appRepository) }
     val getVenueOwnerDashboardUseCase by lazy { GetVenueOwnerDashboardUseCase(appRepository) }
     val getVenueOwnerReservationsUseCase by lazy { GetVenueOwnerReservationsUseCase(appRepository) }
     val getVenueOwnerCalendarUseCase by lazy { GetVenueOwnerCalendarUseCase(appRepository) }
@@ -212,4 +217,6 @@ class AppContainer(private val context: Context) {
     val cancelVenueOwnerReservationUseCase by lazy { CancelVenueOwnerReservationUseCase(appRepository) }
     val collectVenueOwnerRemainingPaymentUseCase by lazy { CollectVenueOwnerRemainingPaymentUseCase(appRepository) }
     val completeVenueOwnerReservationUseCase by lazy { CompleteVenueOwnerReservationUseCase(appRepository) }
+    val markVenueOwnerReservationNoShowUseCase by lazy { MarkVenueOwnerReservationNoShowUseCase(appRepository) }
+    val manualRefundVenueOwnerReservationUseCase by lazy { ManualRefundVenueOwnerReservationUseCase(appRepository) }
 }

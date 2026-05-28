@@ -16,6 +16,11 @@ object NotificationNavigationManager {
     private const val EXTRA_CHAT_ROOM_ID = "chatRoomId"
     private const val EXTRA_EVENT_ID = "eventId"
     private const val EXTRA_RESERVATION_ID = "reservationId"
+    private const val EXTRA_POST_ID = "postId"
+    private const val EXTRA_STORY_ID = "storyId"
+    private const val EXTRA_CLUB_ID = "clubId"
+    private const val EXTRA_USER_ID = "userId"
+    private const val EXTRA_FOLLOW_REQUEST_ID = "followRequestId"
 
     private val _pendingTarget = MutableStateFlow<NotificationNavigationTarget?>(null)
     val pendingTarget: StateFlow<NotificationNavigationTarget?> = _pendingTarget.asStateFlow()
@@ -28,10 +33,41 @@ object NotificationNavigationManager {
         val chatRoomId = extras.getString(EXTRA_CHAT_ROOM_ID)
         val eventId = extras.getString(EXTRA_EVENT_ID)
         val reservationId = extras.getString(EXTRA_RESERVATION_ID)
+        val postId = extras.getString(EXTRA_POST_ID)
+        val storyId = extras.getString(EXTRA_STORY_ID)
+        val clubId = extras.getString(EXTRA_CLUB_ID)
+        val userId = extras.getString(EXTRA_USER_ID)
+        val followRequestId = extras.getString(EXTRA_FOLLOW_REQUEST_ID)
 
         _pendingTarget.value = when {
             !chatRoomId.isNullOrBlank() -> NotificationNavigationTarget(
                 route = Screen.ChatDetail.createRoute(chatRoomId),
+                sourceType = type
+            )
+
+            !postId.isNullOrBlank() -> NotificationNavigationTarget(
+                route = Screen.PostDetail.createRoute(postId),
+                sourceType = type
+            )
+
+            !storyId.isNullOrBlank() -> NotificationNavigationTarget(
+                route = Screen.StoryViewer.createRoute(storyId),
+                sourceType = type
+            )
+
+            !clubId.isNullOrBlank() -> NotificationNavigationTarget(
+                route = Screen.ClubProfile.createRoute(clubId),
+                sourceType = type
+            )
+
+            !userId.isNullOrBlank() -> NotificationNavigationTarget(
+                route = Screen.UserProfile.createRoute(userId),
+                sourceType = type
+            )
+
+            !followRequestId.isNullOrBlank() ||
+                type.equals("FollowRequest", ignoreCase = true) -> NotificationNavigationTarget(
+                route = Screen.FollowRequests.route,
                 sourceType = type
             )
 
@@ -48,6 +84,11 @@ object NotificationNavigationManager {
             type.equals("ChatMessage", ignoreCase = true) ||
                 type.equals("ChatModeration", ignoreCase = true) -> NotificationNavigationTarget(
                 route = Screen.Chats.route,
+                sourceType = type
+            )
+
+            type.equals("ClubJoinRequest", ignoreCase = true) -> NotificationNavigationTarget(
+                route = Screen.Clubs.route,
                 sourceType = type
             )
 

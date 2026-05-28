@@ -13,4 +13,9 @@ public static class EnumParser
 
         throw new BusinessException($"{fieldName} gecersiz.");
     }
+
+    public static T ParseOrDefault<T>(string? value, T defaultValue) where T : struct, Enum
+        => string.IsNullOrWhiteSpace(value) || !Enum.TryParse<T>(value, true, out var result)
+            ? defaultValue
+            : result;
 }

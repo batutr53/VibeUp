@@ -24,8 +24,12 @@ public sealed class Complaint : AuditableEntity
     public Guid? TargetUserId { get; set; }
     public Guid? EventId { get; set; }
     public Guid? VenueId { get; set; }
+    public Guid? PostId { get; set; }
+    public Guid? PostCommentId { get; set; }
+    public Guid? ClubId { get; set; }
     public Guid? ChatRoomId { get; set; }
     public Guid? ChatMessageId { get; set; }
+    public ReportTargetType TargetType { get; set; } = ReportTargetType.User;
     public string Reason { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
     public ComplaintStatus Status { get; set; } = ComplaintStatus.Open;
@@ -34,6 +38,9 @@ public sealed class Complaint : AuditableEntity
     public User? TargetUser { get; set; }
     public Event? Event { get; set; }
     public Venue? Venue { get; set; }
+    public Post? Post { get; set; }
+    public PostComment? PostComment { get; set; }
+    public Club? Club { get; set; }
     public ChatRoom? ChatRoom { get; set; }
     public ChatMessage? ChatMessage { get; set; }
 }

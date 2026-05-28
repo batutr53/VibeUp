@@ -19,6 +19,8 @@ public interface IProfileService
     Task<UserResponse> GetMyProfileAsync(CancellationToken cancellationToken = default);
     Task<UserResponse> UpdateMyProfileAsync(UpdateProfileRequest request, CancellationToken cancellationToken = default);
     Task<UserResponse> UpdateAvatarAsync(Stream stream, string fileName, string contentType, CancellationToken cancellationToken = default);
+    Task<UserResponse> UpdateCoverAsync(Stream stream, string fileName, string contentType, CancellationToken cancellationToken = default);
+    Task<UserResponse> UpdatePrivacyAsync(UpdatePrivacySettingsRequest request, CancellationToken cancellationToken = default);
     Task<UserResponse> GetByIdAsync(Guid userId, CancellationToken cancellationToken = default);
     Task<PagedResult<UserResponse>> SearchAsync(string? query, int page, int pageSize, CancellationToken cancellationToken = default);
 }
@@ -64,6 +66,7 @@ public interface IVenueService
     Task<VenueDetailResponse> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
     Task<VenueDetailResponse> CreateAsync(CreateVenueRequest request, CancellationToken cancellationToken = default);
     Task<VenueDetailResponse> UpdateAsync(Guid id, CreateVenueRequest request, CancellationToken cancellationToken = default);
+    Task<VenueDetailResponse> UploadOwnershipProofAsync(Guid id, Stream stream, string fileName, string contentType, CancellationToken cancellationToken = default);
     Task<IReadOnlyCollection<VenueSlotResponse>> GetAvailabilityAsync(Guid id, VenueAvailabilityQueryRequest request, CancellationToken cancellationToken = default);
     Task<IReadOnlyCollection<VenueSlotResponse>> CreateSlotAsync(Guid id, CreateVenueSlotRequest request, CancellationToken cancellationToken = default);
 }
@@ -101,9 +104,10 @@ public interface IAdminService
 {
     Task<PagedResult<UserResponse>> GetUsersAsync(int page, int pageSize, CancellationToken cancellationToken = default);
     Task<PagedResult<EventListItemResponse>> GetEventsAsync(int page, int pageSize, CancellationToken cancellationToken = default);
-    Task<PagedResult<VenueListItemResponse>> GetVenuesAsync(int page, int pageSize, CancellationToken cancellationToken = default);
+    Task<PagedResult<VenueListItemResponse>> GetVenuesAsync(int page, int pageSize, string? status = null, CancellationToken cancellationToken = default);
     Task<PagedResult<ReservationResponse>> GetReservationsAsync(int page, int pageSize, CancellationToken cancellationToken = default);
     Task ApproveVenueAsync(Guid id, CancellationToken cancellationToken = default);
+    Task RejectVenueAsync(Guid id, RejectVenueRequest request, CancellationToken cancellationToken = default);
     Task BlockUserAsync(Guid id, CancellationToken cancellationToken = default);
 }
 
@@ -129,6 +133,12 @@ public interface IChatService
     Task<ApiResponse<ChatMemberResponse>> DemoteModeratorAsync(Guid chatRoomId, Guid memberId, ModerateChatMemberRequest request, CancellationToken cancellationToken = default);
     Task<ApiResponse<ChatModerationReportResponse>> CreateReportAsync(Guid chatRoomId, CreateChatReportRequest request, CancellationToken cancellationToken = default);
     Task<ApiResponse<object?>> DeleteMessageAsync(Guid chatRoomId, Guid messageId, CancellationToken cancellationToken = default);
+    Task<ApiResponse<ChatRoomDetailResponse>> GetOrCreateDirectChatAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task<ApiResponse<object?>> ArchiveAsync(Guid chatRoomId, CancellationToken cancellationToken = default);
+    Task<ApiResponse<object?>> UnarchiveAsync(Guid chatRoomId, CancellationToken cancellationToken = default);
+    Task<ApiResponse<ChatMessageResponse>> SharePostAsync(Guid chatRoomId, Guid postId, string? text, CancellationToken cancellationToken = default);
+    Task<ApiResponse<ChatMessageResponse>> ShareEventAsync(Guid chatRoomId, Guid eventId, string? text, CancellationToken cancellationToken = default);
+    Task<ApiResponse<ChatMessageResponse>> SendStoryReplyAsync(Guid chatRoomId, Guid storyId, string text, CancellationToken cancellationToken = default);
 }
 
 public interface IChatAutomationService
@@ -150,8 +160,56 @@ public interface IVenueOwnerService
     Task<ReservationResponse> CancelReservationAsync(Guid reservationId, CancelVenueOwnerReservationRequest request, CancellationToken cancellationToken = default);
     Task<ReservationResponse> CollectRemainingPaymentAsync(Guid reservationId, CancellationToken cancellationToken = default);
     Task<ReservationResponse> CompleteReservationAsync(Guid reservationId, CancellationToken cancellationToken = default);
+    Task<ReservationResponse> MarkNoShowAsync(Guid reservationId, MarkVenueOwnerReservationNoShowRequest request, CancellationToken cancellationToken = default);
+    Task<ReservationResponse> ManualRefundAsync(Guid reservationId, ManualRefundVenueOwnerReservationRequest request, CancellationToken cancellationToken = default);
+    Task<IReadOnlyCollection<ReservationHistoryResponse>> GetReservationHistoryAsync(Guid reservationId, CancellationToken cancellationToken = default);
     Task<IReadOnlyCollection<VenueOwnerCalendarDayResponse>> GetCalendarAsync(VenueOwnerCalendarQueryRequest request, CancellationToken cancellationToken = default);
     Task<IReadOnlyCollection<VenueSlotResponse>> GetSlotsAsync(Guid venueId, VenueAvailabilityQueryRequest request, CancellationToken cancellationToken = default);
     Task<IReadOnlyCollection<VenueSlotResponse>> CreateSlotAsync(Guid venueId, CreateVenueSlotRequest request, CancellationToken cancellationToken = default);
     Task<IReadOnlyCollection<VenueSlotResponse>> SetSlotAvailabilityAsync(Guid slotId, SetVenueSlotAvailabilityRequest request, CancellationToken cancellationToken = default);
+}
+
+public interface ISocialGraphService
+{
+    Task<bool> IsBlockedEitherWayAsync(Guid userId, Guid otherUserId, CancellationToken cancellationToken = default);
+    Task<bool> IsFollowingAsync(Guid followerUserId, Guid followingUserId, CancellationToken cancellationToken = default);
+    Task<bool> IsFriendAsync(Guid userId, Guid otherUserId, CancellationToken cancellationToken = default);
+    Task<bool> CanViewAsync(Guid? viewerUserId, Guid ownerUserId, string visibility, CancellationToken cancellationToken = default);
+    Task<bool> CanMessageAsync(Guid senderUserId, Guid recipientUserId, CancellationToken cancellationToken = default);
+    Task<string> GetRelationshipStatusAsync(Guid currentUserId, Guid targetUserId, CancellationToken cancellationToken = default);
+}
+
+public interface ISocialService
+{
+    Task<RelationshipResponse> FollowAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task<RelationshipResponse> UnfollowAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task<RelationshipResponse> RemoveFollowerAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task<RelationshipResponse> AcceptFollowRequestAsync(Guid requestId, CancellationToken cancellationToken = default);
+    Task<RelationshipResponse> RejectFollowRequestAsync(Guid requestId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyCollection<FollowRequestResponse>> GetPendingFollowRequestsAsync(CancellationToken cancellationToken = default);
+    Task<RelationshipResponse> BlockAsync(Guid userId, BlockUserRequest request, CancellationToken cancellationToken = default);
+    Task<RelationshipResponse> UnblockAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyCollection<UserResponse>> GetBlockedUsersAsync(CancellationToken cancellationToken = default);
+    Task<PagedResult<PostResponse>> GetFeedAsync(int page, int pageSize, CancellationToken cancellationToken = default);
+    Task<PagedResult<PostResponse>> GetUserPostsAsync(Guid userId, int page, int pageSize, CancellationToken cancellationToken = default);
+    Task<PostResponse> GetPostByIdAsync(Guid postId, CancellationToken cancellationToken = default);
+    Task<PagedResult<PostCommentResponse>> GetPostCommentsAsync(Guid postId, int page, int pageSize, CancellationToken cancellationToken = default);
+    Task<PostResponse> CreatePostAsync(CreatePostRequest request, CancellationToken cancellationToken = default);
+    Task<PostResponse> LikePostAsync(Guid postId, CancellationToken cancellationToken = default);
+    Task<PostResponse> UnlikePostAsync(Guid postId, CancellationToken cancellationToken = default);
+    Task<PostCommentResponse> CommentPostAsync(Guid postId, CreatePostCommentRequest request, CancellationToken cancellationToken = default);
+    Task<PostResponse> SavePostAsync(Guid postId, CancellationToken cancellationToken = default);
+    Task<PostResponse> UnsavePostAsync(Guid postId, CancellationToken cancellationToken = default);
+    Task<PostResponse> SharePostAsync(Guid postId, SharePostRequest request, CancellationToken cancellationToken = default);
+    Task<IReadOnlyCollection<StoryResponse>> GetStoriesAsync(CancellationToken cancellationToken = default);
+    Task<StoryResponse> GetStoryByIdAsync(Guid storyId, CancellationToken cancellationToken = default);
+    Task<StoryResponse> CreateStoryAsync(CreateStoryRequest request, CancellationToken cancellationToken = default);
+    Task<StoryResponse> ViewStoryAsync(Guid storyId, CancellationToken cancellationToken = default);
+    Task<StoryResponse> ReactStoryAsync(Guid storyId, ReactStoryRequest request, CancellationToken cancellationToken = default);
+    Task<ChatRoomDetailResponse> ReplyStoryAsync(Guid storyId, ReplyStoryRequest request, CancellationToken cancellationToken = default);
+    Task<PagedResult<ClubResponse>> GetClubsAsync(int page, int pageSize, CancellationToken cancellationToken = default);
+    Task<ClubResponse> CreateClubAsync(CreateClubRequest request, CancellationToken cancellationToken = default);
+    Task<ClubResponse> FollowClubAsync(Guid clubId, CancellationToken cancellationToken = default);
+    Task<ClubResponse> UnfollowClubAsync(Guid clubId, CancellationToken cancellationToken = default);
+    Task<ClubResponse> RequestClubMembershipAsync(Guid clubId, CreateClubJoinRequest request, CancellationToken cancellationToken = default);
 }

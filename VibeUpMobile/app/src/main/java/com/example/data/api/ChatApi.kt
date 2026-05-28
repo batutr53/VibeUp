@@ -132,6 +132,20 @@ interface ChatApi {
         @Path("chatRoomId") chatRoomId: String
     ): ApiResponse<Any?>
 
+    @POST("api/chats/{chatRoomId}/share-post/{postId}")
+    suspend fun sharePost(
+        @Path("chatRoomId") chatRoomId: String,
+        @Path("postId") postId: String,
+        @Body request: ShareToChatRequestDto
+    ): ApiResponse<ChatMessageDto>
+
+    @POST("api/chats/{chatRoomId}/share-event/{eventId}")
+    suspend fun shareEvent(
+        @Path("chatRoomId") chatRoomId: String,
+        @Path("eventId") eventId: String,
+        @Body request: ShareToChatRequestDto
+    ): ApiResponse<ChatMessageDto>
+
     @DELETE("api/chats/{chatRoomId}/messages/{messageId}")
     suspend fun deleteMessage(
         @Path("chatRoomId") chatRoomId: String,
@@ -198,6 +212,18 @@ data class ChatMessageDto(
     val text: String,
     val attachmentUrl: String? = null,
     val replyToMessageId: String? = null,
+    val sharedPostId: String? = null,
+    val sharedPostAuthorName: String? = null,
+    val sharedPostText: String? = null,
+    val sharedPostMediaUrl: String? = null,
+    val sharedEventId: String? = null,
+    val sharedEventTitle: String? = null,
+    val sharedEventLocation: String? = null,
+    val sharedEventStartDate: String? = null,
+    val sharedStoryId: String? = null,
+    val sharedStoryAuthorName: String? = null,
+    val sharedStoryText: String? = null,
+    val sharedStoryMediaUrl: String? = null,
     val isMine: Boolean,
     val isDeleted: Boolean,
     val isPinned: Boolean = false,
@@ -217,6 +243,10 @@ data class SendChatMessageRequestDto(
 
 data class UpdateChatMessageRequestDto(
     val text: String
+)
+
+data class ShareToChatRequestDto(
+    val text: String? = null
 )
 
 data class ModerateChatMemberRequestDto(

@@ -34,6 +34,13 @@ public sealed class CreateVenueRequest
     public decimal Longitude { get; set; }
     public string? ImageUrl { get; set; }
     public decimal PricePerHour { get; set; }
+    public string? OwnershipProofUrl { get; set; }
+    public string? OwnershipProofFileName { get; set; }
+}
+
+public sealed class RejectVenueRequest
+{
+    public string Reason { get; set; } = string.Empty;
 }
 
 public sealed class CreateVenueSlotRequest
@@ -64,5 +71,16 @@ public sealed class SetVenueSlotAvailabilityRequest
 
 public sealed class CancelVenueOwnerReservationRequest
 {
+    public string? Reason { get; set; }
+}
+
+public sealed class MarkVenueOwnerReservationNoShowRequest
+{
+    public string? Note { get; set; }
+}
+
+public sealed class ManualRefundVenueOwnerReservationRequest
+{
+    public decimal Amount { get; set; }
     public string? Reason { get; set; }
 }

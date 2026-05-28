@@ -32,6 +32,7 @@ public sealed class VibeUpDbContext : DbContext, IUnitOfWork
     public DbSet<Venue> Venues => Set<Venue>();
     public DbSet<VenueSlot> VenueSlots => Set<VenueSlot>();
     public DbSet<Reservation> Reservations => Set<Reservation>();
+    public DbSet<ReservationHistory> ReservationHistories => Set<ReservationHistory>();
     public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
     public DbSet<Review> Reviews => Set<Review>();
     public DbSet<Complaint> Complaints => Set<Complaint>();
@@ -41,6 +42,21 @@ public sealed class VibeUpDbContext : DbContext, IUnitOfWork
     public DbSet<ChatRoom> ChatRooms => Set<ChatRoom>();
     public DbSet<ChatMember> ChatMembers => Set<ChatMember>();
     public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
+    public DbSet<UserFollow> UserFollows => Set<UserFollow>();
+    public DbSet<UserBlock> UserBlocks => Set<UserBlock>();
+    public DbSet<Post> Posts => Set<Post>();
+    public DbSet<PostMedia> PostMedia => Set<PostMedia>();
+    public DbSet<PostLike> PostLikes => Set<PostLike>();
+    public DbSet<PostSave> PostSaves => Set<PostSave>();
+    public DbSet<PostShare> PostShares => Set<PostShare>();
+    public DbSet<PostComment> PostComments => Set<PostComment>();
+    public DbSet<Story> Stories => Set<Story>();
+    public DbSet<StoryView> StoryViews => Set<StoryView>();
+    public DbSet<StoryReaction> StoryReactions => Set<StoryReaction>();
+    public DbSet<Club> Clubs => Set<Club>();
+    public DbSet<ClubFollow> ClubFollows => Set<ClubFollow>();
+    public DbSet<ClubMember> ClubMembers => Set<ClubMember>();
+    public DbSet<ClubJoinRequest> ClubJoinRequests => Set<ClubJoinRequest>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -101,6 +117,7 @@ public sealed class VibeUpDbContext : DbContext, IUnitOfWork
         modelBuilder.Entity<Venue>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<VenueSlot>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<Reservation>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<ReservationHistory>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<PaymentTransaction>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<Review>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<Complaint>().HasQueryFilter(x => !x.IsDeleted);
@@ -109,5 +126,20 @@ public sealed class VibeUpDbContext : DbContext, IUnitOfWork
         modelBuilder.Entity<EventInvitation>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<ChatRoom>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<ChatMember>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<UserFollow>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<UserBlock>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<Post>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<PostMedia>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<PostLike>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<PostSave>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<PostShare>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<PostComment>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<Story>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<StoryView>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<StoryReaction>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<Club>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<ClubFollow>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<ClubMember>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<ClubJoinRequest>().HasQueryFilter(x => !x.IsDeleted);
     }
 }

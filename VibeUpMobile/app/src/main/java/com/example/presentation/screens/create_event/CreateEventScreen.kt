@@ -32,6 +32,8 @@ import com.example.presentation.viewmodel.AppViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -41,6 +43,7 @@ fun CreateEventScreen(
 ) {
     val context = LocalContext.current
     val currentUser by viewModel.currentUser.collectAsState()
+    val venues by viewModel.venues.collectAsState()
     val scope = rememberCoroutineScope()
 
     var currentStep by remember { mutableStateOf(1) }
@@ -49,7 +52,7 @@ fun CreateEventScreen(
     var category by remember { mutableStateOf("Futbol") }
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
-    var date by remember { mutableStateOf("22.05.2026") }
+    var date by remember { mutableStateOf(LocalDate.now().plusDays(3).format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))) }
     var time by remember { mutableStateOf("20:00") }
     var city by remember { mutableStateOf("İstanbul") }
     var district by remember { mutableStateOf("Ataşehir") }
@@ -65,6 +68,9 @@ fun CreateEventScreen(
     var matchType by remember { mutableStateOf("7v7") }
     var missingPlayers by remember { mutableStateOf("3") }
     var selectedPitchId by remember { mutableStateOf("") }
+    var selectedSlotId by remember { mutableStateOf("") }
+    var selectedSlotEndTime by remember { mutableStateOf("") }
+    var selectedVenueDetail by remember { mutableStateOf<com.example.domain.model.Venue?>(null) }
 
     // Dynamic Coffee/Cinema/Date fields
     var venueNameSec by remember { mutableStateOf("") }
@@ -101,6 +107,26 @@ fun CreateEventScreen(
 
     val categories = listOf("Futbol", "Voleybol", "Basketbol", "Tenis", "Masa Tenisi", "Sinema", "Kahve", "Date", "Yürüyüş")
     val isSportCategory = category in listOf("Futbol", "Voleybol", "Basketbol", "Tenis", "Masa Tenisi")
+    val sportVenues = venues.filter { venue ->
+        val type = venue.type.lowercase()
+        when (category) {
+            "Futbol" -> type.contains("saha") || type.contains("futbol")
+            "Voleybol" -> type.contains("voleybol") || type.contains("salon")
+            "Basketbol" -> type.contains("basketbol") || type.contains("salon")
+            "Tenis", "Masa Tenisi" -> type.contains("tenis") || type.contains("kort")
+            else -> true
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.refreshAll()
+    }
+
+    LaunchedEffect(selectedPitchId) {
+        selectedVenueDetail = if (selectedPitchId.isBlank()) null else viewModel.getVenueDetail(selectedPitchId)
+        selectedSlotId = ""
+        selectedSlotEndTime = ""
+    }
 
     Box(
         modifier = Modifier
@@ -365,6 +391,78 @@ fun CreateEventScreen(
                                             placeholder = "Orta, Rekabetçi, Başlangıç",
                                             label = "Maç Seviyesi"
                                         )
+
+                                        if (sportVenues.isNotEmpty()) {
+                                            HorizontalDivider()
+                                            Text("Saha Bağlantısı", fontWeight = FontWeight.Bold)
+                                            Text(
+                                                "Saha seçersen konum otomatik dolacak; slot seçersen etkinlik için rezervasyon da açılacak.",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                                            )
+
+                                            sportVenues.take(6).forEach { venue ->
+                                                val selected = selectedPitchId == venue.id
+                                                OutlinedCard(
+                                                    onClick = {
+                                                        selectedPitchId = venue.id
+                                                        locationName = venue.name
+                                                        city = venue.city
+                                                        district = venue.district
+                                                    },
+                                                    border = BorderStroke(
+                                                        if (selected) 2.dp else 1.dp,
+                                                        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                                                    ),
+                                                    colors = CardDefaults.outlinedCardColors(
+                                                        containerColor = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surface
+                                                    ),
+                                                    shape = RoundedCornerShape(14.dp),
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.padding(12.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Icon(Icons.Default.Storefront, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                                        Spacer(modifier = Modifier.width(10.dp))
+                                                        Column(modifier = Modifier.weight(1f)) {
+                                                            Text(venue.name, fontWeight = FontWeight.Bold)
+                                                            Text("${venue.district}, ${venue.city} • ${venue.pricePerHour.toInt()} TL/saat", style = MaterialTheme.typography.bodySmall)
+                                                        }
+                                                        if (selected) Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                                    }
+                                                }
+                                            }
+
+                                            selectedVenueDetail?.availableSlots?.filter { it.isAvailable && !it.isReserved }?.take(8)?.let { slots ->
+                                                if (slots.isNotEmpty()) {
+                                                    Text("Uygun Slot", fontWeight = FontWeight.Bold)
+                                                    slots.chunked(2).forEach { rowSlots ->
+                                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                                            rowSlots.forEach { slot ->
+                                                                val selected = selectedSlotId == slot.id
+                                                                FilterChip(
+                                                                    selected = selected,
+                                                                    onClick = {
+                                                                        selectedSlotId = slot.id
+                                                                        selectedSlotEndTime = slot.endTime
+                                                                        if (slot.date.isNotBlank()) date = slot.date
+                                                                        time = slot.startTime
+                                                                    },
+                                                                    label = { Text("${slot.date.ifBlank { "Slot" }} ${slot.startTime}-${slot.endTime}") },
+                                                                    leadingIcon = if (selected) {
+                                                                        { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                                                    } else null,
+                                                                    modifier = Modifier.weight(1f)
+                                                                )
+                                                            }
+                                                            if (rowSlots.size == 1) Spacer(modifier = Modifier.weight(1f))
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -572,6 +670,7 @@ fun CreateEventScreen(
                             val suggestedEndMin = time.substringAfter(":").toIntOrNull() ?: 0
                             val formattedEndHour = suggestedEndHour.toString().padStart(2, '0')
                             val formattedEndMin = suggestedEndMin.toString().padStart(2, '0')
+                            val finalEndTime = selectedSlotEndTime.ifBlank { "$formattedEndHour:$formattedEndMin" }
                             
                             val newEventObj = Event(
                                 id = "",
@@ -585,7 +684,7 @@ fun CreateEventScreen(
                                 district = district,
                                 locationName = locationName,
                                 startDate = "$date $time",
-                                endDate = "$date $formattedEndHour:$formattedEndMin",
+                                endDate = "$date $finalEndTime",
                                 maxParticipants = limit,
                                 currentParticipants = 1,
                                 pricePerPerson = finalPrice,
@@ -596,7 +695,8 @@ fun CreateEventScreen(
                                     SportDetails(
                                         matchType = matchType,
                                         missingPlayerCount = missingPlayers.toIntOrNull() ?: 3,
-                                        skillLevel = level
+                                        skillLevel = level,
+                                        venueId = selectedPitchId.ifBlank { null }
                                     )
                                 } else null,
                                 participantIds = listOf(user.id)
@@ -606,26 +706,43 @@ fun CreateEventScreen(
                             viewModel.createNewEvent(newEventObj) { result ->
                                 result.fold(
                                     onSuccess = { createdEvent ->
-                                        val coverBytes = selectedCoverBytes
-                                        val coverFileName = selectedCoverFileName
-                                        if (coverBytes != null && coverFileName != null) {
-                                            viewModel.updateEventCover(createdEvent.id, coverBytes, coverFileName) { coverResult ->
-                                                isSubmitting = false
-                                                coverResult.onFailure { error ->
-                                                    Toast.makeText(
-                                                        context,
-                                                        "Etkinlik yayında, görsel yüklenemedi: ${error.message}",
-                                                        Toast.LENGTH_LONG
-                                                    ).show()
-                                                }.onSuccess {
-                                                    Toast.makeText(context, "Etkinlik başarıyla yayında!", Toast.LENGTH_LONG).show()
+                                        val finishWithCover: () -> Unit = {
+                                            val coverBytes = selectedCoverBytes
+                                            val coverFileName = selectedCoverFileName
+                                            if (coverBytes != null && coverFileName != null) {
+                                                viewModel.updateEventCover(createdEvent.id, coverBytes, coverFileName) { coverResult ->
+                                                    isSubmitting = false
+                                                    coverResult.onFailure { error ->
+                                                        Toast.makeText(
+                                                            context,
+                                                            "Etkinlik yayında, görsel yüklenemedi: ${error.message}",
+                                                            Toast.LENGTH_LONG
+                                                        ).show()
+                                                    }.onSuccess {
+                                                        Toast.makeText(context, "Etkinlik başarıyla yayında!", Toast.LENGTH_LONG).show()
+                                                    }
+                                                    onSuccessNav()
                                                 }
+                                            } else {
+                                                isSubmitting = false
+                                                Toast.makeText(context, "Etkinlik başarıyla yayında!", Toast.LENGTH_LONG).show()
                                                 onSuccessNav()
                                             }
+                                        }
+
+                                        if (selectedPitchId.isNotBlank() && selectedSlotId.isNotBlank()) {
+                                            viewModel.reserveVenueForEvent(selectedPitchId, selectedSlotId, createdEvent.id) { reservationResult ->
+                                                reservationResult.onFailure { error ->
+                                                    Toast.makeText(
+                                                        context,
+                                                        "Etkinlik yayında, saha rezervasyonu yapılamadı: ${error.message}",
+                                                        Toast.LENGTH_LONG
+                                                    ).show()
+                                                }
+                                                finishWithCover()
+                                            }
                                         } else {
-                                            isSubmitting = false
-                                            Toast.makeText(context, "Etkinlik başarıyla yayında!", Toast.LENGTH_LONG).show()
-                                            onSuccessNav()
+                                            finishWithCover()
                                         }
                                     },
                                     onFailure = { error ->

@@ -23,7 +23,7 @@ public interface IJwtTokenService
 
 public interface IFileStorageService
 {
-    Task<string?> SaveAsync(Stream stream, string fileName, string folder = "general", CancellationToken cancellationToken = default);
+    Task<string?> SaveAsync(Stream stream, string fileName, string folder = "general", string? contentType = null, CancellationToken cancellationToken = default);
 }
 
 public interface INotificationSender

@@ -130,6 +130,31 @@ class CreateReservationUseCase(private val repository: AppRepository) {
     )
 }
 
+class CreateVenueUseCase(private val repository: AppRepository) {
+    suspend operator fun invoke(venue: Venue, proofBytes: ByteArray?, proofFileName: String?): Result<Venue> =
+        repository.createVenue(venue, proofBytes, proofFileName)
+}
+
+class UploadVenueOwnershipProofUseCase(private val repository: AppRepository) {
+    suspend operator fun invoke(venueId: String, proofBytes: ByteArray, proofFileName: String): Result<Venue> =
+        repository.uploadVenueOwnershipProof(venueId, proofBytes, proofFileName)
+}
+
+class GetAdminVenuesUseCase(private val repository: AppRepository) {
+    suspend operator fun invoke(status: String? = null): Result<List<Venue>> =
+        repository.getAdminVenues(status)
+}
+
+class ApproveAdminVenueUseCase(private val repository: AppRepository) {
+    suspend operator fun invoke(venueId: String): Result<Unit> =
+        repository.approveAdminVenue(venueId)
+}
+
+class RejectAdminVenueUseCase(private val repository: AppRepository) {
+    suspend operator fun invoke(venueId: String, reason: String): Result<Unit> =
+        repository.rejectAdminVenue(venueId, reason)
+}
+
 class GetVenueOwnerDashboardUseCase(private val repository: AppRepository) {
     suspend operator fun invoke(): Result<VenueOwnerDashboard> = repository.getVenueOwnerDashboard()
 }
@@ -177,4 +202,14 @@ class CollectVenueOwnerRemainingPaymentUseCase(private val repository: AppReposi
 class CompleteVenueOwnerReservationUseCase(private val repository: AppRepository) {
     suspend operator fun invoke(reservationId: String): Result<Reservation> =
         repository.completeVenueOwnerReservation(reservationId)
+}
+
+class MarkVenueOwnerReservationNoShowUseCase(private val repository: AppRepository) {
+    suspend operator fun invoke(reservationId: String, note: String?): Result<Reservation> =
+        repository.markVenueOwnerReservationNoShow(reservationId, note)
+}
+
+class ManualRefundVenueOwnerReservationUseCase(private val repository: AppRepository) {
+    suspend operator fun invoke(reservationId: String, amount: Double, reason: String?): Result<Reservation> =
+        repository.manualRefundVenueOwnerReservation(reservationId, amount, reason)
 }

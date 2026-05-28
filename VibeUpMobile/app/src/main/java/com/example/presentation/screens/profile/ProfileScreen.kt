@@ -1,6 +1,7 @@
 package com.example.presentation.screens.profile
 
 import android.widget.Toast
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,19 +21,26 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.AutoStories
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExitToApp
 import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -64,7 +72,14 @@ import com.example.presentation.viewmodel.AppViewModel
 fun ProfileScreen(
     viewModel: AppViewModel,
     onLogoutSuccess: () -> Unit,
-    onOpenVenueOwnerDashboard: () -> Unit
+    onOpenVenueOwnerDashboard: () -> Unit,
+    onOpenAdminVenueReview: () -> Unit = {},
+    onCreatePost: () -> Unit = {},
+    onCreateStory: () -> Unit = {},
+    onOpenPrivacySettings: () -> Unit = {},
+    onOpenNotifications: () -> Unit = {},
+    onOpenFollowRequests: () -> Unit = {},
+    onOpenBlockedUsers: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val currentUser by viewModel.currentUser.collectAsState()
@@ -102,18 +117,32 @@ fun ProfileScreen(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
-                            Color.Transparent
-                        )
-                    )
-                )
+                .height(310.dp)
+                .background(MaterialTheme.colorScheme.surface)
                 .statusBarsPadding()
                 .padding(24.dp),
-            contentAlignment = Alignment.Center
+            contentAlignment = Alignment.BottomCenter
         ) {
+            if (user.coverImageUrl.isNotBlank()) {
+                AsyncImage(
+                    model = user.coverImageUrl,
+                    contentDescription = "Kapak fotoğrafı",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.matchParentSize()
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.20f),
+                                MaterialTheme.colorScheme.background.copy(alpha = 0.92f)
+                            )
+                        )
+                    )
+            )
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 AsyncImage(
                     model = user.avatarUrl,
@@ -135,6 +164,16 @@ fun ProfileScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f)
                 )
+                if (user.bio.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = user.bio,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.78f),
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -142,6 +181,16 @@ fun ProfileScreen(
                 ) {
                     RatingBadge(rating = user.rating)
                     TrustScoreBadge(score = user.trustScore)
+                }
+                if (user.interests.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        user.interests.take(5).joinToString(" • "),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
@@ -152,8 +201,56 @@ fun ProfileScreen(
                 .padding(horizontal = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            MetricCard(title = "Katılımlar", value = user.joinedEventCount.toString(), accent = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
-            MetricCard(title = "Oluşturduklarım", value = user.createdEventCount.toString(), accent = MaterialTheme.colorScheme.secondary, modifier = Modifier.weight(1f))
+            MetricCard(title = "Takipçi", value = user.followerCount.toString(), accent = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+            MetricCard(title = "Takip", value = user.followingCount.toString(), accent = MaterialTheme.colorScheme.secondary, modifier = Modifier.weight(1f))
+            MetricCard(title = "Arkadaş", value = user.friendCount.toString(), accent = MaterialTheme.colorScheme.tertiary, modifier = Modifier.weight(1f))
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            MetricCard(title = "Gönderi", value = user.postCount.toString(), accent = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+            MetricCard(title = "Katılım", value = user.joinedEventCount.toString(), accent = MaterialTheme.colorScheme.secondary, modifier = Modifier.weight(1f))
+            MetricCard(title = "Etkinlik", value = user.createdEventCount.toString(), accent = MaterialTheme.colorScheme.tertiary, modifier = Modifier.weight(1f))
+        }
+
+        Spacer(modifier = Modifier.height(18.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Button(
+                onClick = onCreatePost,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Gönderi")
+            }
+            FilledTonalButton(
+                onClick = onCreateStory,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Default.AutoStories, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Hikaye")
+            }
+            IconButton(
+                onClick = onOpenPrivacySettings,
+                modifier = Modifier
+                    .size(48.dp)
+                    .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(14.dp))
+            ) {
+                Icon(Icons.Default.PrivacyTip, contentDescription = "Gizlilik")
+            }
         }
 
         if (invitations.isNotEmpty()) {
@@ -223,6 +320,31 @@ fun ProfileScreen(
             VenueOwnerDashboardSection(dashboard = dashboard!!)
         }
 
+        if (user.role == "Admin") {
+            Spacer(modifier = Modifier.height(12.dp))
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp)
+            ) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    Text("Admin doğrulama merkezi", fontWeight = FontWeight.ExtraBold)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        "Kanıt yükleyen sahaları incele, onayla veya gerekçeli reddet.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Button(onClick = onOpenAdminVenueReview, modifier = Modifier.fillMaxWidth()) {
+                        Text("Saha Onaylarını Aç", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
         if (reservations.isNotEmpty()) {
             Spacer(modifier = Modifier.height(24.dp))
             SectionTitle("Rezervasyonlarım")
@@ -279,6 +401,12 @@ fun ProfileScreen(
                     onCheckedChange = { viewModel.setNotificationsEnabled(it) }
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
+                SettingsActionRow(
+                    icon = Icons.Default.Notifications,
+                    title = "Bildirim Merkezi",
+                    onClick = onOpenNotifications
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
                 SettingsToggleRow(
                     icon = Icons.Default.GpsFixed,
                     title = "Yakınındakileri Göster",
@@ -286,6 +414,18 @@ fun ProfileScreen(
                     onCheckedChange = {
                         Toast.makeText(context, "Yakındaki keşif akışı backend tarafında hazır; cihaz konumu entegrasyonu sonraki aşamada genişletilebilir.", Toast.LENGTH_SHORT).show()
                     }
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
+                SettingsActionRow(
+                    icon = Icons.Default.PersonAdd,
+                    title = "Takip İstekleri",
+                    onClick = onOpenFollowRequests
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
+                SettingsActionRow(
+                    icon = Icons.Default.Block,
+                    title = "Engellenen Kullanıcılar",
+                    onClick = onOpenBlockedUsers
                 )
             }
         }
@@ -524,5 +664,28 @@ private fun SettingsToggleRow(
             Text(title, style = MaterialTheme.typography.bodyMedium)
         }
         Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun SettingsActionRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(modifier = Modifier.width(14.dp))
+            Text(title, style = MaterialTheme.typography.bodyMedium)
+        }
+        Text("Aç", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
     }
 }

@@ -83,6 +83,7 @@ import com.google.maps.android.compose.rememberCameraPositionState
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.pow
@@ -112,6 +113,8 @@ private sealed interface MapResultItem {
         override val distanceKm: Double? = venue.distanceKm
     }
 }
+
+private val IstanbulFallbackLocation = LatLng(41.0082, 28.9784)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -299,6 +302,12 @@ fun DiscoverScreen(
                     selected = selectedRadiusKm == radius,
                     onClick = {
                         selectedRadiusKm = radius
+                        val center = userLocation ?: lastSearchedCenter ?: IstanbulFallbackLocation
+                        userLocation = center
+                        mapCenter = center
+                        lastSearchedCenter = center
+                        lastSearchedRadius = radius
+                        viewModel.refreshNearby(center.latitude, center.longitude, radius)
                     },
                     label = { Text("${radius.toInt()} km") },
                     colors = FilterChipDefaults.filterChipColors(
@@ -729,19 +738,23 @@ private fun loadNearbyContent(
     val fusedClient = LocationServices.getFusedLocationProviderClient(context)
     fusedClient.lastLocation
         .addOnSuccessListener { location ->
-            val resolved = if (location != null) {
+            val resolved = if (location != null && !location.isAndroidEmulatorDefaultLocation()) {
                 LatLng(location.latitude, location.longitude)
             } else {
-                LatLng(41.0082, 28.9784)
+                IstanbulFallbackLocation
             }
             onLocationResolved(resolved)
             viewModel.refreshNearby(resolved.latitude, resolved.longitude, radiusKm)
         }
         .addOnFailureListener {
-            val fallback = LatLng(41.0082, 28.9784)
+            val fallback = IstanbulFallbackLocation
             onLocationResolved(fallback)
             viewModel.refreshNearby(fallback.latitude, fallback.longitude, radiusKm)
         }
+}
+
+private fun android.location.Location.isAndroidEmulatorDefaultLocation(): Boolean {
+    return abs(latitude - 37.4219983) < 0.01 && abs(longitude - -122.084) < 0.01
 }
 
 private fun hasAnyLocationPermission(context: android.content.Context): Boolean {

@@ -17,6 +17,9 @@ public sealed class ChatService : ServiceBase, IChatService
     private readonly IRepository<ChatMember> _chatMembers;
     private readonly IRepository<ChatMessage> _chatMessages;
     private readonly IRepository<User> _users;
+    private readonly IRepository<Post> _posts;
+    private readonly IRepository<Event> _events;
+    private readonly IRepository<Story> _stories;
     private readonly IRepository<Complaint> _complaints;
     private readonly IRepository<Notification> _notifications;
     private readonly IUnitOfWork _unitOfWork;
@@ -25,6 +28,7 @@ public sealed class ChatService : ServiceBase, IChatService
     private readonly IChatRealtimeNotifier _chatRealtimeNotifier;
     private readonly IFileStorageService _fileStorageService;
     private readonly INotificationSender _notificationSender;
+    private readonly ISocialGraphService _socialGraphService;
     private readonly IValidator<SendChatMessageRequest> _sendValidator;
     private readonly IValidator<SendChatAttachmentRequest> _attachmentValidator;
     private readonly IValidator<CreateChatAnnouncementRequest> _announcementValidator;
@@ -39,6 +43,9 @@ public sealed class ChatService : ServiceBase, IChatService
         IRepository<ChatMember> chatMembers,
         IRepository<ChatMessage> chatMessages,
         IRepository<User> users,
+        IRepository<Post> posts,
+        IRepository<Event> events,
+        IRepository<Story> stories,
         IRepository<Complaint> complaints,
         IRepository<Notification> notifications,
         IUnitOfWork unitOfWork,
@@ -47,6 +54,7 @@ public sealed class ChatService : ServiceBase, IChatService
         IChatRealtimeNotifier chatRealtimeNotifier,
         IFileStorageService fileStorageService,
         INotificationSender notificationSender,
+        ISocialGraphService socialGraphService,
         IValidator<SendChatMessageRequest> sendValidator,
         IValidator<SendChatAttachmentRequest> attachmentValidator,
         IValidator<CreateChatAnnouncementRequest> announcementValidator,
@@ -60,6 +68,9 @@ public sealed class ChatService : ServiceBase, IChatService
         _chatMembers = chatMembers;
         _chatMessages = chatMessages;
         _users = users;
+        _posts = posts;
+        _events = events;
+        _stories = stories;
         _complaints = complaints;
         _notifications = notifications;
         _unitOfWork = unitOfWork;
@@ -68,6 +79,7 @@ public sealed class ChatService : ServiceBase, IChatService
         _chatRealtimeNotifier = chatRealtimeNotifier;
         _fileStorageService = fileStorageService;
         _notificationSender = notificationSender;
+        _socialGraphService = socialGraphService;
         _sendValidator = sendValidator;
         _attachmentValidator = attachmentValidator;
         _announcementValidator = announcementValidator;
@@ -81,11 +93,12 @@ public sealed class ChatService : ServiceBase, IChatService
     public async Task<ApiResponse<IReadOnlyCollection<ChatRoomListItemResponse>>> GetMyChatsAsync(CancellationToken cancellationToken = default)
     {
         var userId = RequireUserId(_currentUserService);
+        await EnsureApprovedEventChatMembershipsAsync(userId, cancellationToken);
 
         var query = _chatMembers.Query()
             .AsNoTracking()
             .Include(x => x.ChatRoom)
-            .Where(x => x.UserId == userId && x.LeftAt == null && x.ChatRoom.IsActive);
+            .Where(x => x.UserId == userId && x.LeftAt == null && x.ChatRoom.IsActive && !x.IsArchived);
 
         var items = await query
             .OrderByDescending(x => x.ChatRoom.LastMessageAt ?? x.ChatRoom.CreatedAt)
@@ -99,27 +112,31 @@ public sealed class ChatService : ServiceBase, IChatService
                     m.ChatRoomId == x.ChatRoomId &&
                     !m.IsDeleted &&
                     m.SenderUserId != userId &&
-                    (m.Type == ChatMessageType.Text || m.Type == ChatMessageType.Announcement || m.Type == ChatMessageType.Image || (x.LastReadMessageId == null && m.Type == ChatMessageType.System)) &&
+                    (m.Type == ChatMessageType.Text || m.Type == ChatMessageType.Announcement || m.Type == ChatMessageType.Image || m.Type == ChatMessageType.Video || m.Type == ChatMessageType.PostShare || m.Type == ChatMessageType.EventShare || m.Type == ChatMessageType.StoryReply || (x.LastReadMessageId == null && m.Type == ChatMessageType.System)) &&
                     m.CreatedAt >= x.JoinedAt &&
                     (x.LastReadMessageId == null || m.CreatedAt > _chatMessages.Query().Where(lm => lm.Id == x.LastReadMessageId).Select(lm => lm.CreatedAt).FirstOrDefault()))
             })
             .ToListAsync(cancellationToken);
 
         var response = items.Select(x => new ChatRoomListItemResponse
-        {
-            Id = x.Member.ChatRoomId,
-            Type = x.Member.ChatRoom.Type.ToString(),
-            Title = x.Member.ChatRoom.Title,
-            EventId = x.Member.ChatRoom.EventId,
-            TeamId = x.Member.ChatRoom.TeamId,
-            ReservationId = x.Member.ChatRoom.ReservationId,
-            LastMessageText = x.Member.ChatRoom.LastMessageText,
-            LastMessageAt = x.Member.ChatRoom.LastMessageAt,
-            UnreadCount = x.UnreadCount,
-            IsMuted = x.Member.IsMuted,
-            IsReadOnly = x.Member.ChatRoom.IsReadOnly,
-            IsActive = x.Member.ChatRoom.IsActive
-        }).ToList();
+            {
+                Id = x.Member.ChatRoomId,
+                Type = x.Member.ChatRoom.Type.ToString(),
+                Title = x.Member.ChatRoom.Title,
+                EventId = x.Member.ChatRoom.EventId,
+                TeamId = x.Member.ChatRoom.TeamId,
+                ReservationId = x.Member.ChatRoom.ReservationId,
+                DirectUserOneId = x.Member.ChatRoom.DirectUserOneId,
+                DirectUserTwoId = x.Member.ChatRoom.DirectUserTwoId,
+                ClubId = x.Member.ChatRoom.ClubId,
+                LastMessageText = x.Member.ChatRoom.LastMessageText,
+                LastMessageAt = x.Member.ChatRoom.LastMessageAt,
+                UnreadCount = x.UnreadCount,
+                IsMuted = x.Member.IsMuted,
+                IsArchived = x.Member.IsArchived,
+                IsReadOnly = x.Member.ChatRoom.IsReadOnly,
+                IsActive = x.Member.ChatRoom.IsActive
+            }).ToList();
 
         return ApiResponse<IReadOnlyCollection<ChatRoomListItemResponse>>.Ok(response, "Sohbetler listelendi");
     }
@@ -149,6 +166,9 @@ public sealed class ChatService : ServiceBase, IChatService
             EventId = room.EventId,
             TeamId = room.TeamId,
             ReservationId = room.ReservationId,
+            DirectUserOneId = room.DirectUserOneId,
+            DirectUserTwoId = room.DirectUserTwoId,
+            ClubId = room.ClubId,
             IsActive = room.IsActive,
             IsReadOnly = room.IsReadOnly,
             CanSendMessage = canSend,
@@ -264,7 +284,7 @@ public sealed class ChatService : ServiceBase, IChatService
             throw new BusinessException("Sadece gorsel dosyalar yuklenebilir.");
         }
 
-        var attachmentUrl = await _fileStorageService.SaveAsync(stream, fileName, "chat", cancellationToken)
+        var attachmentUrl = await _fileStorageService.SaveAsync(stream, fileName, "chat", contentType, cancellationToken)
             ?? throw new BusinessException("Dosya kaydedilemedi.");
 
         var caption = string.IsNullOrWhiteSpace(request.Text) ? "Gorsel paylasildi." : request.Text.Trim();
@@ -698,6 +718,124 @@ public sealed class ChatService : ServiceBase, IChatService
         return ApiResponse<object?>.Ok(null, "Mesaj silindi");
     }
 
+    public async Task<ApiResponse<ChatRoomDetailResponse>> GetOrCreateDirectChatAsync(Guid targetUserId, CancellationToken cancellationToken = default)
+    {
+        var currentUserId = RequireUserId(_currentUserService);
+        if (currentUserId == targetUserId)
+        {
+            throw new BusinessException("Kendinizle ozel sohbet baslatamazsiniz.");
+        }
+
+        var target = await GetActiveUserAsync(targetUserId, cancellationToken);
+        var current = await GetActiveUserAsync(currentUserId, cancellationToken);
+        if (!await _socialGraphService.CanMessageAsync(currentUserId, targetUserId, cancellationToken))
+        {
+            throw new ForbiddenException("Bu kullaniciya mesaj gonderemezsiniz.");
+        }
+
+        var one = currentUserId.CompareTo(targetUserId) < 0 ? currentUserId : targetUserId;
+        var two = currentUserId.CompareTo(targetUserId) < 0 ? targetUserId : currentUserId;
+        var room = await _chatRooms.Query()
+            .Include(x => x.Members)
+            .FirstOrDefaultAsync(x => x.Type == ChatRoomType.Direct && x.DirectUserOneId == one && x.DirectUserTwoId == two, cancellationToken);
+
+        if (room is null)
+        {
+            room = new ChatRoom
+            {
+                Type = ChatRoomType.Direct,
+                Title = $"{current.FullName}, {target.FullName}",
+                DirectUserOneId = one,
+                DirectUserTwoId = two,
+                CreatedByUserId = currentUserId,
+                IsActive = true
+            };
+            await _chatRooms.AddAsync(room, cancellationToken);
+            await _chatMembers.AddAsync(new ChatMember { ChatRoomId = room.Id, UserId = currentUserId, Role = ChatMemberRole.Member, JoinedAt = _dateTimeProvider.UtcNow }, cancellationToken);
+            await _chatMembers.AddAsync(new ChatMember { ChatRoomId = room.Id, UserId = targetUserId, Role = ChatMemberRole.Member, JoinedAt = _dateTimeProvider.UtcNow }, cancellationToken);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+        else
+        {
+            foreach (var member in room.Members.Where(x => x.LeftAt.HasValue || x.IsArchived))
+            {
+                member.LeftAt = null;
+                member.CanSendMessage = true;
+                member.IsArchived = false;
+            }
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+
+        return await GetChatRoomDetailAsync(room.Id, cancellationToken);
+    }
+
+    public async Task<ApiResponse<object?>> ArchiveAsync(Guid chatRoomId, CancellationToken cancellationToken = default)
+    {
+        var member = await GetRequiredMemberAsync(chatRoomId, cancellationToken);
+        member.IsArchived = true;
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return ApiResponse<object?>.Ok(null, "Sohbet arsivlendi");
+    }
+
+    public async Task<ApiResponse<object?>> UnarchiveAsync(Guid chatRoomId, CancellationToken cancellationToken = default)
+    {
+        var member = await GetRequiredMemberAsync(chatRoomId, cancellationToken);
+        member.IsArchived = false;
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return ApiResponse<object?>.Ok(null, "Sohbet arsivden cikarildi");
+    }
+
+    public async Task<ApiResponse<ChatMessageResponse>> SharePostAsync(Guid chatRoomId, Guid postId, string? text, CancellationToken cancellationToken = default)
+    {
+        var userId = RequireUserId(_currentUserService);
+        var room = await GetRequiredRoomAsync(chatRoomId, cancellationToken);
+        await EnsureCanSendAsync(room, userId, cancellationToken);
+        if (!await _posts.Query().AsNoTracking().AnyAsync(x => x.Id == postId, cancellationToken))
+        {
+            throw new NotFoundException("Gonderi bulunamadi.");
+        }
+        var message = await CreateAndLoadMessageAsync(room, userId, ChatMessageType.PostShare, string.IsNullOrWhiteSpace(text) ? "Gonderi paylasildi." : text.Trim(), null, null, cancellationToken, "Gonderi paylasildi.", sharedPostId: postId);
+        var response = MapMessage(message, userId, new[] { message });
+        await _chatRealtimeNotifier.PublishMessageAsync(chatRoomId, response, cancellationToken);
+        return ApiResponse<ChatMessageResponse>.Ok(response, "Gonderi paylasildi");
+    }
+
+    public async Task<ApiResponse<ChatMessageResponse>> ShareEventAsync(Guid chatRoomId, Guid eventId, string? text, CancellationToken cancellationToken = default)
+    {
+        var userId = RequireUserId(_currentUserService);
+        var room = await GetRequiredRoomAsync(chatRoomId, cancellationToken);
+        await EnsureCanSendAsync(room, userId, cancellationToken);
+        if (!await _events.Query().AsNoTracking().AnyAsync(x => x.Id == eventId, cancellationToken))
+        {
+            throw new NotFoundException("Etkinlik bulunamadi.");
+        }
+        var message = await CreateAndLoadMessageAsync(room, userId, ChatMessageType.EventShare, string.IsNullOrWhiteSpace(text) ? "Etkinlik paylasildi." : text.Trim(), null, null, cancellationToken, "Etkinlik paylasildi.", sharedEventId: eventId);
+        var response = MapMessage(message, userId, new[] { message });
+        await _chatRealtimeNotifier.PublishMessageAsync(chatRoomId, response, cancellationToken);
+        return ApiResponse<ChatMessageResponse>.Ok(response, "Etkinlik paylasildi");
+    }
+
+    public async Task<ApiResponse<ChatMessageResponse>> SendStoryReplyAsync(Guid chatRoomId, Guid storyId, string text, CancellationToken cancellationToken = default)
+    {
+        var userId = RequireUserId(_currentUserService);
+        var room = await GetRequiredRoomAsync(chatRoomId, cancellationToken);
+        await EnsureCanSendAsync(room, userId, cancellationToken);
+        if (!await _stories.Query().AsNoTracking().AnyAsync(x => x.Id == storyId, cancellationToken))
+        {
+            throw new NotFoundException("Hikaye bulunamadi.");
+        }
+
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            throw new BusinessException("Hikaye cevabi bos olamaz.");
+        }
+
+        var message = await CreateAndLoadMessageAsync(room, userId, ChatMessageType.StoryReply, text.Trim(), null, null, cancellationToken, "Hikayeye yanit", sharedStoryId: storyId);
+        var response = MapMessage(message, userId, new[] { message });
+        await _chatRealtimeNotifier.PublishMessageAsync(chatRoomId, response, cancellationToken);
+        return ApiResponse<ChatMessageResponse>.Ok(response, "Hikaye cevabi gonderildi");
+    }
+
     private async Task<User> GetActiveUserAsync(Guid userId, CancellationToken cancellationToken)
     {
         var user = await _users.GetByIdAsync(userId, cancellationToken) ?? throw new NotFoundException("Kullanici bulunamadi.");
@@ -737,6 +875,15 @@ public sealed class ChatService : ServiceBase, IChatService
         if (!room.IsActive || room.IsReadOnly)
         {
             throw new BusinessException("Bu sohbet mesaj gondermeye kapali.");
+        }
+
+        if (room.Type == ChatRoomType.Direct)
+        {
+            var otherUserId = room.DirectUserOneId == userId ? room.DirectUserTwoId : room.DirectUserOneId;
+            if (!otherUserId.HasValue || !await _socialGraphService.CanMessageAsync(userId, otherUserId.Value, cancellationToken))
+            {
+                throw new ForbiddenException("Bu kullaniciya mesaj gonderemezsiniz.");
+            }
         }
     }
 
@@ -835,7 +982,10 @@ public sealed class ChatService : ServiceBase, IChatService
         string? attachmentUrl,
         Guid? replyToMessageId,
         CancellationToken cancellationToken,
-        string? roomLastMessageText = null)
+        string? roomLastMessageText = null,
+        Guid? sharedPostId = null,
+        Guid? sharedEventId = null,
+        Guid? sharedStoryId = null)
     {
         var message = new ChatMessage
         {
@@ -845,6 +995,9 @@ public sealed class ChatService : ServiceBase, IChatService
             Text = text,
             AttachmentUrl = attachmentUrl,
             ReplyToMessageId = replyToMessageId,
+            SharedPostId = sharedPostId,
+            SharedEventId = sharedEventId,
+            SharedStoryId = sharedStoryId,
             CreatedAt = _dateTimeProvider.UtcNow
         };
 
@@ -1066,6 +1219,20 @@ public sealed class ChatService : ServiceBase, IChatService
                 member.LastReadMessage.CreatedAt >= message.CreatedAt)
             .Select(x => x.User.FullName)
             .ToList();
+        var sharedPost = message.SharedPostId.HasValue
+            ? _posts.Query().AsNoTracking()
+                .Include(x => x.AuthorUser)
+                .Include(x => x.Media)
+                .FirstOrDefault(x => x.Id == message.SharedPostId.Value)
+            : null;
+        var sharedEvent = message.SharedEventId.HasValue
+            ? _events.Query().AsNoTracking().FirstOrDefault(x => x.Id == message.SharedEventId.Value)
+            : null;
+        var sharedStory = message.SharedStoryId.HasValue
+            ? _stories.Query().AsNoTracking()
+                .Include(x => x.AuthorUser)
+                .FirstOrDefault(x => x.Id == message.SharedStoryId.Value)
+            : null;
 
         return new ChatMessageResponse
         {
@@ -1081,6 +1248,18 @@ public sealed class ChatService : ServiceBase, IChatService
             ReplyToMessagePreview = message.ReplyToMessage is null
                 ? null
                 : (message.ReplyToMessage.IsDeleted ? "Bu mesaj silindi." : TrimPreview(message.ReplyToMessage.Text)),
+            SharedPostId = message.SharedPostId,
+            SharedPostAuthorName = sharedPost?.AuthorUser.FullName,
+            SharedPostText = sharedPost is null ? null : TrimPreview(sharedPost.Text),
+            SharedPostMediaUrl = sharedPost?.Media.OrderBy(x => x.DisplayOrder).FirstOrDefault()?.Url,
+            SharedEventId = message.SharedEventId,
+            SharedEventTitle = sharedEvent?.Title,
+            SharedEventLocation = sharedEvent is null ? null : $"{sharedEvent.City}, {sharedEvent.District}",
+            SharedEventStartDate = sharedEvent?.StartDate,
+            SharedStoryId = message.SharedStoryId,
+            SharedStoryAuthorName = sharedStory?.AuthorUser.FullName,
+            SharedStoryText = sharedStory is null ? null : TrimPreview(sharedStory.Text),
+            SharedStoryMediaUrl = sharedStory?.MediaUrl,
             IsMine = message.SenderUserId == currentUserId,
             IsDeleted = message.IsDeleted,
             IsEdited = message.EditedAt.HasValue,
@@ -1094,6 +1273,78 @@ public sealed class ChatService : ServiceBase, IChatService
 
     private static string TrimPreview(string text)
         => text.Length <= 80 ? text : $"{text[..80]}...";
+
+    private async Task EnsureApprovedEventChatMembershipsAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        var events = await _events.Query()
+            .AsNoTracking()
+            .Include(x => x.Participants)
+            .Where(x =>
+                x.Status != EventStatus.Cancelled &&
+                x.Status != EventStatus.Completed &&
+                (x.OrganizerUserId == userId ||
+                 x.Participants.Any(p => p.UserId == userId && p.Status == EventParticipantStatus.Approved)))
+            .Select(x => new { x.Id, x.Title, x.OrganizerUserId })
+            .ToListAsync(cancellationToken);
+
+        foreach (var evt in events)
+        {
+            var room = await _chatRooms.Query()
+                .Include(x => x.Members)
+                .FirstOrDefaultAsync(x => x.EventId == evt.Id, cancellationToken);
+
+            if (room is null)
+            {
+                room = new ChatRoom
+                {
+                    Type = ChatRoomType.Event,
+                    Title = evt.Title,
+                    EventId = evt.Id,
+                    CreatedByUserId = evt.OrganizerUserId,
+                    IsActive = true,
+                    IsReadOnly = false
+                };
+
+                await _chatRooms.AddAsync(room, cancellationToken);
+                await _chatMembers.AddAsync(new ChatMember
+                {
+                    ChatRoomId = room.Id,
+                    UserId = evt.OrganizerUserId,
+                    Role = ChatMemberRole.Owner,
+                    JoinedAt = _dateTimeProvider.UtcNow,
+                    CanSendMessage = true
+                }, cancellationToken);
+                await _unitOfWork.SaveChangesAsync(cancellationToken);
+                await CreateSystemMessageAsync(room.Id, "Etkinlik sohbet grubu oluşturuldu.", cancellationToken);
+
+                room = await _chatRooms.Query()
+                    .Include(x => x.Members)
+                    .FirstAsync(x => x.Id == room.Id, cancellationToken);
+            }
+
+            var member = room.Members.FirstOrDefault(x => x.UserId == userId);
+            if (member is null)
+            {
+                await _chatMembers.AddAsync(new ChatMember
+                {
+                    ChatRoomId = room.Id,
+                    UserId = userId,
+                    Role = evt.OrganizerUserId == userId ? ChatMemberRole.Owner : ChatMemberRole.Member,
+                    JoinedAt = _dateTimeProvider.UtcNow,
+                    CanSendMessage = true
+                }, cancellationToken);
+                await _unitOfWork.SaveChangesAsync(cancellationToken);
+            }
+            else if (member.LeftAt is not null)
+            {
+                member.LeftAt = null;
+                member.CanSendMessage = true;
+                member.IsMuted = false;
+                _chatMembers.Update(member);
+                await _unitOfWork.SaveChangesAsync(cancellationToken);
+            }
+        }
+    }
 
     private async Task<int> CalculateUnreadCountAsync(Guid chatRoomId, Guid userId, ChatMember? member, CancellationToken cancellationToken)
     {
@@ -1114,7 +1365,7 @@ public sealed class ChatService : ServiceBase, IChatService
             m.ChatRoomId == chatRoomId &&
             !m.IsDeleted &&
             m.SenderUserId != userId &&
-            (m.Type == ChatMessageType.Text || m.Type == ChatMessageType.Announcement || m.Type == ChatMessageType.Image || (member.LastReadMessageId == null && m.Type == ChatMessageType.System)) &&
+            (m.Type == ChatMessageType.Text || m.Type == ChatMessageType.Announcement || m.Type == ChatMessageType.Image || m.Type == ChatMessageType.Video || m.Type == ChatMessageType.PostShare || m.Type == ChatMessageType.EventShare || m.Type == ChatMessageType.StoryReply || (member.LastReadMessageId == null && m.Type == ChatMessageType.System)) &&
             m.CreatedAt >= member.JoinedAt &&
             (lastReadCreatedAt == null || m.CreatedAt > lastReadCreatedAt.Value), cancellationToken);
     }
@@ -1183,8 +1434,16 @@ public sealed class ChatAutomationService : IChatAutomationService
 
     public async Task AddUserToEventChatAsync(Guid eventId, Guid userId, CancellationToken cancellationToken = default)
     {
-        var room = await _chatRooms.Query().FirstOrDefaultAsync(x => x.EventId == eventId, cancellationToken)
-            ?? throw new NotFoundException("Etkinlik sohbet odasi bulunamadi.");
+        var room = await _chatRooms.Query().FirstOrDefaultAsync(x => x.EventId == eventId, cancellationToken);
+        if (room is null)
+        {
+            var evt = await _events.Query().AsNoTracking().FirstOrDefaultAsync(x => x.Id == eventId, cancellationToken)
+                ?? throw new NotFoundException("Etkinlik bulunamadi.");
+            await CreateEventChatRoomAsync(evt.Id, evt.OrganizerUserId, evt.Title, cancellationToken);
+            room = await _chatRooms.Query().FirstOrDefaultAsync(x => x.EventId == eventId, cancellationToken)
+                ?? throw new NotFoundException("Etkinlik sohbet odasi bulunamadi.");
+        }
+
         var user = await _users.GetByIdAsync(userId, cancellationToken) ?? throw new NotFoundException("Kullanici bulunamadi.");
         await AddOrReactivateMemberAsync(room.Id, userId, ChatMemberRole.Member, cancellationToken);
         await CreateSystemMessageAsync(room.Id, $"{user.FullName} etkinliğe katıldı.", cancellationToken);
@@ -1274,6 +1533,44 @@ public sealed class ChatAutomationService : IChatAutomationService
         room.LastMessageAt = message.CreatedAt;
         _chatRooms.Update(room);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+    }
+
+    private async Task EnsureApprovedEventChatMembershipsAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        var events = await _events.Query()
+            .AsNoTracking()
+            .Include(x => x.Participants)
+            .Where(x =>
+                x.Status != EventStatus.Cancelled &&
+                x.Status != EventStatus.Completed &&
+                (x.OrganizerUserId == userId ||
+                 x.Participants.Any(p => p.UserId == userId && p.Status == EventParticipantStatus.Approved)))
+            .Select(x => new { x.Id, x.Title, x.OrganizerUserId })
+            .ToListAsync(cancellationToken);
+
+        foreach (var evt in events)
+        {
+            var room = await _chatRooms.Query()
+                .Include(x => x.Members)
+                .FirstOrDefaultAsync(x => x.EventId == evt.Id, cancellationToken);
+
+            if (room is null)
+            {
+                await CreateEventChatRoomAsync(evt.Id, evt.OrganizerUserId, evt.Title, cancellationToken);
+                room = await _chatRooms.Query()
+                    .Include(x => x.Members)
+                    .FirstAsync(x => x.EventId == evt.Id, cancellationToken);
+            }
+
+            if (room.Members.All(x => x.UserId != userId || x.LeftAt != null))
+            {
+                await AddOrReactivateMemberAsync(
+                    room.Id,
+                    userId,
+                    evt.OrganizerUserId == userId ? ChatMemberRole.Owner : ChatMemberRole.Member,
+                    cancellationToken);
+            }
+        }
     }
 
     private async Task AddOrReactivateMemberAsync(Guid chatRoomId, Guid userId, ChatMemberRole role, CancellationToken cancellationToken)

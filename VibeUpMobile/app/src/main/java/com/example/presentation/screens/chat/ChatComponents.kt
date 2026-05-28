@@ -409,6 +409,7 @@ fun NormalMessageBubble(
                         query = searchQuery,
                         color = textColor
                     )
+                    SharedContentCard(message = message, textColor = textColor)
                     if (!message.attachmentUrl.isNullOrBlank() && message.type.lowercase() == "image") {
                         Spacer(modifier = Modifier.height(8.dp))
                         AsyncImage(
@@ -507,6 +508,72 @@ fun NormalMessageBubble(
                         onDeleteClick()
                     }
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SharedContentCard(message: ChatMessage, textColor: Color) {
+    when (message.type.lowercase()) {
+        "postshare" -> {
+            Spacer(modifier = Modifier.height(8.dp))
+            Surface(shape = RoundedCornerShape(14.dp), color = textColor.copy(alpha = 0.08f), modifier = Modifier.fillMaxWidth()) {
+                Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (!message.sharedPostMediaUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = message.sharedPostMediaUrl,
+                            contentDescription = "Paylaşılan gönderi",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(54.dp).clip(RoundedCornerShape(12.dp))
+                        )
+                    } else {
+                        Icon(Icons.Default.Article, contentDescription = null, tint = textColor.copy(alpha = 0.78f))
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Gönderi", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = textColor.copy(alpha = 0.72f))
+                        Text(message.sharedPostAuthorName ?: "VibeUp", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = textColor)
+                        Text(message.sharedPostText ?: "Paylaşılan gönderi", style = MaterialTheme.typography.bodySmall, color = textColor.copy(alpha = 0.78f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+        "eventshare" -> {
+            Spacer(modifier = Modifier.height(8.dp))
+            Surface(shape = RoundedCornerShape(14.dp), color = textColor.copy(alpha = 0.08f), modifier = Modifier.fillMaxWidth()) {
+                Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Event, contentDescription = null, tint = textColor.copy(alpha = 0.82f))
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Etkinlik", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = textColor.copy(alpha = 0.72f))
+                        Text(message.sharedEventTitle ?: "Paylaşılan etkinlik", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = textColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(listOfNotNull(message.sharedEventLocation, message.sharedEventStartDate).joinToString(" • "), style = MaterialTheme.typography.bodySmall, color = textColor.copy(alpha = 0.78f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+        "storyreply" -> {
+            Spacer(modifier = Modifier.height(8.dp))
+            Surface(shape = RoundedCornerShape(14.dp), color = textColor.copy(alpha = 0.08f), modifier = Modifier.fillMaxWidth()) {
+                Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (!message.sharedStoryMediaUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = message.sharedStoryMediaUrl,
+                            contentDescription = "Hikaye",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(54.dp).clip(RoundedCornerShape(12.dp))
+                        )
+                    } else {
+                        Icon(Icons.Default.AutoStories, contentDescription = null, tint = textColor.copy(alpha = 0.82f))
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Hikaye cevabı", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = textColor.copy(alpha = 0.72f))
+                        Text(message.sharedStoryAuthorName ?: "Hikaye", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = textColor)
+                        Text(message.sharedStoryText ?: "Hikayeye verilen cevap", style = MaterialTheme.typography.bodySmall, color = textColor.copy(alpha = 0.78f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
             }
         }
     }

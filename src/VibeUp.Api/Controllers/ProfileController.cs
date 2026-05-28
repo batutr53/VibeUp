@@ -33,6 +33,17 @@ public sealed class ProfileController : BaseApiController
         return OkResponse(await _profileService.UpdateAvatarAsync(stream, file.FileName, file.ContentType, cancellationToken), "Profil fotografi guncellendi");
     }
 
+    [HttpPost("cover")]
+    public async Task<ActionResult<ApiResponse<UserResponse>>> UpdateCover(IFormFile file, CancellationToken cancellationToken)
+    {
+        using var stream = file.OpenReadStream();
+        return OkResponse(await _profileService.UpdateCoverAsync(stream, file.FileName, file.ContentType, cancellationToken), "Kapak fotografi guncellendi");
+    }
+
+    [HttpPut("privacy")]
+    public async Task<ActionResult<ApiResponse<UserResponse>>> UpdatePrivacy([FromBody] UpdatePrivacySettingsRequest request, CancellationToken cancellationToken)
+        => OkResponse(await _profileService.UpdatePrivacyAsync(request, cancellationToken), "Gizlilik ayarlari guncellendi");
+
     [HttpGet("{userId:guid}")]
     [AllowAnonymous]
     public async Task<ActionResult<ApiResponse<UserResponse>>> GetById(Guid userId, CancellationToken cancellationToken)

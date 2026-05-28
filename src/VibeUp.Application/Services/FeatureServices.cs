@@ -23,6 +23,7 @@ public sealed class EventService : ServiceBase, IEventService
     private readonly IRepository<Notification> _notifications;
     private readonly IRepository<Venue> _venues;
     private readonly IRepository<User> _users;
+    private readonly IRepository<UserBlock> _blocks;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUserService _currentUserService;
     private readonly IDateTimeProvider _dateTimeProvider;
@@ -34,7 +35,7 @@ public sealed class EventService : ServiceBase, IEventService
 
     public EventService(IRepository<Event> events, IRepository<Category> categories, IRepository<EventParticipant> participants, IRepository<EventWaitlistEntry> waitlistEntries, IRepository<EventInvitation> invitations,
         IRepository<EventSportDetail> sportDetails, IRepository<Notification> notifications, IRepository<Venue> venues,
-        IRepository<User> users, IUnitOfWork unitOfWork, ICurrentUserService currentUserService, IDateTimeProvider dateTimeProvider,
+        IRepository<User> users, IRepository<UserBlock> blocks, IUnitOfWork unitOfWork, ICurrentUserService currentUserService, IDateTimeProvider dateTimeProvider,
         IChatAutomationService chatAutomationService, INotificationSender notificationSender, IFileStorageService fileStorageService,
         IValidator<CreateEventRequest> createValidator, IValidator<UpdateEventRequest> updateValidator)
     {
@@ -47,6 +48,7 @@ public sealed class EventService : ServiceBase, IEventService
         _notifications = notifications;
         _venues = venues;
         _users = users;
+        _blocks = blocks;
         _unitOfWork = unitOfWork;
         _currentUserService = currentUserService;
         _dateTimeProvider = dateTimeProvider;
@@ -67,6 +69,12 @@ public sealed class EventService : ServiceBase, IEventService
             .Include(x => x.Participants)
             .Include(x => x.WaitlistEntries)
             .Where(x => x.Status == EventStatus.Published);
+
+        if (userId.HasValue)
+        {
+            var blockedIds = BlockedUserIds(userId.Value);
+            query = query.Where(x => !blockedIds.Contains(x.OrganizerUserId));
+        }
 
         if (request.CategoryId.HasValue) query = query.Where(x => x.CategoryId == request.CategoryId.Value);
         if (!string.IsNullOrWhiteSpace(request.City)) query = query.Where(x => x.City == request.City);
@@ -182,6 +190,11 @@ public sealed class EventService : ServiceBase, IEventService
     {
         var evt = await LoadEventDetailQuery().FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
             ?? throw new NotFoundException("Etkinlik bulunamadi.");
+        if (_currentUserService.UserId.HasValue &&
+            await IsBlockedEitherWayAsync(_currentUserService.UserId.Value, evt.OrganizerUserId, cancellationToken))
+        {
+            throw new NotFoundException("Etkinlik bulunamadi.");
+        }
         return MapEventDetail(evt);
     }
 
@@ -285,7 +298,7 @@ public sealed class EventService : ServiceBase, IEventService
             throw new ForbiddenException("Bu etkinlik gorselini guncelleyemezsiniz.");
         }
 
-        var coverImageUrl = await _fileStorageService.SaveAsync(stream, fileName, "events", cancellationToken)
+        var coverImageUrl = await _fileStorageService.SaveAsync(stream, fileName, "events", contentType, cancellationToken)
             ?? throw new BusinessException("Dosya kaydedilemedi.");
 
         evt.CoverImageUrl = coverImageUrl;
@@ -316,6 +329,7 @@ public sealed class EventService : ServiceBase, IEventService
             ?? throw new NotFoundException("Etkinlik bulunamadi.");
 
         if (evt.OrganizerUserId == userId) throw new BusinessException("Organizator kendi etkinligine katilamaz.");
+        if (await IsBlockedEitherWayAsync(userId, evt.OrganizerUserId, cancellationToken)) throw new ForbiddenException("Bu etkinlikle etkilesime izin verilmiyor.");
         if (evt.Status is EventStatus.Cancelled or EventStatus.Completed) throw new BusinessException("Bu etkinlige katilim kapali.");
         if (evt.CurrentParticipants >= evt.MaxParticipants) throw new BusinessException("Etkinlik dolu. Bekleme listesine katilabilirsiniz.");
         if (await _participants.Query().AnyAsync(x => x.EventId == id && x.UserId == userId && x.Status != EventParticipantStatus.Cancelled, cancellationToken))
@@ -378,6 +392,9 @@ public sealed class EventService : ServiceBase, IEventService
         var userId = RequireUserId(_currentUserService);
         var participant = await _participants.Query().FirstOrDefaultAsync(x => x.EventId == id && x.UserId == userId, cancellationToken)
             ?? throw new NotFoundException("Katilim bulunamadi.");
+        var cancelEvent = await _events.Query().AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
+            ?? throw new NotFoundException("Etkinlik bulunamadi.");
+        if (await IsBlockedEitherWayAsync(userId, cancelEvent.OrganizerUserId, cancellationToken)) throw new ForbiddenException("Bu etkinlikle etkilesime izin verilmiyor.");
 
         if (participant.Status == EventParticipantStatus.Cancelled)
         {
@@ -825,6 +842,15 @@ public sealed class EventService : ServiceBase, IEventService
         return Math.Round((decimal)(earthRadiusKm * c), 1);
     }
 
+    private IQueryable<Guid> BlockedUserIds(Guid userId)
+        => _blocks.Query().Where(x => x.BlockerUserId == userId).Select(x => x.BlockedUserId)
+            .Union(_blocks.Query().Where(x => x.BlockedUserId == userId).Select(x => x.BlockerUserId));
+
+    private Task<bool> IsBlockedEitherWayAsync(Guid userId, Guid otherUserId, CancellationToken cancellationToken)
+        => _blocks.Query().AnyAsync(x =>
+            (x.BlockerUserId == userId && x.BlockedUserId == otherUserId) ||
+            (x.BlockerUserId == otherUserId && x.BlockedUserId == userId), cancellationToken);
+
     private static double ToRadians(double angle) => angle * Math.PI / 180d;
 }
 
@@ -1046,23 +1072,28 @@ public sealed class VenueService : ServiceBase, IVenueService
     private readonly IRepository<VenueSlot> _slots;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUserService _currentUserService;
+    private readonly IFileStorageService _fileStorageService;
     private readonly IValidator<CreateVenueRequest> _venueValidator;
     private readonly IValidator<CreateVenueSlotRequest> _slotValidator;
 
     public VenueService(IRepository<Venue> venues, IRepository<VenueSlot> slots, IUnitOfWork unitOfWork, ICurrentUserService currentUserService,
-        IValidator<CreateVenueRequest> venueValidator, IValidator<CreateVenueSlotRequest> slotValidator)
+        IFileStorageService fileStorageService, IValidator<CreateVenueRequest> venueValidator, IValidator<CreateVenueSlotRequest> slotValidator)
     {
         _venues = venues;
         _slots = slots;
         _unitOfWork = unitOfWork;
         _currentUserService = currentUserService;
+        _fileStorageService = fileStorageService;
         _venueValidator = venueValidator;
         _slotValidator = slotValidator;
     }
 
     public async Task<PagedResult<VenueListItemResponse>> GetVenuesAsync(VenueQueryRequest request, CancellationToken cancellationToken = default)
     {
-        var query = _venues.Query().AsNoTracking().Include(x => x.Slots).Where(x => x.IsActive);
+        var query = _venues.Query()
+            .AsNoTracking()
+            .Include(x => x.Slots)
+            .Where(x => x.IsActive && x.ApprovalStatus == VenueApprovalStatus.Approved);
         if (!string.IsNullOrWhiteSpace(request.Type))
         {
             var type = EnumParser.ParseOrThrow<VenueType>(request.Type, "Type");
@@ -1104,7 +1135,12 @@ public sealed class VenueService : ServiceBase, IVenueService
                     Rating = x.Rating,
                     PricePerHour = x.PricePerHour,
                     HasAvailableSlotToday = x.Slots.Any(s => s.StartTime.Date == today && s.IsAvailable && !s.IsReserved),
-                    DistanceKm = CalculateDistanceKm(latitude, longitude, x.Latitude, x.Longitude)
+                    DistanceKm = CalculateDistanceKm(latitude, longitude, x.Latitude, x.Longitude),
+                    ApprovalStatus = x.ApprovalStatus.ToString(),
+                    IsVerified = x.ApprovalStatus == VenueApprovalStatus.Approved,
+                    HasOwnershipProof = !string.IsNullOrWhiteSpace(x.OwnershipProofUrl),
+                    OwnershipProofUrl = x.OwnershipProofUrl,
+                    VerificationNote = x.VerificationNote
                 }).ToListAsync(cancellationToken);
 
             var filtered = candidates
@@ -1135,7 +1171,12 @@ public sealed class VenueService : ServiceBase, IVenueService
                     ImageUrl = x.ImageUrl,
                     Rating = x.Rating,
                     PricePerHour = x.PricePerHour,
-                    HasAvailableSlotToday = x.Slots.Any(s => s.StartTime.Date == today && s.IsAvailable && !s.IsReserved)
+                    HasAvailableSlotToday = x.Slots.Any(s => s.StartTime.Date == today && s.IsAvailable && !s.IsReserved),
+                    ApprovalStatus = x.ApprovalStatus.ToString(),
+                    IsVerified = x.ApprovalStatus == VenueApprovalStatus.Approved,
+                    HasOwnershipProof = !string.IsNullOrWhiteSpace(x.OwnershipProofUrl),
+                    OwnershipProofUrl = x.OwnershipProofUrl,
+                    VerificationNote = x.VerificationNote
                 }).ToListAsync(cancellationToken);
         }
 
@@ -1146,6 +1187,12 @@ public sealed class VenueService : ServiceBase, IVenueService
     {
         var venue = await _venues.Query().AsNoTracking().Include(x => x.Slots).FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
             ?? throw new NotFoundException("Mekan bulunamadi.");
+        var isOwner = _currentUserService.UserId.HasValue && venue.OwnerUserId == _currentUserService.UserId.Value;
+        var isAdmin = string.Equals(_currentUserService.Role, nameof(UserRole.Admin), StringComparison.OrdinalIgnoreCase);
+        if (!isOwner && !isAdmin && (!venue.IsActive || venue.ApprovalStatus != VenueApprovalStatus.Approved))
+        {
+            throw new NotFoundException("Mekan bulunamadi.");
+        }
 
         return new VenueDetailResponse
         {
@@ -1161,7 +1208,18 @@ public sealed class VenueService : ServiceBase, IVenueService
             ImageUrl = venue.ImageUrl,
             Rating = venue.Rating,
             PricePerHour = venue.PricePerHour,
-            AvailableSlots = venue.Slots.Where(x => x.IsAvailable).OrderBy(x => x.StartTime).Select(MapSlot).ToList()
+            AvailableSlots = venue.ApprovalStatus == VenueApprovalStatus.Approved
+                ? venue.Slots.Where(x => x.IsAvailable).OrderBy(x => x.StartTime).Select(MapSlot).ToList()
+                : Array.Empty<VenueSlotResponse>(),
+            ApprovalStatus = venue.ApprovalStatus.ToString(),
+            IsVerified = venue.ApprovalStatus == VenueApprovalStatus.Approved,
+            HasOwnershipProof = !string.IsNullOrWhiteSpace(venue.OwnershipProofUrl),
+            OwnershipProofUrl = venue.OwnershipProofUrl,
+            OwnershipProofFileName = venue.OwnershipProofFileName,
+            VerificationNote = venue.VerificationNote,
+            SubmittedForReviewAt = venue.SubmittedForReviewAt,
+            ApprovedAt = venue.ApprovedAt,
+            RejectedAt = venue.RejectedAt
         };
     }
 
@@ -1183,7 +1241,13 @@ public sealed class VenueService : ServiceBase, IVenueService
             Longitude = request.Longitude,
             ImageUrl = request.ImageUrl,
             PricePerHour = request.PricePerHour,
-            IsActive = true
+            OwnershipProofUrl = request.OwnershipProofUrl,
+            OwnershipProofFileName = request.OwnershipProofFileName,
+            ApprovalStatus = string.IsNullOrWhiteSpace(request.OwnershipProofUrl)
+                ? VenueApprovalStatus.Draft
+                : VenueApprovalStatus.PendingReview,
+            SubmittedForReviewAt = string.IsNullOrWhiteSpace(request.OwnershipProofUrl) ? null : DateTime.UtcNow,
+            IsActive = false
         };
 
         await _venues.AddAsync(venue, cancellationToken);
@@ -1212,6 +1276,53 @@ public sealed class VenueService : ServiceBase, IVenueService
         venue.Longitude = request.Longitude;
         venue.ImageUrl = request.ImageUrl;
         venue.PricePerHour = request.PricePerHour;
+        if (!string.IsNullOrWhiteSpace(request.OwnershipProofUrl))
+        {
+            venue.OwnershipProofUrl = request.OwnershipProofUrl;
+            venue.OwnershipProofFileName = request.OwnershipProofFileName;
+            venue.ApprovalStatus = VenueApprovalStatus.PendingReview;
+            venue.SubmittedForReviewAt = DateTime.UtcNow;
+            venue.VerificationNote = null;
+            venue.IsActive = false;
+        }
+        else if (!string.Equals(_currentUserService.Role, nameof(UserRole.Admin), StringComparison.OrdinalIgnoreCase))
+        {
+            venue.ApprovalStatus = string.IsNullOrWhiteSpace(venue.OwnershipProofUrl) ? VenueApprovalStatus.Draft : VenueApprovalStatus.PendingReview;
+            venue.SubmittedForReviewAt = string.IsNullOrWhiteSpace(venue.OwnershipProofUrl) ? null : DateTime.UtcNow;
+            venue.IsActive = false;
+        }
+        _venues.Update(venue);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return await GetByIdAsync(id, cancellationToken);
+    }
+
+    public async Task<VenueDetailResponse> UploadOwnershipProofAsync(Guid id, Stream stream, string fileName, string contentType, CancellationToken cancellationToken = default)
+    {
+        var userId = RequireUserId(_currentUserService);
+        var venue = await _venues.GetByIdAsync(id, cancellationToken) ?? throw new NotFoundException("Mekan bulunamadi.");
+        var isAdmin = string.Equals(_currentUserService.Role, nameof(UserRole.Admin), StringComparison.OrdinalIgnoreCase);
+        if (venue.OwnerUserId != userId && !isAdmin)
+        {
+            throw new ForbiddenException("Bu mekan icin kanit yukleyemezsiniz.");
+        }
+
+        if (!IsAllowedProofContentType(contentType))
+        {
+            throw new BusinessException("Kanıt dosyasi jpg, png veya pdf olmalidir.");
+        }
+
+        var proofUrl = await _fileStorageService.SaveAsync(stream, fileName, "venue-proofs", contentType, cancellationToken)
+            ?? throw new BusinessException("Kanıt dosyasi yuklenemedi.");
+        venue.OwnershipProofUrl = proofUrl;
+        venue.OwnershipProofFileName = fileName;
+        venue.ApprovalStatus = VenueApprovalStatus.PendingReview;
+        venue.SubmittedForReviewAt = DateTime.UtcNow;
+        venue.ApprovedAt = null;
+        venue.ApprovedByUserId = null;
+        venue.RejectedAt = null;
+        venue.RejectedByUserId = null;
+        venue.VerificationNote = null;
+        venue.IsActive = false;
         _venues.Update(venue);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         return await GetByIdAsync(id, cancellationToken);
@@ -1219,7 +1330,7 @@ public sealed class VenueService : ServiceBase, IVenueService
 
     public async Task<IReadOnlyCollection<VenueSlotResponse>> GetAvailabilityAsync(Guid id, VenueAvailabilityQueryRequest request, CancellationToken cancellationToken = default)
     {
-        if (!await _venues.Query().AnyAsync(x => x.Id == id, cancellationToken))
+        if (!await _venues.Query().AnyAsync(x => x.Id == id && x.IsActive && x.ApprovalStatus == VenueApprovalStatus.Approved, cancellationToken))
         {
             throw new NotFoundException("Mekan bulunamadi.");
         }
@@ -1237,6 +1348,10 @@ public sealed class VenueService : ServiceBase, IVenueService
         await ValidateAsync(_slotValidator, request, cancellationToken);
         var userId = RequireUserId(_currentUserService);
         var venue = await _venues.GetByIdAsync(id, cancellationToken) ?? throw new NotFoundException("Mekan bulunamadi.");
+        if (!venue.IsActive || venue.ApprovalStatus != VenueApprovalStatus.Approved)
+        {
+            throw new BusinessException("Bu mekan onaylanmadan slot olusturulamaz.");
+        }
         if (venue.OwnerUserId != userId && !string.Equals(_currentUserService.Role, nameof(UserRole.Admin), StringComparison.OrdinalIgnoreCase))
         {
             throw new ForbiddenException("Bu mekan icin yetkiniz yok.");
@@ -1274,6 +1389,11 @@ public sealed class VenueService : ServiceBase, IVenueService
         IsAvailable = slot.IsAvailable,
         IsReserved = slot.IsReserved
     };
+
+    private static bool IsAllowedProofContentType(string contentType)
+        => contentType.Equals("image/jpeg", StringComparison.OrdinalIgnoreCase)
+           || contentType.Equals("image/png", StringComparison.OrdinalIgnoreCase)
+           || contentType.Equals("application/pdf", StringComparison.OrdinalIgnoreCase);
 
     private static decimal CalculateDistanceKm(decimal originLatitude, decimal originLongitude, decimal destinationLatitude, decimal destinationLongitude)
     {

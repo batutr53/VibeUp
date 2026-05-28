@@ -14,6 +14,9 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(x => x.Email).HasMaxLength(200).IsRequired();
         builder.Property(x => x.Phone).HasMaxLength(20).IsRequired();
         builder.Property(x => x.PasswordHash).IsRequired();
+        builder.Property(x => x.CoverImageUrl).HasMaxLength(500);
+        builder.Property(x => x.Bio).HasMaxLength(500);
+        builder.Property(x => x.Interests).HasMaxLength(1000);
     }
 }
 
@@ -127,10 +130,18 @@ public sealed class VenueConfiguration : IEntityTypeConfiguration<Venue>
         builder.Property(x => x.City).HasMaxLength(100).IsRequired();
         builder.Property(x => x.District).HasMaxLength(100).IsRequired();
         builder.Property(x => x.Address).HasMaxLength(300).IsRequired();
+        builder.Property(x => x.ImageUrl).HasMaxLength(500);
+        builder.Property(x => x.OwnershipProofUrl).HasMaxLength(500);
+        builder.Property(x => x.OwnershipProofFileName).HasMaxLength(250);
+        builder.Property(x => x.VerificationNote).HasMaxLength(1000);
         builder.Property(x => x.PricePerHour).HasPrecision(18, 2);
         builder.Property(x => x.Latitude).HasPrecision(10, 6);
         builder.Property(x => x.Longitude).HasPrecision(10, 6);
+        builder.HasIndex(x => x.ApprovalStatus);
+        builder.HasIndex(x => new { x.OwnerUserId, x.ApprovalStatus });
         builder.HasOne(x => x.OwnerUser).WithMany().HasForeignKey(x => x.OwnerUserId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(x => x.ApprovedByUser).WithMany().HasForeignKey(x => x.ApprovedByUserId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasOne(x => x.RejectedByUser).WithMany().HasForeignKey(x => x.RejectedByUserId).OnDelete(DeleteBehavior.SetNull);
     }
 }
 
@@ -187,10 +198,16 @@ public sealed class ComplaintConfiguration : IEntityTypeConfiguration<Complaint>
         builder.Property(x => x.Description).HasMaxLength(1000).IsRequired();
         builder.HasIndex(x => x.ChatRoomId);
         builder.HasIndex(x => x.ChatMessageId);
+        builder.HasIndex(x => x.PostId);
+        builder.HasIndex(x => x.PostCommentId);
+        builder.HasIndex(x => x.ClubId);
         builder.HasOne(x => x.ReporterUser).WithMany().HasForeignKey(x => x.ReporterUserId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.TargetUser).WithMany().HasForeignKey(x => x.TargetUserId).OnDelete(DeleteBehavior.SetNull);
         builder.HasOne(x => x.Event).WithMany().HasForeignKey(x => x.EventId).OnDelete(DeleteBehavior.SetNull);
         builder.HasOne(x => x.Venue).WithMany().HasForeignKey(x => x.VenueId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasOne(x => x.Post).WithMany().HasForeignKey(x => x.PostId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasOne(x => x.PostComment).WithMany().HasForeignKey(x => x.PostCommentId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasOne(x => x.Club).WithMany().HasForeignKey(x => x.ClubId).OnDelete(DeleteBehavior.SetNull);
         builder.HasOne(x => x.ChatRoom).WithMany().HasForeignKey(x => x.ChatRoomId).OnDelete(DeleteBehavior.SetNull);
         builder.HasOne(x => x.ChatMessage).WithMany().HasForeignKey(x => x.ChatMessageId).OnDelete(DeleteBehavior.SetNull);
     }
@@ -241,12 +258,17 @@ public sealed class ChatRoomConfiguration : IEntityTypeConfiguration<ChatRoom>
         builder.HasIndex(x => x.EventId).IsUnique();
         builder.HasIndex(x => x.TeamId).IsUnique();
         builder.HasIndex(x => x.ReservationId);
+        builder.HasIndex(x => new { x.Type, x.DirectUserOneId, x.DirectUserTwoId }).IsUnique().HasFilter("\"Type\" = 4 AND \"DirectUserOneId\" IS NOT NULL AND \"DirectUserTwoId\" IS NOT NULL");
+        builder.HasIndex(x => x.ClubId).IsUnique();
         builder.HasIndex(x => x.LastMessageAt);
         builder.HasIndex(x => x.Type);
         builder.HasIndex(x => x.PinnedMessageId);
         builder.HasOne(x => x.Event).WithMany().HasForeignKey(x => x.EventId).OnDelete(DeleteBehavior.SetNull);
         builder.HasOne(x => x.Team).WithMany().HasForeignKey(x => x.TeamId).OnDelete(DeleteBehavior.SetNull);
         builder.HasOne(x => x.Reservation).WithMany().HasForeignKey(x => x.ReservationId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasOne(x => x.DirectUserOne).WithMany().HasForeignKey(x => x.DirectUserOneId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasOne(x => x.DirectUserTwo).WithMany().HasForeignKey(x => x.DirectUserTwoId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasOne(x => x.Club).WithMany().HasForeignKey(x => x.ClubId).OnDelete(DeleteBehavior.SetNull);
         builder.HasOne(x => x.CreatedByUser).WithMany().HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.PinnedByUser).WithMany().HasForeignKey(x => x.PinnedByUserId).OnDelete(DeleteBehavior.SetNull);
         builder.HasOne(x => x.PinnedMessage).WithMany().HasForeignKey(x => x.PinnedMessageId).OnDelete(DeleteBehavior.SetNull);
@@ -276,8 +298,181 @@ public sealed class ChatMessageConfiguration : IEntityTypeConfiguration<ChatMess
         builder.HasIndex(x => x.EditedAt);
         builder.HasIndex(x => x.SenderUserId);
         builder.HasIndex(x => x.ReplyToMessageId);
+        builder.HasIndex(x => x.SharedPostId);
+        builder.HasIndex(x => x.SharedEventId);
+        builder.HasIndex(x => x.SharedStoryId);
         builder.HasOne(x => x.ChatRoom).WithMany(x => x.Messages).HasForeignKey(x => x.ChatRoomId);
         builder.HasOne(x => x.SenderUser).WithMany().HasForeignKey(x => x.SenderUserId).OnDelete(DeleteBehavior.SetNull);
         builder.HasOne(x => x.ReplyToMessage).WithMany(x => x.Replies).HasForeignKey(x => x.ReplyToMessageId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasOne(x => x.SharedPost).WithMany().HasForeignKey(x => x.SharedPostId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasOne(x => x.SharedEvent).WithMany().HasForeignKey(x => x.SharedEventId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasOne(x => x.SharedStory).WithMany().HasForeignKey(x => x.SharedStoryId).OnDelete(DeleteBehavior.SetNull);
+    }
+}
+
+public sealed class UserFollowConfiguration : IEntityTypeConfiguration<UserFollow>
+{
+    public void Configure(EntityTypeBuilder<UserFollow> builder)
+    {
+        builder.HasIndex(x => new { x.FollowerUserId, x.FollowingUserId }).IsUnique();
+        builder.HasOne(x => x.FollowerUser).WithMany().HasForeignKey(x => x.FollowerUserId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(x => x.FollowingUser).WithMany().HasForeignKey(x => x.FollowingUserId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public sealed class UserBlockConfiguration : IEntityTypeConfiguration<UserBlock>
+{
+    public void Configure(EntityTypeBuilder<UserBlock> builder)
+    {
+        builder.Property(x => x.Reason).HasMaxLength(250);
+        builder.HasIndex(x => new { x.BlockerUserId, x.BlockedUserId }).IsUnique();
+        builder.HasOne(x => x.BlockerUser).WithMany().HasForeignKey(x => x.BlockerUserId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(x => x.BlockedUser).WithMany().HasForeignKey(x => x.BlockedUserId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public sealed class PostConfiguration : IEntityTypeConfiguration<Post>
+{
+    public void Configure(EntityTypeBuilder<Post> builder)
+    {
+        builder.Property(x => x.Text).HasMaxLength(3000);
+        builder.HasIndex(x => new { x.AuthorUserId, x.CreatedAt });
+        builder.HasIndex(x => x.EventId);
+        builder.HasIndex(x => x.ClubId);
+        builder.HasOne(x => x.AuthorUser).WithMany().HasForeignKey(x => x.AuthorUserId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(x => x.Event).WithMany().HasForeignKey(x => x.EventId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasOne(x => x.Club).WithMany().HasForeignKey(x => x.ClubId).OnDelete(DeleteBehavior.SetNull);
+    }
+}
+
+public sealed class PostMediaConfiguration : IEntityTypeConfiguration<PostMedia>
+{
+    public void Configure(EntityTypeBuilder<PostMedia> builder)
+    {
+        builder.Property(x => x.Url).HasMaxLength(500).IsRequired();
+        builder.Property(x => x.ThumbnailUrl).HasMaxLength(500);
+        builder.HasIndex(x => new { x.PostId, x.DisplayOrder });
+        builder.HasOne(x => x.Post).WithMany(x => x.Media).HasForeignKey(x => x.PostId);
+    }
+}
+
+public sealed class PostLikeConfiguration : IEntityTypeConfiguration<PostLike>
+{
+    public void Configure(EntityTypeBuilder<PostLike> builder)
+    {
+        builder.HasIndex(x => new { x.PostId, x.UserId }).IsUnique();
+        builder.HasOne(x => x.Post).WithMany().HasForeignKey(x => x.PostId);
+        builder.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public sealed class PostSaveConfiguration : IEntityTypeConfiguration<PostSave>
+{
+    public void Configure(EntityTypeBuilder<PostSave> builder)
+    {
+        builder.HasIndex(x => new { x.PostId, x.UserId }).IsUnique();
+        builder.HasOne(x => x.Post).WithMany().HasForeignKey(x => x.PostId);
+        builder.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public sealed class PostShareConfiguration : IEntityTypeConfiguration<PostShare>
+{
+    public void Configure(EntityTypeBuilder<PostShare> builder)
+    {
+        builder.HasIndex(x => new { x.PostId, x.UserId, x.CreatedAt });
+        builder.HasOne(x => x.Post).WithMany().HasForeignKey(x => x.PostId);
+        builder.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(x => x.TargetChatRoom).WithMany().HasForeignKey(x => x.TargetChatRoomId).OnDelete(DeleteBehavior.SetNull);
+    }
+}
+
+public sealed class PostCommentConfiguration : IEntityTypeConfiguration<PostComment>
+{
+    public void Configure(EntityTypeBuilder<PostComment> builder)
+    {
+        builder.Property(x => x.Text).HasMaxLength(1000).IsRequired();
+        builder.HasIndex(x => new { x.PostId, x.CreatedAt });
+        builder.HasOne(x => x.Post).WithMany(x => x.Comments).HasForeignKey(x => x.PostId);
+        builder.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(x => x.ParentComment).WithMany(x => x.Replies).HasForeignKey(x => x.ParentCommentId).OnDelete(DeleteBehavior.SetNull);
+    }
+}
+
+public sealed class StoryConfiguration : IEntityTypeConfiguration<Story>
+{
+    public void Configure(EntityTypeBuilder<Story> builder)
+    {
+        builder.Property(x => x.Text).HasMaxLength(1000);
+        builder.Property(x => x.MediaUrl).HasMaxLength(500);
+        builder.Property(x => x.ThumbnailUrl).HasMaxLength(500);
+        builder.HasIndex(x => new { x.AuthorUserId, x.ExpiresAt });
+        builder.HasOne(x => x.AuthorUser).WithMany().HasForeignKey(x => x.AuthorUserId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public sealed class StoryViewConfiguration : IEntityTypeConfiguration<StoryView>
+{
+    public void Configure(EntityTypeBuilder<StoryView> builder)
+    {
+        builder.HasIndex(x => new { x.StoryId, x.ViewerUserId }).IsUnique();
+        builder.HasOne(x => x.Story).WithMany().HasForeignKey(x => x.StoryId);
+        builder.HasOne(x => x.ViewerUser).WithMany().HasForeignKey(x => x.ViewerUserId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public sealed class StoryReactionConfiguration : IEntityTypeConfiguration<StoryReaction>
+{
+    public void Configure(EntityTypeBuilder<StoryReaction> builder)
+    {
+        builder.HasIndex(x => new { x.StoryId, x.UserId }).IsUnique();
+        builder.HasOne(x => x.Story).WithMany().HasForeignKey(x => x.StoryId);
+        builder.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public sealed class ClubConfiguration : IEntityTypeConfiguration<Club>
+{
+    public void Configure(EntityTypeBuilder<Club> builder)
+    {
+        builder.Property(x => x.Name).HasMaxLength(150).IsRequired();
+        builder.Property(x => x.Slug).HasMaxLength(180).IsRequired();
+        builder.Property(x => x.Description).HasMaxLength(1000);
+        builder.Property(x => x.AvatarUrl).HasMaxLength(500);
+        builder.Property(x => x.CoverImageUrl).HasMaxLength(500);
+        builder.HasIndex(x => x.Slug).IsUnique();
+        builder.HasOne(x => x.OwnerUser).WithMany().HasForeignKey(x => x.OwnerUserId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(x => x.ChatRoom).WithMany().HasForeignKey(x => x.ChatRoomId).OnDelete(DeleteBehavior.SetNull);
+    }
+}
+
+public sealed class ClubFollowConfiguration : IEntityTypeConfiguration<ClubFollow>
+{
+    public void Configure(EntityTypeBuilder<ClubFollow> builder)
+    {
+        builder.HasIndex(x => new { x.ClubId, x.UserId }).IsUnique();
+        builder.HasOne(x => x.Club).WithMany().HasForeignKey(x => x.ClubId);
+        builder.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public sealed class ClubMemberConfiguration : IEntityTypeConfiguration<ClubMember>
+{
+    public void Configure(EntityTypeBuilder<ClubMember> builder)
+    {
+        builder.HasIndex(x => new { x.ClubId, x.UserId }).IsUnique();
+        builder.HasOne(x => x.Club).WithMany().HasForeignKey(x => x.ClubId);
+        builder.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public sealed class ClubJoinRequestConfiguration : IEntityTypeConfiguration<ClubJoinRequest>
+{
+    public void Configure(EntityTypeBuilder<ClubJoinRequest> builder)
+    {
+        builder.Property(x => x.Message).HasMaxLength(500);
+        builder.HasIndex(x => new { x.ClubId, x.UserId, x.Status });
+        builder.HasOne(x => x.Club).WithMany().HasForeignKey(x => x.ClubId);
+        builder.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
     }
 }

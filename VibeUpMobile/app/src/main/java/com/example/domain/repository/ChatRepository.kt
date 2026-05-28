@@ -53,5 +53,7 @@ interface ChatRepository {
     suspend fun markAsRead(chatRoomId: String, lastReadMessageId: String): NetworkResult<Unit>
     suspend fun mute(chatRoomId: String): NetworkResult<Unit>
     suspend fun unmute(chatRoomId: String): NetworkResult<Unit>
+    suspend fun sharePost(chatRoomId: String, postId: String, text: String?): NetworkResult<ChatMessage>
+    suspend fun shareEvent(chatRoomId: String, eventId: String, text: String?): NetworkResult<ChatMessage>
     suspend fun deleteMessage(chatRoomId: String, messageId: String): NetworkResult<Unit>
 }

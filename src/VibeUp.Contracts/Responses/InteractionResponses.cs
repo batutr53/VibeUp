@@ -13,6 +13,15 @@ public sealed class ReviewResponse
 public sealed class ComplaintResponse
 {
     public Guid Id { get; set; }
+    public string TargetType { get; set; } = string.Empty;
+    public Guid? TargetUserId { get; set; }
+    public Guid? EventId { get; set; }
+    public Guid? VenueId { get; set; }
+    public Guid? PostId { get; set; }
+    public Guid? PostCommentId { get; set; }
+    public Guid? ClubId { get; set; }
+    public Guid? ChatRoomId { get; set; }
+    public Guid? ChatMessageId { get; set; }
     public string Reason { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
     public string Status { get; set; } = string.Empty;

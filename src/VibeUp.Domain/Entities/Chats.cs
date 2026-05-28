@@ -10,6 +10,9 @@ public sealed class ChatRoom : AuditableEntity
     public Guid? EventId { get; set; }
     public Guid? TeamId { get; set; }
     public Guid? ReservationId { get; set; }
+    public Guid? DirectUserOneId { get; set; }
+    public Guid? DirectUserTwoId { get; set; }
+    public Guid? ClubId { get; set; }
     public bool IsActive { get; set; } = true;
     public bool IsReadOnly { get; set; }
     public string? LastMessageText { get; set; }
@@ -21,6 +24,9 @@ public sealed class ChatRoom : AuditableEntity
     public Event? Event { get; set; }
     public Team? Team { get; set; }
     public Reservation? Reservation { get; set; }
+    public User? DirectUserOne { get; set; }
+    public User? DirectUserTwo { get; set; }
+    public Club? Club { get; set; }
     public User CreatedByUser { get; set; } = null!;
     public User? PinnedByUser { get; set; }
     public ChatMessage? PinnedMessage { get; set; }
@@ -36,6 +42,7 @@ public sealed class ChatMember : AuditableEntity
     public DateTime JoinedAt { get; set; }
     public DateTime? LeftAt { get; set; }
     public bool IsMuted { get; set; }
+    public bool IsArchived { get; set; }
     public bool CanSendMessage { get; set; } = true;
     public Guid? LastReadMessageId { get; set; }
 
@@ -52,6 +59,9 @@ public sealed class ChatMessage : BaseEntity
     public string Text { get; set; } = string.Empty;
     public string? AttachmentUrl { get; set; }
     public Guid? ReplyToMessageId { get; set; }
+    public Guid? SharedPostId { get; set; }
+    public Guid? SharedEventId { get; set; }
+    public Guid? SharedStoryId { get; set; }
     public bool IsDeleted { get; set; }
     public bool IsPinned { get; set; }
     public DateTime? DeletedAt { get; set; }
@@ -61,5 +71,8 @@ public sealed class ChatMessage : BaseEntity
     public ChatRoom ChatRoom { get; set; } = null!;
     public User? SenderUser { get; set; }
     public ChatMessage? ReplyToMessage { get; set; }
+    public Post? SharedPost { get; set; }
+    public Event? SharedEvent { get; set; }
+    public Story? SharedStory { get; set; }
     public ICollection<ChatMessage> Replies { get; set; } = new List<ChatMessage>();
 }

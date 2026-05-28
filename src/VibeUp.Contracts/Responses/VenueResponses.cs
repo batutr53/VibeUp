@@ -25,6 +25,11 @@ public sealed class VenueListItemResponse
     public decimal PricePerHour { get; set; }
     public bool HasAvailableSlotToday { get; set; }
     public decimal? DistanceKm { get; set; }
+    public string ApprovalStatus { get; set; } = string.Empty;
+    public bool IsVerified { get; set; }
+    public bool HasOwnershipProof { get; set; }
+    public string? OwnershipProofUrl { get; set; }
+    public string? VerificationNote { get; set; }
 }
 
 public sealed class VenueDetailResponse
@@ -43,4 +48,13 @@ public sealed class VenueDetailResponse
     public decimal PricePerHour { get; set; }
     public IReadOnlyCollection<VenueSlotResponse> AvailableSlots { get; set; } = Array.Empty<VenueSlotResponse>();
     public decimal? DistanceKm { get; set; }
+    public string ApprovalStatus { get; set; } = string.Empty;
+    public bool IsVerified { get; set; }
+    public bool HasOwnershipProof { get; set; }
+    public string? OwnershipProofUrl { get; set; }
+    public string? OwnershipProofFileName { get; set; }
+    public string? VerificationNote { get; set; }
+    public DateTime? SubmittedForReviewAt { get; set; }
+    public DateTime? ApprovedAt { get; set; }
+    public DateTime? RejectedAt { get; set; }
 }

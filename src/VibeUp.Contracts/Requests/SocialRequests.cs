@@ -1,0 +1,67 @@
+namespace VibeUp.Contracts.Requests;
+
+public sealed class CreatePostRequest
+{
+    public string Text { get; set; } = string.Empty;
+    public string Visibility { get; set; } = "Public";
+    public Guid? EventId { get; set; }
+    public Guid? ClubId { get; set; }
+    public IReadOnlyCollection<CreatePostMediaRequest> Media { get; set; } = Array.Empty<CreatePostMediaRequest>();
+}
+
+public sealed class CreatePostMediaRequest
+{
+    public string Type { get; set; } = "Image";
+    public string Url { get; set; } = string.Empty;
+    public string? ThumbnailUrl { get; set; }
+}
+
+public sealed class CreatePostCommentRequest
+{
+    public string Text { get; set; } = string.Empty;
+    public Guid? ParentCommentId { get; set; }
+}
+
+public sealed class SharePostRequest
+{
+    public Guid? TargetChatRoomId { get; set; }
+}
+
+public sealed class CreateStoryRequest
+{
+    public string Type { get; set; } = "Text";
+    public string Text { get; set; } = string.Empty;
+    public string? MediaUrl { get; set; }
+    public string? ThumbnailUrl { get; set; }
+    public string Visibility { get; set; } = "Public";
+}
+
+public sealed class ReactStoryRequest
+{
+    public string Type { get; set; } = "Like";
+}
+
+public sealed class ReplyStoryRequest
+{
+    public string Text { get; set; } = string.Empty;
+}
+
+public sealed class CreateDirectChatRequest
+{
+    public Guid UserId { get; set; }
+}
+
+public sealed class CreateClubRequest
+{
+    public string Name { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+    public string? AvatarUrl { get; set; }
+    public string? CoverImageUrl { get; set; }
+    public string Visibility { get; set; } = "Public";
+    public bool CreateChatRoom { get; set; } = true;
+}
+
+public sealed class CreateClubJoinRequest
+{
+    public string? Message { get; set; }
+}

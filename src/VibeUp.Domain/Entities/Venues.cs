@@ -17,9 +17,20 @@ public sealed class Venue : AuditableEntity
     public string? ImageUrl { get; set; }
     public decimal Rating { get; set; }
     public decimal PricePerHour { get; set; }
-    public bool IsActive { get; set; } = true;
+    public bool IsActive { get; set; }
+    public VenueApprovalStatus ApprovalStatus { get; set; } = VenueApprovalStatus.Draft;
+    public string? OwnershipProofUrl { get; set; }
+    public string? OwnershipProofFileName { get; set; }
+    public string? VerificationNote { get; set; }
+    public DateTime? SubmittedForReviewAt { get; set; }
+    public DateTime? ApprovedAt { get; set; }
+    public Guid? ApprovedByUserId { get; set; }
+    public DateTime? RejectedAt { get; set; }
+    public Guid? RejectedByUserId { get; set; }
 
     public User OwnerUser { get; set; } = null!;
+    public User? ApprovedByUser { get; set; }
+    public User? RejectedByUser { get; set; }
     public ICollection<VenueSlot> Slots { get; set; } = new List<VenueSlot>();
 }
 
@@ -56,6 +67,20 @@ public sealed class Reservation : AuditableEntity
     public User User { get; set; } = null!;
     public Event? Event { get; set; }
     public ICollection<PaymentTransaction> PaymentTransactions { get; set; } = new List<PaymentTransaction>();
+    public ICollection<ReservationHistory> History { get; set; } = new List<ReservationHistory>();
+}
+
+public sealed class ReservationHistory : AuditableEntity
+{
+    public Guid ReservationId { get; set; }
+    public Guid? UserId { get; set; }
+    public string OperationType { get; set; } = string.Empty;
+    public string Note { get; set; } = string.Empty;
+    public string? PreviousStatus { get; set; }
+    public string? NewStatus { get; set; }
+
+    public Reservation Reservation { get; set; } = null!;
+    public User? User { get; set; }
 }
 
 public sealed class PaymentTransaction : AuditableEntity

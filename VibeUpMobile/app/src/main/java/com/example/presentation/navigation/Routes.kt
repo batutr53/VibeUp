@@ -23,7 +23,33 @@ sealed class Screen(val route: String) {
             "reservation/$venueId/$slotId/$startTime/$endTime/$price"
     }
     object Profile : Screen("profile")
+    object CreatePost : Screen("create_post")
+    object CreateStory : Screen("create_story")
+    object PrivacySettings : Screen("privacy_settings")
+    object PostDetail : Screen("post_detail/{postId}") {
+        fun createRoute(postId: String) = "post_detail/$postId"
+    }
+    object StoryViewer : Screen("story_viewer/{storyId}") {
+        fun createRoute(storyId: String) = "story_viewer/$storyId"
+    }
+    object ShareToChat : Screen("share_to_chat/{targetType}/{targetId}") {
+        fun createRoute(targetType: String, targetId: String) = "share_to_chat/$targetType/$targetId"
+    }
+    object FollowRequests : Screen("follow_requests")
+    object BlockedUsers : Screen("blocked_users")
+    object Notifications : Screen("notifications")
+    object Report : Screen("report/{targetType}/{targetId}") {
+        fun createRoute(targetType: String, targetId: String) = "report/$targetType/$targetId"
+    }
+    object Clubs : Screen("clubs")
+    object ClubProfile : Screen("club_profile/{clubId}") {
+        fun createRoute(clubId: String) = "club_profile/$clubId"
+    }
+    object UserProfile : Screen("user_profile/{userId}") {
+        fun createRoute(userId: String) = "user_profile/$userId"
+    }
     object VenueOwnerDashboard : Screen("venue_owner_dashboard")
+    object AdminVenueReview : Screen("admin_venue_review")
     
     // Modern Chat system screens
     object Chats : Screen("chats")

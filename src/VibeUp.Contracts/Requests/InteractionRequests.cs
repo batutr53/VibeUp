@@ -14,6 +14,12 @@ public sealed class CreateComplaintRequest
     public Guid? TargetUserId { get; set; }
     public Guid? EventId { get; set; }
     public Guid? VenueId { get; set; }
+    public Guid? PostId { get; set; }
+    public Guid? PostCommentId { get; set; }
+    public Guid? ClubId { get; set; }
+    public Guid? ChatRoomId { get; set; }
+    public Guid? ChatMessageId { get; set; }
+    public string TargetType { get; set; } = "User";
     public string Reason { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
 }

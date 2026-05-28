@@ -42,7 +42,21 @@ import com.example.presentation.screens.discover.DiscoverScreen
 import com.example.presentation.screens.event_detail.EventDetailScreen
 import com.example.presentation.screens.home.HomeScreen
 import com.example.presentation.screens.owner.VenueOwnerDashboardScreen
+import com.example.presentation.screens.admin.AdminVenueReviewScreen
 import com.example.presentation.screens.profile.ProfileScreen
+import com.example.presentation.screens.social.CreatePostScreen
+import com.example.presentation.screens.social.CreateStoryScreen
+import com.example.presentation.screens.social.ClubsScreen
+import com.example.presentation.screens.social.ClubProfileScreen
+import com.example.presentation.screens.social.BlockedUsersScreen
+import com.example.presentation.screens.social.FollowRequestsScreen
+import com.example.presentation.screens.social.PostDetailScreen
+import com.example.presentation.screens.social.PrivacySettingsScreen
+import com.example.presentation.screens.social.NotificationsScreen
+import com.example.presentation.screens.social.ReportScreen
+import com.example.presentation.screens.social.ShareToChatScreen
+import com.example.presentation.screens.social.StoryViewerScreen
+import com.example.presentation.screens.social.UserProfileScreen
 import com.example.presentation.screens.reservation.ReservationScreen
 import com.example.presentation.screens.teams.TeamDetailScreen
 import com.example.presentation.screens.teams.TeamsScreen
@@ -285,6 +299,21 @@ fun AppNavigationHost(
                 },
                 onCreateEventClick = {
                     navController.navigate(Screen.CreateEvent.route)
+                },
+                onUserClick = { userId ->
+                    navController.navigate(Screen.UserProfile.createRoute(userId))
+                },
+                onPostClick = { postId ->
+                    navController.navigate(Screen.PostDetail.createRoute(postId))
+                },
+                onStoryClick = { storyId ->
+                    navController.navigate(Screen.StoryViewer.createRoute(storyId))
+                },
+                onClubClick = { clubId ->
+                    navController.navigate(Screen.ClubProfile.createRoute(clubId))
+                },
+                onClubsClick = {
+                    navController.navigate(Screen.Clubs.route)
                 }
             )
         }
@@ -325,6 +354,12 @@ fun AppNavigationHost(
                 onBackClick = { navController.popBackStack() },
                 onNavigateToChat = { chatRoomId ->
                     navController.navigate(Screen.ChatDetail.createRoute(chatRoomId))
+                },
+                onShareEvent = { eventId ->
+                    navController.navigate(Screen.ShareToChat.createRoute("event", eventId))
+                },
+                onReportEvent = { eventId ->
+                    navController.navigate(Screen.Report.createRoute("Event", eventId))
                 }
             )
         }
@@ -389,6 +424,9 @@ fun AppNavigationHost(
                 onBackClick = { navController.popBackStack() },
                 onReserveClick = { venId, slotId, strTime, edTime, prc ->
                     navController.navigate(Screen.Reservation.createRoute(venId, slotId, strTime, edTime, prc))
+                },
+                onReportVenue = { venueId ->
+                    navController.navigate(Screen.Report.createRoute("Venue", venueId))
                 }
             )
         }
@@ -437,7 +475,179 @@ fun AppNavigationHost(
                 },
                 onOpenVenueOwnerDashboard = {
                     navController.navigate(Screen.VenueOwnerDashboard.route)
+                },
+                onOpenAdminVenueReview = {
+                    navController.navigate(Screen.AdminVenueReview.route)
+                },
+                onCreatePost = {
+                    navController.navigate(Screen.CreatePost.route)
+                },
+                onCreateStory = {
+                    navController.navigate(Screen.CreateStory.route)
+                },
+                onOpenPrivacySettings = {
+                    navController.navigate(Screen.PrivacySettings.route)
+                },
+                onOpenNotifications = {
+                    navController.navigate(Screen.Notifications.route)
+                },
+                onOpenFollowRequests = {
+                    navController.navigate(Screen.FollowRequests.route)
+                },
+                onOpenBlockedUsers = {
+                    navController.navigate(Screen.BlockedUsers.route)
                 }
+            )
+        }
+
+        composable(Screen.CreatePost.route) {
+            CreatePostScreen(
+                viewModel = viewModel,
+                onBackClick = { navController.popBackStack() },
+                onCreated = {
+                    navController.navigate(Screen.Home.route) {
+                        popUpTo(Screen.CreatePost.route) { inclusive = true }
+                    }
+                }
+            )
+        }
+
+        composable(Screen.CreateStory.route) {
+            CreateStoryScreen(
+                viewModel = viewModel,
+                onBackClick = { navController.popBackStack() },
+                onCreated = {
+                    navController.navigate(Screen.Home.route) {
+                        popUpTo(Screen.CreateStory.route) { inclusive = true }
+                    }
+                }
+            )
+        }
+
+        composable(Screen.PrivacySettings.route) {
+            PrivacySettingsScreen(
+                viewModel = viewModel,
+                onBackClick = { navController.popBackStack() }
+            )
+        }
+
+        composable(
+            route = Screen.PostDetail.route,
+            arguments = listOf(navArgument("postId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            PostDetailScreen(
+                viewModel = viewModel,
+                postId = backStackEntry.arguments?.getString("postId").orEmpty(),
+                onBackClick = { navController.popBackStack() },
+                onEventClick = { eventId -> navController.navigate(Screen.EventDetail.createRoute(eventId)) },
+                onAuthorClick = { userId -> navController.navigate(Screen.UserProfile.createRoute(userId)) },
+                onSharePost = { id -> navController.navigate(Screen.ShareToChat.createRoute("post", id)) },
+                onReportPost = { id -> navController.navigate(Screen.Report.createRoute("Post", id)) },
+                onReportComment = { id -> navController.navigate(Screen.Report.createRoute("PostComment", id)) }
+            )
+        }
+
+        composable(
+            route = Screen.ShareToChat.route,
+            arguments = listOf(
+                navArgument("targetType") { type = NavType.StringType },
+                navArgument("targetId") { type = NavType.StringType }
+            )
+        ) { backStackEntry ->
+            ShareToChatScreen(
+                targetType = backStackEntry.arguments?.getString("targetType").orEmpty(),
+                targetId = backStackEntry.arguments?.getString("targetId").orEmpty(),
+                onBackClick = { navController.popBackStack() },
+                onShared = { chatRoomId ->
+                    navController.navigate(Screen.ChatDetail.createRoute(chatRoomId)) {
+                        popUpTo(Screen.Home.route)
+                    }
+                }
+            )
+        }
+
+        composable(
+            route = Screen.StoryViewer.route,
+            arguments = listOf(navArgument("storyId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            StoryViewerScreen(
+                viewModel = viewModel,
+                storyId = backStackEntry.arguments?.getString("storyId").orEmpty(),
+                onClose = { navController.popBackStack() }
+            )
+        }
+
+        composable(Screen.FollowRequests.route) {
+            FollowRequestsScreen(
+                viewModel = viewModel,
+                onBackClick = { navController.popBackStack() }
+            )
+        }
+
+        composable(Screen.BlockedUsers.route) {
+            BlockedUsersScreen(
+                viewModel = viewModel,
+                onBackClick = { navController.popBackStack() }
+            )
+        }
+
+        composable(Screen.Notifications.route) {
+            NotificationsScreen(
+                viewModel = viewModel,
+                onBackClick = { navController.popBackStack() },
+                onOpenFollowRequests = { navController.navigate(Screen.FollowRequests.route) },
+                onOpenChats = { navController.navigate(Screen.Chats.route) },
+                onOpenClubs = { navController.navigate(Screen.Clubs.route) }
+            )
+        }
+
+        composable(
+            route = Screen.Report.route,
+            arguments = listOf(
+                navArgument("targetType") { type = NavType.StringType },
+                navArgument("targetId") { type = NavType.StringType }
+            )
+        ) { backStackEntry ->
+            ReportScreen(
+                viewModel = viewModel,
+                targetType = backStackEntry.arguments?.getString("targetType").orEmpty(),
+                targetId = backStackEntry.arguments?.getString("targetId").orEmpty(),
+                onBackClick = { navController.popBackStack() },
+                onSubmitted = { navController.popBackStack() }
+            )
+        }
+
+        composable(Screen.Clubs.route) {
+            ClubsScreen(
+                viewModel = viewModel,
+                onBackClick = { navController.popBackStack() },
+                onClubClick = { clubId -> navController.navigate(Screen.ClubProfile.createRoute(clubId)) }
+            )
+        }
+
+        composable(
+            route = Screen.ClubProfile.route,
+            arguments = listOf(navArgument("clubId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            ClubProfileScreen(
+                viewModel = viewModel,
+                clubId = backStackEntry.arguments?.getString("clubId").orEmpty(),
+                onBackClick = { navController.popBackStack() },
+                onOpenChat = { chatRoomId -> navController.navigate(Screen.ChatDetail.createRoute(chatRoomId)) },
+                onReportClub = { clubId -> navController.navigate(Screen.Report.createRoute("Club", clubId)) }
+            )
+        }
+
+        composable(
+            route = Screen.UserProfile.route,
+            arguments = listOf(navArgument("userId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            UserProfileScreen(
+                viewModel = viewModel,
+                userId = backStackEntry.arguments?.getString("userId").orEmpty(),
+                onBackClick = { navController.popBackStack() },
+                onOpenChat = { chatRoomId -> navController.navigate(Screen.ChatDetail.createRoute(chatRoomId)) },
+                onReportUser = { id -> navController.navigate(Screen.Report.createRoute("User", id)) }
             )
         }
 
@@ -446,6 +656,16 @@ fun AppNavigationHost(
                 viewModel = viewModel,
                 onBackClick = { navController.popBackStack() },
                 onVenueClick = { venueId ->
+                    navController.navigate(Screen.VenueDetail.createRoute(venueId))
+                }
+            )
+        }
+
+        composable(Screen.AdminVenueReview.route) {
+            AdminVenueReviewScreen(
+                viewModel = viewModel,
+                onBackClick = { navController.popBackStack() },
+                onOpenVenue = { venueId ->
                     navController.navigate(Screen.VenueDetail.createRoute(venueId))
                 }
             )

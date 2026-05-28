@@ -47,6 +47,26 @@ public sealed class VenueOwnerController : BaseApiController
         CancellationToken cancellationToken)
         => OkResponse(await _venueOwnerService.CompleteReservationAsync(reservationId, cancellationToken), "Rezervasyon tamamlandi");
 
+    [HttpPost("reservations/{reservationId:guid}/no-show")]
+    public async Task<ActionResult<ApiResponse<ReservationResponse>>> MarkNoShow(
+        Guid reservationId,
+        [FromBody] MarkVenueOwnerReservationNoShowRequest request,
+        CancellationToken cancellationToken)
+        => OkResponse(await _venueOwnerService.MarkNoShowAsync(reservationId, request, cancellationToken), "Rezervasyon no-show olarak islendi");
+
+    [HttpPost("reservations/{reservationId:guid}/manual-refund")]
+    public async Task<ActionResult<ApiResponse<ReservationResponse>>> ManualRefund(
+        Guid reservationId,
+        [FromBody] ManualRefundVenueOwnerReservationRequest request,
+        CancellationToken cancellationToken)
+        => OkResponse(await _venueOwnerService.ManualRefundAsync(reservationId, request, cancellationToken), "Manuel iade kayda gecirildi");
+
+    [HttpGet("reservations/{reservationId:guid}/history")]
+    public async Task<ActionResult<ApiResponse<IReadOnlyCollection<ReservationHistoryResponse>>>> ReservationHistory(
+        Guid reservationId,
+        CancellationToken cancellationToken)
+        => OkResponse(await _venueOwnerService.GetReservationHistoryAsync(reservationId, cancellationToken), "Rezervasyon operasyon gecmisi getirildi");
+
     [HttpGet("calendar")]
     public async Task<ActionResult<ApiResponse<IReadOnlyCollection<VenueOwnerCalendarDayResponse>>>> Calendar(
         [FromQuery] VenueOwnerCalendarQueryRequest request,

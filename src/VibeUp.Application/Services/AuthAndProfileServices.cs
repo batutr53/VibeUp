@@ -1,6 +1,7 @@
 using VibeUp.Application.Abstractions;
 using VibeUp.Application.Common.Models;
 using VibeUp.Application.Common.Exceptions;
+using VibeUp.Application.Extensions;
 using VibeUp.Contracts.Requests;
 using VibeUp.Contracts.Responses;
 using VibeUp.Domain.Entities;
@@ -140,7 +141,7 @@ public sealed class AuthService : ServiceBase, IAuthService
         var user = await _users.Query().AsNoTracking().FirstOrDefaultAsync(x => x.Id == userId, cancellationToken)
             ?? throw new NotFoundException("Kullanici bulunamadi.");
 
-        return user.Adapt<UserResponse>();
+        return SocialMapping.ToUserResponse(user);
     }
 
     private async Task<AuthResponse> CreateAuthResponseAsync(User user, CancellationToken cancellationToken)
@@ -162,7 +163,7 @@ public sealed class AuthService : ServiceBase, IAuthService
             AccessToken = tokenPair.AccessToken,
             RefreshToken = refreshToken.Token,
             ExpiresAt = tokenPair.ExpiresAt,
-            User = user.Adapt<UserResponse>()
+            User = SocialMapping.ToUserResponse(user)
         };
     }
 }
@@ -170,22 +171,40 @@ public sealed class AuthService : ServiceBase, IAuthService
 public sealed class ProfileService : ServiceBase, IProfileService
 {
     private readonly IRepository<User> _users;
+    private readonly IRepository<UserFollow> _follows;
+    private readonly IRepository<UserBlock> _blocks;
+    private readonly IRepository<Post> _posts;
+    private readonly IRepository<Story> _stories;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUserService _currentUserService;
     private readonly IFileStorageService _fileStorageService;
+    private readonly ISocialGraphService _socialGraphService;
+    private readonly IDateTimeProvider _dateTimeProvider;
     private readonly IValidator<UpdateProfileRequest> _validator;
 
     public ProfileService(
         IRepository<User> users,
+        IRepository<UserFollow> follows,
+        IRepository<UserBlock> blocks,
+        IRepository<Post> posts,
+        IRepository<Story> stories,
         IUnitOfWork unitOfWork,
         ICurrentUserService currentUserService,
         IFileStorageService fileStorageService,
+        ISocialGraphService socialGraphService,
+        IDateTimeProvider dateTimeProvider,
         IValidator<UpdateProfileRequest> validator)
     {
         _users = users;
+        _follows = follows;
+        _blocks = blocks;
+        _posts = posts;
+        _stories = stories;
         _unitOfWork = unitOfWork;
         _currentUserService = currentUserService;
         _fileStorageService = fileStorageService;
+        _socialGraphService = socialGraphService;
+        _dateTimeProvider = dateTimeProvider;
         _validator = validator;
     }
 
@@ -207,10 +226,19 @@ public sealed class ProfileService : ServiceBase, IProfileService
         user.FullName = request.FullName;
         user.Phone = request.Phone;
         user.AvatarUrl = request.AvatarUrl;
+        user.CoverImageUrl = request.CoverImageUrl;
+        user.Bio = request.Bio?.Trim();
+        user.Interests = SocialMapping.JoinInterests(request.Interests);
+        user.ProfileVisibility = EnumParser.ParseOrDefault(request.ProfileVisibility, Domain.Enums.SocialVisibility.Public);
+        user.JoinedEventsVisibility = EnumParser.ParseOrDefault(request.JoinedEventsVisibility, Domain.Enums.SocialVisibility.Public);
+        user.CreatedEventsVisibility = EnumParser.ParseOrDefault(request.CreatedEventsVisibility, Domain.Enums.SocialVisibility.Public);
+        user.ShowPastEvents = request.ShowPastEvents;
+        user.ShowActiveEvents = request.ShowActiveEvents;
+        user.MessagePermission = EnumParser.ParseOrDefault(request.MessagePermission, Domain.Enums.MessagePermission.Everyone);
         _users.Update(user);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return user.Adapt<UserResponse>();
+        return await BuildUserResponseAsync(user, userId, cancellationToken);
     }
 
     public async Task<UserResponse> UpdateAvatarAsync(Stream stream, string fileName, string contentType, CancellationToken cancellationToken = default)
@@ -223,14 +251,51 @@ public sealed class ProfileService : ServiceBase, IProfileService
         var userId = RequireUserId(_currentUserService);
         var user = await _users.GetByIdAsync(userId, cancellationToken) ?? throw new NotFoundException("Kullanici bulunamadi.");
 
-        var avatarUrl = await _fileStorageService.SaveAsync(stream, fileName, "profiles", cancellationToken)
+        var avatarUrl = await _fileStorageService.SaveAsync(stream, fileName, "profiles", contentType, cancellationToken)
             ?? throw new BusinessException("Dosya kaydedilemedi.");
 
         user.AvatarUrl = avatarUrl;
         _users.Update(user);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return user.Adapt<UserResponse>();
+        return await BuildUserResponseAsync(user, userId, cancellationToken);
+    }
+
+    public async Task<UserResponse> UpdateCoverAsync(Stream stream, string fileName, string contentType, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(contentType) || !contentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new BusinessException("Sadece gorsel dosyalar yuklenebilir.");
+        }
+
+        var userId = RequireUserId(_currentUserService);
+        var user = await _users.GetByIdAsync(userId, cancellationToken) ?? throw new NotFoundException("Kullanici bulunamadi.");
+
+        var coverUrl = await _fileStorageService.SaveAsync(stream, fileName, "profiles", contentType, cancellationToken)
+            ?? throw new BusinessException("Dosya kaydedilemedi.");
+
+        user.CoverImageUrl = coverUrl;
+        _users.Update(user);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return await BuildUserResponseAsync(user, userId, cancellationToken);
+    }
+
+    public async Task<UserResponse> UpdatePrivacyAsync(UpdatePrivacySettingsRequest request, CancellationToken cancellationToken = default)
+    {
+        var userId = RequireUserId(_currentUserService);
+        var user = await _users.GetByIdAsync(userId, cancellationToken) ?? throw new NotFoundException("Kullanici bulunamadi.");
+
+        user.ProfileVisibility = EnumParser.ParseOrDefault(request.ProfileVisibility, Domain.Enums.SocialVisibility.Public);
+        user.JoinedEventsVisibility = EnumParser.ParseOrDefault(request.JoinedEventsVisibility, Domain.Enums.SocialVisibility.Public);
+        user.CreatedEventsVisibility = EnumParser.ParseOrDefault(request.CreatedEventsVisibility, Domain.Enums.SocialVisibility.Public);
+        user.ShowPastEvents = request.ShowPastEvents;
+        user.ShowActiveEvents = request.ShowActiveEvents;
+        user.MessagePermission = EnumParser.ParseOrDefault(request.MessagePermission, Domain.Enums.MessagePermission.Everyone);
+        _users.Update(user);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return await BuildUserResponseAsync(user, userId, cancellationToken);
     }
 
     public async Task<UserResponse> GetByIdAsync(Guid userId, CancellationToken cancellationToken = default)
@@ -238,7 +303,7 @@ public sealed class ProfileService : ServiceBase, IProfileService
         var user = await _users.Query().AsNoTracking().FirstOrDefaultAsync(x => x.Id == userId, cancellationToken)
             ?? throw new NotFoundException("Kullanici bulunamadi.");
 
-        return user.Adapt<UserResponse>();
+        return await BuildUserResponseAsync(user, _currentUserService.UserId, cancellationToken);
     }
 
     public async Task<PagedResult<UserResponse>> SearchAsync(string? query, int page, int pageSize, CancellationToken cancellationToken = default)
@@ -259,12 +324,16 @@ public sealed class ProfileService : ServiceBase, IProfileService
         }
 
         var totalCount = await usersQuery.CountAsync(cancellationToken);
-        var items = await usersQuery
+        var users = await usersQuery
             .OrderBy(x => x.FullName)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .ProjectToType<UserResponse>()
             .ToListAsync(cancellationToken);
+        var items = new List<UserResponse>();
+        foreach (var user in users)
+        {
+            items.Add(await BuildUserResponseAsync(user, currentUserId, cancellationToken));
+        }
 
         return new PagedResult<UserResponse>
         {
@@ -273,6 +342,35 @@ public sealed class ProfileService : ServiceBase, IProfileService
             PageSize = pageSize,
             TotalCount = totalCount
         };
+    }
+
+    private async Task<UserResponse> BuildUserResponseAsync(User user, Guid? viewerUserId, CancellationToken cancellationToken)
+    {
+        var isOwnProfile = viewerUserId == user.Id;
+        var isBlockedByCurrentUser = viewerUserId.HasValue && await _blocks.Query()
+            .AsNoTracking()
+            .AnyAsync(x => x.BlockerUserId == viewerUserId.Value && x.BlockedUserId == user.Id, cancellationToken);
+        var hasBlockedCurrentUser = viewerUserId.HasValue && await _blocks.Query()
+            .AsNoTracking()
+            .AnyAsync(x => x.BlockerUserId == user.Id && x.BlockedUserId == viewerUserId.Value, cancellationToken);
+        var relationship = viewerUserId.HasValue && !isOwnProfile
+            ? await _socialGraphService.GetRelationshipStatusAsync(viewerUserId.Value, user.Id, cancellationToken)
+            : "Self";
+        var canView = isOwnProfile || (!isBlockedByCurrentUser && !hasBlockedCurrentUser &&
+            await _socialGraphService.CanViewAsync(viewerUserId, user.Id, user.ProfileVisibility.ToString(), cancellationToken));
+        var canMessage = viewerUserId.HasValue && !isOwnProfile &&
+            await _socialGraphService.CanMessageAsync(viewerUserId.Value, user.Id, cancellationToken);
+
+        var followerCount = await _follows.Query().AsNoTracking().CountAsync(x => x.FollowingUserId == user.Id && x.Status == Domain.Enums.FollowStatus.Accepted, cancellationToken);
+        var followingCount = await _follows.Query().AsNoTracking().CountAsync(x => x.FollowerUserId == user.Id && x.Status == Domain.Enums.FollowStatus.Accepted, cancellationToken);
+        var friendCount = await _follows.Query().AsNoTracking().CountAsync(x =>
+            x.FollowerUserId == user.Id &&
+            x.Status == Domain.Enums.FollowStatus.Accepted &&
+            _follows.Query().Any(y => y.FollowerUserId == x.FollowingUserId && y.FollowingUserId == user.Id && y.Status == Domain.Enums.FollowStatus.Accepted), cancellationToken);
+        var postCount = await _posts.Query().AsNoTracking().CountAsync(x => x.AuthorUserId == user.Id, cancellationToken);
+        var storyCount = await _stories.Query().AsNoTracking().CountAsync(x => x.AuthorUserId == user.Id && x.ExpiresAt > _dateTimeProvider.UtcNow, cancellationToken);
+
+        return SocialMapping.ToUserResponse(user, followerCount, followingCount, friendCount, postCount, storyCount, relationship, canView, canMessage, isBlockedByCurrentUser, hasBlockedCurrentUser);
     }
 }
 

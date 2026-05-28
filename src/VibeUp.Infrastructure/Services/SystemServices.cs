@@ -24,12 +24,25 @@ public sealed class LocalPlaceholderFileStorageService : IFileStorageService
         _environment = environment;
     }
 
-    public async Task<string?> SaveAsync(Stream stream, string fileName, string folder = "general", CancellationToken cancellationToken = default)
+    public async Task<string?> SaveAsync(Stream stream, string fileName, string folder = "general", string? contentType = null, CancellationToken cancellationToken = default)
     {
         var uploadsRoot = Path.Combine(_environment.ContentRootPath, "uploads", folder);
         Directory.CreateDirectory(uploadsRoot);
 
         var safeExtension = Path.GetExtension(fileName);
+        if (string.IsNullOrWhiteSpace(safeExtension))
+        {
+            safeExtension = contentType?.ToLowerInvariant() switch
+            {
+                "image/jpeg" => ".jpg",
+                "image/jpg" => ".jpg",
+                "image/png" => ".png",
+                "image/webp" => ".webp",
+                "image/gif" => ".gif",
+                "application/pdf" => ".pdf",
+                _ => string.Empty
+            };
+        }
         var finalName = $"{Guid.NewGuid():N}{safeExtension}";
         var fullPath = Path.Combine(uploadsRoot, finalName);
 
@@ -185,7 +198,8 @@ public sealed class NotificationSender : INotificationSender
             }
 
             await using var stream = File.OpenRead(path);
-            _credential = GoogleCredential.FromStream(stream).CreateScoped(FirebaseScopes);
+            var serviceAccountCredential = await CredentialFactory.FromStreamAsync<ServiceAccountCredential>(stream, cancellationToken);
+            _credential = serviceAccountCredential.ToGoogleCredential().CreateScoped(FirebaseScopes);
             return _credential;
         }
         finally

@@ -18,6 +18,11 @@ public sealed class ChatsController : BaseApiController
         public Guid? ReplyToMessageId { get; set; }
     }
 
+    public sealed class ShareToChatRequest
+    {
+        public string? Text { get; set; }
+    }
+
     private readonly IChatService _chatService;
 
     public ChatsController(IChatService chatService)
@@ -32,6 +37,10 @@ public sealed class ChatsController : BaseApiController
     [HttpGet("{chatRoomId:guid}")]
     public async Task<ActionResult<ApiResponse<ChatRoomDetailResponse>>> Detail(Guid chatRoomId, CancellationToken cancellationToken)
         => Ok(await _chatService.GetChatRoomDetailAsync(chatRoomId, cancellationToken));
+
+    [HttpPost("direct/{userId:guid}")]
+    public async Task<ActionResult<ApiResponse<ChatRoomDetailResponse>>> Direct(Guid userId, CancellationToken cancellationToken)
+        => Ok(await _chatService.GetOrCreateDirectChatAsync(userId, cancellationToken));
 
     [HttpGet("{chatRoomId:guid}/messages")]
     public async Task<ActionResult<ApiResponse<PagedResponse<ChatMessageResponse>>>> Messages(Guid chatRoomId, [FromQuery] ChatMessagesQuery query, CancellationToken cancellationToken)
@@ -131,6 +140,22 @@ public sealed class ChatsController : BaseApiController
     [HttpPost("{chatRoomId:guid}/unmute")]
     public async Task<ActionResult<ApiResponse<object?>>> Unmute(Guid chatRoomId, CancellationToken cancellationToken)
         => Ok(await _chatService.UnmuteAsync(chatRoomId, cancellationToken));
+
+    [HttpPost("{chatRoomId:guid}/archive")]
+    public async Task<ActionResult<ApiResponse<object?>>> Archive(Guid chatRoomId, CancellationToken cancellationToken)
+        => Ok(await _chatService.ArchiveAsync(chatRoomId, cancellationToken));
+
+    [HttpPost("{chatRoomId:guid}/unarchive")]
+    public async Task<ActionResult<ApiResponse<object?>>> Unarchive(Guid chatRoomId, CancellationToken cancellationToken)
+        => Ok(await _chatService.UnarchiveAsync(chatRoomId, cancellationToken));
+
+    [HttpPost("{chatRoomId:guid}/share-post/{postId:guid}")]
+    public async Task<ActionResult<ApiResponse<ChatMessageResponse>>> SharePost(Guid chatRoomId, Guid postId, [FromBody] ShareToChatRequest request, CancellationToken cancellationToken)
+        => Ok(await _chatService.SharePostAsync(chatRoomId, postId, request.Text, cancellationToken));
+
+    [HttpPost("{chatRoomId:guid}/share-event/{eventId:guid}")]
+    public async Task<ActionResult<ApiResponse<ChatMessageResponse>>> ShareEvent(Guid chatRoomId, Guid eventId, [FromBody] ShareToChatRequest request, CancellationToken cancellationToken)
+        => Ok(await _chatService.ShareEventAsync(chatRoomId, eventId, request.Text, cancellationToken));
 
     [HttpDelete("{chatRoomId:guid}/messages/{messageId:guid}")]
     public async Task<ActionResult<ApiResponse<object?>>> DeleteMessage(Guid chatRoomId, Guid messageId, CancellationToken cancellationToken)

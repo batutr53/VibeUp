@@ -38,11 +38,20 @@ fun ChatsScreen(
     )
 
     val chats by viewModel.chats.collectAsState()
-    val filteredChats = viewModel.filteredChats
     val isLoading by viewModel.isLoading.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
+    val filteredChats = remember(chats, searchQuery) {
+        if (searchQuery.isBlank()) {
+            chats
+        } else {
+            chats.filter {
+                it.title.contains(searchQuery, ignoreCase = true) ||
+                    (it.lastMessageText?.contains(searchQuery, ignoreCase = true) ?: false)
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         viewModel.refresh()

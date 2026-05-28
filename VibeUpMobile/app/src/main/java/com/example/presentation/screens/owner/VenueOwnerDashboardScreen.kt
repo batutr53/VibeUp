@@ -1,6 +1,8 @@
 package com.example.presentation.screens.owner
 
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -48,6 +50,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -60,6 +63,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,12 +81,16 @@ import com.example.domain.model.VenueOwnerReservationOperation
 import com.example.domain.model.VenueOwnerReservation
 import com.example.domain.model.VenueOwnerVenue
 import com.example.domain.model.VenueSlot
+import com.example.domain.model.Venue
 import com.example.presentation.components.ErrorState
 import com.example.presentation.viewmodel.AppViewModel
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.ZoneId
 import java.time.ZoneOffset
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -174,10 +182,14 @@ fun VenueOwnerDashboardScreen(
                     onLoadOperations = viewModel::loadVenueOwnerOperations,
                     onSelectOwnerVenue = viewModel::selectOwnerVenue,
                     onCreateOwnerSlot = viewModel::createOwnerSlot,
+                    onCreateVenue = viewModel::createOwnerVenue,
+                    onUploadVenueProof = viewModel::uploadOwnerVenueProof,
                     onSetOwnerSlotAvailability = viewModel::setOwnerSlotAvailability,
                     onCancelReservation = viewModel::cancelOwnerReservation,
                     onCollectRemainingPayment = viewModel::collectOwnerRemainingPayment,
-                    onCompleteReservation = viewModel::completeOwnerReservation
+                    onCompleteReservation = viewModel::completeOwnerReservation,
+                    onMarkNoShow = viewModel::markOwnerReservationNoShow,
+                    onManualRefund = viewModel::manualRefundOwnerReservation
                 )
             }
         }
@@ -197,10 +209,14 @@ private fun VenueOwnerDashboardContent(
     onLoadOperations: (String?, String?, String?, Boolean?) -> Unit,
     onSelectOwnerVenue: (String, String?) -> Unit,
     onCreateOwnerSlot: (String, String, String, Double, String?) -> Unit,
+    onCreateVenue: (Venue, ByteArray?, String?) -> Unit,
+    onUploadVenueProof: (String, ByteArray, String) -> Unit,
     onSetOwnerSlotAvailability: (String, Boolean, String, String?) -> Unit,
     onCancelReservation: (String, String?, String?, String?) -> Unit,
     onCollectRemainingPayment: (String, String?, String?) -> Unit,
-    onCompleteReservation: (String, String?, String?) -> Unit
+    onCompleteReservation: (String, String?, String?) -> Unit,
+    onMarkNoShow: (String, String?, String?, String?) -> Unit,
+    onManualRefund: (String, Double, String?, String?, String?) -> Unit
 ) {
     val sections = listOf("Özet", "Operasyon")
     val operationFilters = listOf("Bugün", "Yaklaşan", "Ödeme Bekleyen", "Tümü")
@@ -215,6 +231,39 @@ private fun VenueOwnerDashboardContent(
     val (slotPrice, setSlotPrice) = remember { mutableStateOf("1200") }
     val (reservationToCancel, setReservationToCancel) = remember { mutableStateOf<VenueOwnerReservationOperation?>(null) }
     val (cancelReason, setCancelReason) = remember { mutableStateOf("") }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val (venueName, setVenueName) = remember { mutableStateOf("") }
+    val (venueType, setVenueType) = remember { mutableStateOf("Halı Saha") }
+    val (venueDescription, setVenueDescription) = remember { mutableStateOf("") }
+    val (venueCity, setVenueCity) = remember { mutableStateOf("Istanbul") }
+    val (venueDistrict, setVenueDistrict) = remember { mutableStateOf("") }
+    val (venueAddress, setVenueAddress) = remember { mutableStateOf("") }
+    val (venuePrice, setVenuePrice) = remember { mutableStateOf("1200") }
+    val (proofBytes, setProofBytes) = remember { mutableStateOf<ByteArray?>(null) }
+    val (proofFileName, setProofFileName) = remember { mutableStateOf<String?>(null) }
+    val (proofTargetVenueId, setProofTargetVenueId) = remember { mutableStateOf<String?>(null) }
+    val proofPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val bytes = withContext(Dispatchers.IO) {
+                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            }
+            if (bytes == null) {
+                Toast.makeText(context, "Kanıt dosyası okunamadı.", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            val fileName = uri.lastPathSegment?.substringAfterLast('/') ?: "ownership-proof"
+            val targetVenueId = proofTargetVenueId
+            if (targetVenueId != null) {
+                onUploadVenueProof(targetVenueId, bytes, fileName)
+                setProofTargetVenueId(null)
+            } else {
+                setProofBytes(bytes)
+                setProofFileName(fileName)
+            }
+        }
+    }
 
     Column(
         modifier = modifier
@@ -365,6 +414,57 @@ private fun VenueOwnerDashboardContent(
             }
 
             if (selectedSection == "Özet") {
+                CreateVenueVerificationCard(
+                    name = venueName,
+                    type = venueType,
+                    description = venueDescription,
+                    city = venueCity,
+                    district = venueDistrict,
+                    address = venueAddress,
+                    price = venuePrice,
+                    proofFileName = proofFileName,
+                    onNameChange = setVenueName,
+                    onTypeChange = setVenueType,
+                    onDescriptionChange = setVenueDescription,
+                    onCityChange = setVenueCity,
+                    onDistrictChange = setVenueDistrict,
+                    onAddressChange = setVenueAddress,
+                    onPriceChange = setVenuePrice,
+                    onPickProof = { proofPicker.launch("*/*") },
+                    onSubmit = {
+                        val parsedPrice = venuePrice.toDoubleOrNull() ?: 0.0
+                        if (venueName.isBlank() || venueDescription.length < 20 || venueDistrict.isBlank() || venueAddress.isBlank() || parsedPrice <= 0 || proofBytes == null) {
+                            Toast.makeText(context, "Mekan bilgileri, 20+ karakter açıklama, fiyat ve kanıt zorunlu.", Toast.LENGTH_SHORT).show()
+                            return@CreateVenueVerificationCard
+                        }
+                        onCreateVenue(
+                            Venue(
+                                id = "",
+                                name = venueName.trim(),
+                                type = venueType,
+                                description = venueDescription.trim(),
+                                city = venueCity.trim(),
+                                district = venueDistrict.trim(),
+                                address = venueAddress.trim(),
+                                latitude = 41.015137,
+                                longitude = 28.97953,
+                                imageUrl = "",
+                                rating = 0.0,
+                                pricePerHour = parsedPrice,
+                                availableSlots = emptyList()
+                            ),
+                            proofBytes,
+                            proofFileName
+                        )
+                        setVenueName("")
+                        setVenueDescription("")
+                        setVenueDistrict("")
+                        setVenueAddress("")
+                        setProofBytes(null)
+                        setProofFileName(null)
+                    }
+                )
+
                 if (dashboard.venues.isEmpty()) {
                     EmptyOwnerState(
                         title = "Henüz mekan görünmüyor",
@@ -372,7 +472,14 @@ private fun VenueOwnerDashboardContent(
                     )
                 } else {
                     dashboard.venues.forEach { venue ->
-                        VenuePerformanceCard(venue = venue, onClick = { onVenueClick(venue.id) })
+                        VenuePerformanceCard(
+                            venue = venue,
+                            onClick = { onVenueClick(venue.id) },
+                            onUploadProof = {
+                                setProofTargetVenueId(venue.id)
+                                proofPicker.launch("*/*")
+                            }
+                        )
                     }
                 }
 
@@ -424,6 +531,12 @@ private fun VenueOwnerDashboardContent(
                             },
                             onCompleteReservation = {
                                 onCompleteReservation(reservation.id, reservation.venueId, null)
+                            },
+                            onMarkNoShow = {
+                                onMarkNoShow(reservation.id, "Musteri rezervasyon saatinde gelmedi.", reservation.venueId, null)
+                            },
+                            onManualRefund = {
+                                onManualRefund(reservation.id, reservation.refundAmount, "Owner manuel iade", reservation.venueId, null)
                             }
                         )
                     }
@@ -525,6 +638,66 @@ private fun VenueOwnerDashboardContent(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun CreateVenueVerificationCard(
+    name: String,
+    type: String,
+    description: String,
+    city: String,
+    district: String,
+    address: String,
+    price: String,
+    proofFileName: String?,
+    onNameChange: (String) -> Unit,
+    onTypeChange: (String) -> Unit,
+    onDescriptionChange: (String) -> Unit,
+    onCityChange: (String) -> Unit,
+    onDistrictChange: (String) -> Unit,
+    onAddressChange: (String) -> Unit,
+    onPriceChange: (String) -> Unit,
+    onPickProof: () -> Unit,
+    onSubmit: () -> Unit
+) {
+    Card(
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Storefront, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Yeni mekan doğrulaması", fontWeight = FontWeight.ExtraBold)
+                    Text(
+                        "Tapu, kira sözleşmesi veya işletme belgesi yüklenmeden saha yayına alınmaz.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.64f)
+                    )
+                }
+            }
+            OutlinedTextField(value = name, onValueChange = onNameChange, label = { Text("Mekan adı") }, modifier = Modifier.fillMaxWidth())
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(value = type, onValueChange = onTypeChange, label = { Text("Tür") }, modifier = Modifier.weight(1f))
+                OutlinedTextField(value = price, onValueChange = onPriceChange, label = { Text("Saatlik TL") }, modifier = Modifier.weight(1f))
+            }
+            OutlinedTextField(value = description, onValueChange = onDescriptionChange, label = { Text("Açıklama") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(value = city, onValueChange = onCityChange, label = { Text("Şehir") }, modifier = Modifier.weight(1f))
+                OutlinedTextField(value = district, onValueChange = onDistrictChange, label = { Text("İlçe") }, modifier = Modifier.weight(1f))
+            }
+            OutlinedTextField(value = address, onValueChange = onAddressChange, label = { Text("Adres") }, modifier = Modifier.fillMaxWidth())
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(onClick = onPickProof, modifier = Modifier.weight(1f)) {
+                    Text(proofFileName ?: "Kanıt yükle")
+                }
+                Button(onClick = onSubmit, modifier = Modifier.weight(1f)) {
+                    Text("Onaya Gönder")
+                }
+            }
+        }
     }
 }
 
@@ -947,7 +1120,8 @@ private fun ReservationStatusOverview(dashboard: VenueOwnerDashboard) {
 @Composable
 private fun VenuePerformanceCard(
     venue: VenueOwnerVenue,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onUploadProof: () -> Unit
 ) {
     val occupancyPercent = venue.occupancyRate.toInt()
 
@@ -980,15 +1154,33 @@ private fun VenuePerformanceCard(
                 }
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = if (venue.isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else MaterialTheme.colorScheme.errorContainer
+                    color = when {
+                        venue.isVerified -> MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                        venue.approvalStatus == "Onay Bekliyor" -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.12f)
+                        else -> MaterialTheme.colorScheme.errorContainer
+                    }
                 ) {
                     Text(
-                        text = if (venue.isActive) "Aktif" else "Pasif",
+                        text = venue.approvalStatus.ifBlank { if (venue.isActive) "Aktif" else "Pasif" },
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = if (venue.isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                        color = if (venue.isVerified) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                     )
+                }
+            }
+            if (!venue.isVerified) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = venue.verificationNote ?: if (venue.hasOwnershipProof) "Kanıt admin onayında." else "Yayına almak için sahiplik kanıtı gerekli.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.64f)
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedButton(onClick = onUploadProof, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.WarningAmber, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(if (venue.hasOwnershipProof) "Yeni Kanıt Yükle" else "Kanıt Yükle")
                 }
             }
 
@@ -1208,7 +1400,9 @@ private fun VenueOwnerOperationCard(
     reservation: VenueOwnerReservationOperation,
     onCancelReservation: () -> Unit,
     onCollectRemainingPayment: () -> Unit,
-    onCompleteReservation: () -> Unit
+    onCompleteReservation: () -> Unit,
+    onMarkNoShow: () -> Unit,
+    onManualRefund: () -> Unit
 ) {
     Card(
         shape = RoundedCornerShape(22.dp),
@@ -1294,7 +1488,19 @@ private fun VenueOwnerOperationCard(
                 Spacer(modifier = Modifier.height(10.dp))
                 ReservationBadge(label = "Tam ödeme alındı", tone = MaterialTheme.colorScheme.primary)
             }
-            if (reservation.canCollectRemainingPayment || reservation.canComplete || reservation.canCancel) {
+            if (reservation.refundedAmount > 0) {
+                Spacer(modifier = Modifier.height(10.dp))
+                ReservationBadge(label = "${reservation.refundedAmount.toInt()} TL iade", tone = MaterialTheme.colorScheme.tertiary)
+            }
+            reservation.latestOperationType?.let { latestOperation ->
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "Son islem: $latestOperation${reservation.latestOperationAt?.let { " - $it" } ?: ""}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.64f)
+                )
+            }
+            if (reservation.canCollectRemainingPayment || reservation.canComplete || reservation.canCancel || reservation.canMarkNoShow || reservation.canManualRefund) {
                 Spacer(modifier = Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (reservation.canCollectRemainingPayment) {
@@ -1311,6 +1517,27 @@ private fun VenueOwnerOperationCard(
                             modifier = Modifier.weight(1f)
                         ) {
                             Text("Tamamlandı")
+                        }
+                    }
+                }
+            }
+            if (reservation.canMarkNoShow || reservation.canManualRefund) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (reservation.canMarkNoShow) {
+                        OutlinedButton(
+                            onClick = onMarkNoShow,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("No-show")
+                        }
+                    }
+                    if (reservation.canManualRefund) {
+                        OutlinedButton(
+                            onClick = onManualRefund,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Manuel Iade")
                         }
                     }
                 }

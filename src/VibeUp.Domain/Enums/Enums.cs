@@ -75,12 +75,22 @@ public enum VenueType
     Other = 8
 }
 
+public enum VenueApprovalStatus
+{
+    Draft = 1,
+    PendingReview = 2,
+    Approved = 3,
+    Rejected = 4,
+    Suspended = 5
+}
+
 public enum ReservationStatus
 {
     PendingPayment = 1,
     Confirmed = 2,
     Cancelled = 3,
-    Completed = 4
+    Completed = 4,
+    NoShow = 5
 }
 
 public enum PaymentStatus
@@ -88,7 +98,8 @@ public enum PaymentStatus
     Pending = 1,
     Paid = 2,
     Failed = 3,
-    Refunded = 4
+    Refunded = 4,
+    PartiallyRefunded = 5
 }
 
 public enum ComplaintStatus
@@ -113,7 +124,8 @@ public enum ChatRoomType
     Team = 2,
     Reservation = 3,
     Direct = 4,
-    Support = 5
+    Support = 5,
+    Club = 6
 }
 
 public enum ChatMemberRole
@@ -129,5 +141,80 @@ public enum ChatMessageType
     System = 2,
     Announcement = 3,
     Image = 4,
-    Location = 5
+    Location = 5,
+    Video = 6,
+    PostShare = 7,
+    EventShare = 8,
+    StoryReply = 9
+}
+
+public enum SocialVisibility
+{
+    Public = 1,
+    Followers = 2,
+    Friends = 3,
+    Private = 4
+}
+
+public enum MessagePermission
+{
+    Everyone = 1,
+    Followers = 2,
+    Friends = 3,
+    Nobody = 4
+}
+
+public enum FollowStatus
+{
+    Pending = 1,
+    Accepted = 2,
+    Rejected = 3
+}
+
+public enum SocialMediaType
+{
+    Text = 1,
+    Image = 2,
+    Video = 3
+}
+
+public enum StoryReactionType
+{
+    Like = 1,
+    Love = 2,
+    Laugh = 3,
+    Wow = 4,
+    Sad = 5
+}
+
+public enum ClubVisibility
+{
+    Public = 1,
+    Private = 2
+}
+
+public enum ClubMemberRole
+{
+    Owner = 1,
+    Moderator = 2,
+    Member = 3
+}
+
+public enum ClubJoinRequestStatus
+{
+    Pending = 1,
+    Approved = 2,
+    Rejected = 3,
+    Cancelled = 4
+}
+
+public enum ReportTargetType
+{
+    User = 1,
+    Post = 2,
+    Comment = 3,
+    Message = 4,
+    Club = 5,
+    Event = 6,
+    Venue = 7
 }

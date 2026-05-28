@@ -12,6 +12,7 @@ interface AppRepository {
     suspend fun logout(): Result<Unit>
     suspend fun updateProfile(user: User): Result<Unit>
     suspend fun updateAvatar(byteArray: ByteArray, fileName: String): Result<User>
+    suspend fun updatePrivacy(user: User): Result<User>
     suspend fun registerDevice(): Result<Unit>
     suspend fun unregisterDevice(): Result<Unit>
 
@@ -24,10 +25,47 @@ interface AppRepository {
     suspend fun joinEventWaitlist(eventId: String): Result<Event>
     suspend fun leaveEventWaitlist(eventId: String): Result<Event>
     suspend fun searchUsers(query: String, page: Int = 1, pageSize: Int = 20): Result<List<User>>
+    suspend fun getUserById(userId: String): Result<User>
     suspend fun getMyInvitations(): Result<List<EventInvitation>>
     suspend fun acceptInvitation(invitationId: String): Result<EventInvitation>
     suspend fun declineInvitation(invitationId: String): Result<EventInvitation>
     suspend fun inviteToEvent(eventId: String, invitedUserId: String, message: String?): Result<EventInvitation>
+
+    // Social
+    val socialFeedState: StateFlow<List<SocialPost>>
+    val socialFeedLoadingState: StateFlow<Boolean>
+    val socialFeedHasNextPageState: StateFlow<Boolean>
+    val storiesState: StateFlow<List<Story>>
+    val clubsState: StateFlow<List<Club>>
+    val notificationsState: StateFlow<List<AppNotification>>
+    suspend fun refreshSocial(): Result<Unit>
+    suspend fun loadMoreSocialFeed(): Result<Unit>
+    suspend fun getPostById(postId: String): Result<SocialPost>
+    suspend fun getPostComments(postId: String): Result<List<PostComment>>
+    suspend fun commentPost(postId: String, text: String): Result<PostComment>
+    suspend fun getStoryById(storyId: String): Result<Story>
+    suspend fun viewStory(storyId: String): Result<Story>
+    suspend fun reactStory(storyId: String, type: String): Result<Story>
+    suspend fun replyStory(storyId: String, text: String): Result<Unit>
+    suspend fun getFollowRequests(): Result<List<FollowRequest>>
+    suspend fun acceptFollowRequest(requestId: String): Result<Unit>
+    suspend fun rejectFollowRequest(requestId: String): Result<Unit>
+    suspend fun getBlockedUsers(): Result<List<User>>
+    suspend fun refreshClubs(): Result<Unit>
+    suspend fun createClub(name: String, description: String, visibility: String = "Public"): Result<Club>
+    suspend fun followClub(clubId: String, followed: Boolean): Result<Club>
+    suspend fun requestClubMembership(clubId: String, message: String? = null): Result<Club>
+    suspend fun refreshNotifications(): Result<Unit>
+    suspend fun markNotificationAsRead(notificationId: String): Result<Unit>
+    suspend fun createComplaint(targetType: String, targetId: String, reason: String, description: String): Result<Complaint>
+    suspend fun createPost(text: String, visibility: String = "Public"): Result<SocialPost>
+    suspend fun createStory(text: String, visibility: String = "Public"): Result<Story>
+    suspend fun likePost(postId: String, liked: Boolean): Result<SocialPost>
+    suspend fun followUser(userId: String): Result<Unit>
+    suspend fun unfollowUser(userId: String): Result<Unit>
+    suspend fun blockUser(userId: String, reason: String? = null): Result<Unit>
+    suspend fun unblockUser(userId: String): Result<Unit>
+    suspend fun getOrCreateDirectChat(userId: String): Result<ChatRoomDetail>
 
     // Teams
     val teamsState: StateFlow<List<Team>>
@@ -40,6 +78,11 @@ interface AppRepository {
     val venuesState: StateFlow<List<Venue>>
     val reservationsState: StateFlow<List<Reservation>>
     suspend fun getVenueById(venueId: String): Venue?
+    suspend fun createVenue(venue: Venue, proofBytes: ByteArray?, proofFileName: String?): Result<Venue>
+    suspend fun uploadVenueOwnershipProof(venueId: String, proofBytes: ByteArray, proofFileName: String): Result<Venue>
+    suspend fun getAdminVenues(status: String? = null): Result<List<Venue>>
+    suspend fun approveAdminVenue(venueId: String): Result<Unit>
+    suspend fun rejectAdminVenue(venueId: String, reason: String): Result<Unit>
     suspend fun createReservation(
         venueId: String,
         slotId: String,
@@ -59,6 +102,8 @@ interface AppRepository {
     suspend fun cancelVenueOwnerReservation(reservationId: String, reason: String?): Result<Reservation>
     suspend fun collectVenueOwnerRemainingPayment(reservationId: String): Result<Reservation>
     suspend fun completeVenueOwnerReservation(reservationId: String): Result<Reservation>
+    suspend fun markVenueOwnerReservationNoShow(reservationId: String, note: String?): Result<Reservation>
+    suspend fun manualRefundVenueOwnerReservation(reservationId: String, amount: Double, reason: String?): Result<Reservation>
     suspend fun refreshNearby(latitude: Double, longitude: Double, radiusKm: Double = 20.0): Result<Unit>
 
     suspend fun refresh(): Result<Unit>

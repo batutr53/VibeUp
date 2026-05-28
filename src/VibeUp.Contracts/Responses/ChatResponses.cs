@@ -8,10 +8,14 @@ public sealed class ChatRoomListItemResponse
     public Guid? EventId { get; set; }
     public Guid? TeamId { get; set; }
     public Guid? ReservationId { get; set; }
+    public Guid? DirectUserOneId { get; set; }
+    public Guid? DirectUserTwoId { get; set; }
+    public Guid? ClubId { get; set; }
     public string? LastMessageText { get; set; }
     public DateTime? LastMessageAt { get; set; }
     public int UnreadCount { get; set; }
     public bool IsMuted { get; set; }
+    public bool IsArchived { get; set; }
     public bool IsReadOnly { get; set; }
     public bool IsActive { get; set; }
 }
@@ -24,6 +28,9 @@ public sealed class ChatRoomDetailResponse
     public Guid? EventId { get; set; }
     public Guid? TeamId { get; set; }
     public Guid? ReservationId { get; set; }
+    public Guid? DirectUserOneId { get; set; }
+    public Guid? DirectUserTwoId { get; set; }
+    public Guid? ClubId { get; set; }
     public bool IsActive { get; set; }
     public bool IsReadOnly { get; set; }
     public bool CanSendMessage { get; set; }
@@ -64,6 +71,18 @@ public sealed class ChatMessageResponse
     public string? AttachmentUrl { get; set; }
     public Guid? ReplyToMessageId { get; set; }
     public string? ReplyToMessagePreview { get; set; }
+    public Guid? SharedPostId { get; set; }
+    public string? SharedPostAuthorName { get; set; }
+    public string? SharedPostText { get; set; }
+    public string? SharedPostMediaUrl { get; set; }
+    public Guid? SharedEventId { get; set; }
+    public string? SharedEventTitle { get; set; }
+    public string? SharedEventLocation { get; set; }
+    public DateTime? SharedEventStartDate { get; set; }
+    public Guid? SharedStoryId { get; set; }
+    public string? SharedStoryAuthorName { get; set; }
+    public string? SharedStoryText { get; set; }
+    public string? SharedStoryMediaUrl { get; set; }
     public bool IsMine { get; set; }
     public bool IsDeleted { get; set; }
     public bool IsEdited { get; set; }

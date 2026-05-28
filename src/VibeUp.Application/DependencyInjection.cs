@@ -32,6 +32,8 @@ public static class DependencyInjection
         services.AddScoped<IVenueOwnerService, VenueOwnerService>();
         services.AddScoped<IChatService, ChatService>();
         services.AddScoped<IChatAutomationService, ChatAutomationService>();
+        services.AddScoped<ISocialGraphService, SocialGraphService>();
+        services.AddScoped<ISocialService, SocialService>();
 
         return services;
     }

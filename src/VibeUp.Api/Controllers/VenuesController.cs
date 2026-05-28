@@ -35,6 +35,14 @@ public sealed class VenuesController : BaseApiController
     public async Task<ActionResult<ApiResponse<VenueDetailResponse>>> Update(Guid id, [FromBody] CreateVenueRequest request, CancellationToken cancellationToken)
         => OkResponse(await _venueService.UpdateAsync(id, request, cancellationToken), "Mekan guncellendi");
 
+    [Authorize]
+    [HttpPost("{id:guid}/ownership-proof")]
+    public async Task<ActionResult<ApiResponse<VenueDetailResponse>>> UploadOwnershipProof(Guid id, IFormFile file, CancellationToken cancellationToken)
+    {
+        await using var stream = file.OpenReadStream();
+        return OkResponse(await _venueService.UploadOwnershipProofAsync(id, stream, file.FileName, file.ContentType, cancellationToken), "Mekan sahiplik kaniti yuklendi");
+    }
+
     [HttpGet("{id:guid}/availability")]
     public async Task<ActionResult<ApiResponse<IReadOnlyCollection<VenueSlotResponse>>>> Availability(Guid id, [FromQuery] VenueAvailabilityQueryRequest request, CancellationToken cancellationToken)
         => OkResponse(await _venueService.GetAvailabilityAsync(id, request, cancellationToken), "Liste getirildi");

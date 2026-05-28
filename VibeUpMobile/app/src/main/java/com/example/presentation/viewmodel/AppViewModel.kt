@@ -37,6 +37,11 @@ class AppViewModel(
     private val getVenueByIdUseCase: GetVenueByIdUseCase,
     private val getReservationsUseCase: GetReservationsUseCase,
     private val createReservationUseCase: CreateReservationUseCase,
+    private val createVenueUseCase: CreateVenueUseCase,
+    private val uploadVenueOwnershipProofUseCase: UploadVenueOwnershipProofUseCase,
+    private val getAdminVenuesUseCase: GetAdminVenuesUseCase,
+    private val approveAdminVenueUseCase: ApproveAdminVenueUseCase,
+    private val rejectAdminVenueUseCase: RejectAdminVenueUseCase,
     private val getVenueOwnerDashboardUseCase: GetVenueOwnerDashboardUseCase,
     private val getVenueOwnerReservationsUseCase: GetVenueOwnerReservationsUseCase,
     private val getVenueOwnerCalendarUseCase: GetVenueOwnerCalendarUseCase,
@@ -45,7 +50,9 @@ class AppViewModel(
     private val setVenueOwnerSlotAvailabilityUseCase: SetVenueOwnerSlotAvailabilityUseCase,
     private val cancelVenueOwnerReservationUseCase: CancelVenueOwnerReservationUseCase,
     private val collectVenueOwnerRemainingPaymentUseCase: CollectVenueOwnerRemainingPaymentUseCase,
-    private val completeVenueOwnerReservationUseCase: CompleteVenueOwnerReservationUseCase
+    private val completeVenueOwnerReservationUseCase: CompleteVenueOwnerReservationUseCase,
+    private val markVenueOwnerReservationNoShowUseCase: MarkVenueOwnerReservationNoShowUseCase,
+    private val manualRefundVenueOwnerReservationUseCase: ManualRefundVenueOwnerReservationUseCase
 ) : ViewModel() {
 
     // Global Reactive States matching Domain flows
@@ -54,6 +61,12 @@ class AppViewModel(
     val teams = getTeamsUseCase().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val venues = getVenuesUseCase().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val reservations = getReservationsUseCase().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val socialFeed = appRepository.socialFeedState.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val socialFeedLoading = appRepository.socialFeedLoadingState.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    val socialFeedHasNextPage = appRepository.socialFeedHasNextPageState.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    val stories = appRepository.storiesState.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val clubs = appRepository.clubsState.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val notifications = appRepository.notificationsState.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     // UI Local state indicators
     private val _authState = MutableStateFlow<AuthUiState>(AuthUiState.Idle)
@@ -94,6 +107,8 @@ class AppViewModel(
 
     private val _selectedOwnerVenueId = MutableStateFlow<String?>(null)
     val selectedOwnerVenueId: StateFlow<String?> = _selectedOwnerVenueId.asStateFlow()
+    private val _adminVenueReviews = MutableStateFlow<List<Venue>>(emptyList())
+    val adminVenueReviews: StateFlow<List<Venue>> = _adminVenueReviews.asStateFlow()
 
     private val _notificationsEnabled = MutableStateFlow(true)
     val notificationsEnabled: StateFlow<Boolean> = _notificationsEnabled.asStateFlow()
@@ -307,6 +322,22 @@ class AppViewModel(
         }
     }
 
+    fun reserveVenueForEvent(
+        venueId: String,
+        slotId: String,
+        eventId: String,
+        onResult: (Result<Reservation>) -> Unit
+    ) {
+        viewModelScope.launch {
+            val result = createReservationUseCase(
+                venueId = venueId,
+                slotId = slotId,
+                eventId = eventId
+            )
+            onResult(result)
+        }
+    }
+
     fun clearReservationStatus() {
         _reservationStatus.value = ReservationUiState.Idle
     }
@@ -321,6 +352,163 @@ class AppViewModel(
         viewModelScope.launch {
             appRepository.refresh()
             refreshProfileFeatures()
+            appRepository.refreshSocial()
+        }
+    }
+
+    fun refreshSocial() {
+        viewModelScope.launch {
+            appRepository.refreshSocial()
+        }
+    }
+
+    fun loadMoreSocialFeed() {
+        viewModelScope.launch {
+            appRepository.loadMoreSocialFeed()
+        }
+    }
+
+    fun refreshClubs() {
+        viewModelScope.launch {
+            appRepository.refreshClubs()
+        }
+    }
+
+    fun createClub(name: String, description: String, visibility: String = "Public", onResult: (Result<Club>) -> Unit = {}) {
+        viewModelScope.launch {
+            onResult(appRepository.createClub(name, description, visibility))
+        }
+    }
+
+    fun toggleClubFollow(club: Club, onResult: (Result<Club>) -> Unit = {}) {
+        viewModelScope.launch {
+            onResult(appRepository.followClub(club.id, !club.isFollowedByCurrentUser))
+        }
+    }
+
+    fun requestClubMembership(clubId: String, message: String? = null, onResult: (Result<Club>) -> Unit = {}) {
+        viewModelScope.launch {
+            onResult(appRepository.requestClubMembership(clubId, message))
+        }
+    }
+
+    fun refreshNotifications() {
+        viewModelScope.launch {
+            appRepository.refreshNotifications()
+        }
+    }
+
+    fun markNotificationAsRead(notificationId: String, onResult: (Result<Unit>) -> Unit = {}) {
+        viewModelScope.launch {
+            onResult(appRepository.markNotificationAsRead(notificationId))
+        }
+    }
+
+    fun createComplaint(targetType: String, targetId: String, reason: String, description: String, onResult: (Result<Complaint>) -> Unit = {}) {
+        viewModelScope.launch {
+            onResult(appRepository.createComplaint(targetType, targetId, reason, description))
+        }
+    }
+
+    fun createPost(text: String, visibility: String = "Public", onResult: (Result<SocialPost>) -> Unit = {}) {
+        viewModelScope.launch {
+            onResult(appRepository.createPost(text, visibility))
+        }
+    }
+
+    fun createStory(text: String, visibility: String = "Public", onResult: (Result<Story>) -> Unit = {}) {
+        viewModelScope.launch {
+            onResult(appRepository.createStory(text, visibility))
+        }
+    }
+
+    fun updatePrivacy(user: User, onResult: (Result<User>) -> Unit = {}) {
+        viewModelScope.launch {
+            onResult(appRepository.updatePrivacy(user))
+        }
+    }
+
+    fun togglePostLike(post: SocialPost) {
+        viewModelScope.launch {
+            appRepository.likePost(post.id, !post.isLikedByCurrentUser)
+        }
+    }
+
+    suspend fun getPostById(postId: String): Result<SocialPost> = appRepository.getPostById(postId)
+
+    suspend fun getPostComments(postId: String): Result<List<PostComment>> = appRepository.getPostComments(postId)
+
+    fun commentPost(postId: String, text: String, onResult: (Result<PostComment>) -> Unit = {}) {
+        viewModelScope.launch {
+            onResult(appRepository.commentPost(postId, text))
+        }
+    }
+
+    suspend fun getStoryById(storyId: String): Result<Story> = appRepository.getStoryById(storyId)
+
+    fun viewStory(storyId: String, onResult: (Result<Story>) -> Unit = {}) {
+        viewModelScope.launch {
+            onResult(appRepository.viewStory(storyId))
+        }
+    }
+
+    fun reactStory(storyId: String, type: String, onResult: (Result<Story>) -> Unit = {}) {
+        viewModelScope.launch {
+            onResult(appRepository.reactStory(storyId, type))
+        }
+    }
+
+    fun replyStory(storyId: String, text: String, onResult: (Result<Unit>) -> Unit = {}) {
+        viewModelScope.launch {
+            onResult(appRepository.replyStory(storyId, text))
+        }
+    }
+
+    suspend fun getFollowRequests(): Result<List<FollowRequest>> = appRepository.getFollowRequests()
+
+    fun acceptFollowRequest(requestId: String, onResult: (Result<Unit>) -> Unit = {}) {
+        viewModelScope.launch {
+            onResult(appRepository.acceptFollowRequest(requestId))
+        }
+    }
+
+    fun rejectFollowRequest(requestId: String, onResult: (Result<Unit>) -> Unit = {}) {
+        viewModelScope.launch {
+            onResult(appRepository.rejectFollowRequest(requestId))
+        }
+    }
+
+    suspend fun getBlockedUsers(): Result<List<User>> = appRepository.getBlockedUsers()
+
+    fun unblockUser(userId: String, onResult: (Result<Unit>) -> Unit = {}) {
+        viewModelScope.launch {
+            onResult(appRepository.unblockUser(userId))
+        }
+    }
+
+    fun openDirectChat(userId: String, onResult: (Result<ChatRoomDetail>) -> Unit = {}) {
+        viewModelScope.launch {
+            onResult(appRepository.getOrCreateDirectChat(userId))
+        }
+    }
+
+    suspend fun getUserProfile(userId: String): Result<User> = appRepository.getUserById(userId)
+
+    fun followUser(userId: String, onResult: (Result<Unit>) -> Unit = {}) {
+        viewModelScope.launch {
+            onResult(appRepository.followUser(userId))
+        }
+    }
+
+    fun unfollowUser(userId: String, onResult: (Result<Unit>) -> Unit = {}) {
+        viewModelScope.launch {
+            onResult(appRepository.unfollowUser(userId))
+        }
+    }
+
+    fun blockUser(userId: String, reason: String? = null, onResult: (Result<Unit>) -> Unit = {}) {
+        viewModelScope.launch {
+            onResult(appRepository.blockUser(userId, reason))
         }
     }
 
@@ -447,6 +635,67 @@ class AppViewModel(
         }
     }
 
+    fun createOwnerVenue(venue: Venue, proofBytes: ByteArray?, proofFileName: String?) {
+        viewModelScope.launch {
+            createVenueUseCase(venue, proofBytes, proofFileName).fold(
+                onSuccess = {
+                    _profileFeedback.value = if (it.hasOwnershipProof) {
+                        "Mekan olusturuldu ve onaya gonderildi."
+                    } else {
+                        "Mekan taslak olusturuldu. Yayina almak icin sahiplik kaniti yukleyin."
+                    }
+                    loadVenueOwnerDashboard()
+                },
+                onFailure = { _profileFeedback.value = it.message ?: "Mekan olusturulamadi." }
+            )
+        }
+    }
+
+    fun uploadOwnerVenueProof(venueId: String, proofBytes: ByteArray, proofFileName: String) {
+        viewModelScope.launch {
+            uploadVenueOwnershipProofUseCase(venueId, proofBytes, proofFileName).fold(
+                onSuccess = {
+                    _profileFeedback.value = "Kanıt yüklendi ve saha tekrar onaya gönderildi."
+                    loadVenueOwnerDashboard()
+                },
+                onFailure = { _profileFeedback.value = it.message ?: "Kanıt yüklenemedi." }
+            )
+        }
+    }
+
+    fun loadAdminVenueReviews(status: String? = "PendingReview") {
+        viewModelScope.launch {
+            getAdminVenuesUseCase(status).fold(
+                onSuccess = { _adminVenueReviews.value = it },
+                onFailure = { _profileFeedback.value = it.message ?: "Admin mekan listesi alinamadi." }
+            )
+        }
+    }
+
+    fun approveVenueReview(venueId: String, status: String? = "PendingReview") {
+        viewModelScope.launch {
+            approveAdminVenueUseCase(venueId).fold(
+                onSuccess = {
+                    _profileFeedback.value = "Mekan onaylandi."
+                    loadAdminVenueReviews(status)
+                },
+                onFailure = { _profileFeedback.value = it.message ?: "Mekan onaylanamadi." }
+            )
+        }
+    }
+
+    fun rejectVenueReview(venueId: String, reason: String, status: String? = "PendingReview") {
+        viewModelScope.launch {
+            rejectAdminVenueUseCase(venueId, reason).fold(
+                onSuccess = {
+                    _profileFeedback.value = "Mekan reddedildi."
+                    loadAdminVenueReviews(status)
+                },
+                onFailure = { _profileFeedback.value = it.message ?: "Mekan reddedilemedi." }
+            )
+        }
+    }
+
     fun createOwnerSlot(venueId: String, startTimeIso: String, endTimeIso: String, price: Double, date: String? = null) {
         viewModelScope.launch {
             createVenueOwnerSlotUseCase(venueId, startTimeIso, endTimeIso, price).fold(
@@ -513,6 +762,30 @@ class AppViewModel(
         }
     }
 
+    fun markOwnerReservationNoShow(reservationId: String, note: String?, venueId: String? = null, date: String? = null) {
+        viewModelScope.launch {
+            markVenueOwnerReservationNoShowUseCase(reservationId, note).fold(
+                onSuccess = {
+                    _profileFeedback.value = "No-show kaydi acildi."
+                    loadVenueOwnerOperations(venueId = venueId, date = date)
+                },
+                onFailure = { _profileFeedback.value = it.message ?: "No-show kaydi acilamadi." }
+            )
+        }
+    }
+
+    fun manualRefundOwnerReservation(reservationId: String, amount: Double, reason: String?, venueId: String? = null, date: String? = null) {
+        viewModelScope.launch {
+            manualRefundVenueOwnerReservationUseCase(reservationId, amount, reason).fold(
+                onSuccess = {
+                    _profileFeedback.value = "Manuel iade kayda gecirildi."
+                    loadVenueOwnerOperations(venueId = venueId, date = date)
+                },
+                onFailure = { _profileFeedback.value = it.message ?: "Manuel iade islenemedi." }
+            )
+        }
+    }
+
     fun clearProfileFeedback() {
         _profileFeedback.value = null
     }
@@ -552,6 +825,11 @@ class AppViewModel(
                         getVenueByIdUseCase = container.getVenueByIdUseCase,
                         getReservationsUseCase = container.getReservationsUseCase,
                         createReservationUseCase = container.createReservationUseCase,
+                        createVenueUseCase = container.createVenueUseCase,
+                        uploadVenueOwnershipProofUseCase = container.uploadVenueOwnershipProofUseCase,
+                        getAdminVenuesUseCase = container.getAdminVenuesUseCase,
+                        approveAdminVenueUseCase = container.approveAdminVenueUseCase,
+                        rejectAdminVenueUseCase = container.rejectAdminVenueUseCase,
                         getVenueOwnerDashboardUseCase = container.getVenueOwnerDashboardUseCase,
                         getVenueOwnerReservationsUseCase = container.getVenueOwnerReservationsUseCase,
                         getVenueOwnerCalendarUseCase = container.getVenueOwnerCalendarUseCase,
@@ -560,7 +838,9 @@ class AppViewModel(
                         setVenueOwnerSlotAvailabilityUseCase = container.setVenueOwnerSlotAvailabilityUseCase,
                         cancelVenueOwnerReservationUseCase = container.cancelVenueOwnerReservationUseCase,
                         collectVenueOwnerRemainingPaymentUseCase = container.collectVenueOwnerRemainingPaymentUseCase,
-                        completeVenueOwnerReservationUseCase = container.completeVenueOwnerReservationUseCase
+                        completeVenueOwnerReservationUseCase = container.completeVenueOwnerReservationUseCase,
+                        markVenueOwnerReservationNoShowUseCase = container.markVenueOwnerReservationNoShowUseCase,
+                        manualRefundVenueOwnerReservationUseCase = container.manualRefundVenueOwnerReservationUseCase
                     ) as T
                 }
             }

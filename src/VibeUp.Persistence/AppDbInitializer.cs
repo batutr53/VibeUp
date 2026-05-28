@@ -252,6 +252,15 @@ public sealed class AppDbInitializer : IAppDbInitializer
             });
         }
 
+        eventChatMembers = eventChatMembers
+            .GroupBy(x => new { x.ChatRoomId, x.UserId })
+            .Select(x => x.OrderBy(member => member.Role == ChatMemberRole.Owner ? 0 : 1).First())
+            .ToList();
+        teamChatMembers = teamChatMembers
+            .GroupBy(x => new { x.ChatRoomId, x.UserId })
+            .Select(x => x.OrderBy(member => member.Role == ChatMemberRole.Owner ? 0 : 1).First())
+            .ToList();
+
         await _dbContext.ChatMembers.AddRangeAsync(eventChatMembers, cancellationToken);
         await _dbContext.ChatMembers.AddRangeAsync(teamChatMembers, cancellationToken);
         await _dbContext.SaveChangesAsync(cancellationToken);
@@ -355,7 +364,12 @@ public sealed class AppDbInitializer : IAppDbInitializer
         PricePerHour = price,
         ImageUrl = "https://images.example.com/venue.jpg",
         Rating = 4.5m,
-        IsActive = true
+        IsActive = true,
+        ApprovalStatus = VenueApprovalStatus.Approved,
+        OwnershipProofUrl = "seed://venue-proof",
+        OwnershipProofFileName = "seed-proof.pdf",
+        SubmittedForReviewAt = DateTime.UtcNow.AddDays(-10),
+        ApprovedAt = DateTime.UtcNow.AddDays(-9)
     };
 
     private static Team CreateTeam(User captain, string name, string sportType, TeamLevel level, string city, string district, int maxPlayers, string positions) => new()

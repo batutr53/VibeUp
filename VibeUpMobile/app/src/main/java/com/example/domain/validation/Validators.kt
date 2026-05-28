@@ -206,9 +206,19 @@ object DateTimeValidator {
         if (startDateStr.isEmpty()) {
             return ValidationResult(false, "Tarih/saat boş olamaz.")
         }
-        val sdf = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault())
+        val parsers = listOf(
+            SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()),
+            SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
+        )
+        fun parseDate(value: String): Date? = parsers.firstNotNullOfOrNull { parser ->
+            runCatching {
+                parser.isLenient = false
+                parser.parse(value)
+            }.getOrNull()
+        }
+
         return try {
-            val start = sdf.parse(startDateStr) ?: return ValidationResult(false, "Geçersiz başlangıç tarihi formatı.")
+            val start = parseDate(startDateStr) ?: return ValidationResult(false, "Geçersiz başlangıç tarihi formatı.")
             val now = Calendar.getInstance().time
             
             // Allow 5 minutes lag for user processing time
@@ -218,7 +228,7 @@ object DateTimeValidator {
             }
             
             if (endDateStr.isNotEmpty()) {
-                val end = sdf.parse(endDateStr) ?: return ValidationResult(false, "Geçersiz bitiş tarihi formatı.")
+                val end = parseDate(endDateStr) ?: return ValidationResult(false, "Geçersiz bitiş tarihi formatı.")
                 if (end.before(start) || end == start) {
                     return ValidationResult(false, "Bitiş zamanı başlangıç zamanından sonra olmalıdır.")
                 }

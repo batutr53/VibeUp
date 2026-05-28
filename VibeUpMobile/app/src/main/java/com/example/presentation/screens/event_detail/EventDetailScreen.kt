@@ -36,7 +36,9 @@ fun EventDetailScreen(
     viewModel: AppViewModel,
     eventId: String,
     onBackClick: () -> Unit,
-    onNavigateToChat: (String) -> Unit
+    onNavigateToChat: (String) -> Unit,
+    onShareEvent: (String) -> Unit = {},
+    onReportEvent: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val appContainer = (context.applicationContext as VibeUpApp).container
@@ -52,9 +54,21 @@ fun EventDetailScreen(
     var inviteQuery by remember { mutableStateOf("") }
     var inviteMessage by remember { mutableStateOf("") }
     var selectedInviteUserId by remember { mutableStateOf<String?>(null) }
+    var event by remember(eventId) { mutableStateOf<Event?>(null) }
+    var isEventLoading by remember(eventId) { mutableStateOf(true) }
+    var eventLoadError by remember(eventId) { mutableStateOf<String?>(null) }
+    var isChatLoading by remember(eventId) { mutableStateOf(true) }
 
-    val event by produceState<Event?>(initialValue = null, eventId, joinStatus) {
-        value = viewModel.getEventDetail(eventId)
+    LaunchedEffect(eventId, joinStatus) {
+        isEventLoading = true
+        eventLoadError = null
+        event = try {
+            viewModel.getEventDetail(eventId)
+        } catch (error: Exception) {
+            eventLoadError = error.message ?: "Etkinlik detayı alınamadı."
+            null
+        }
+        isEventLoading = false
     }
 
     // Trigger toast when joining
@@ -73,19 +87,29 @@ fun EventDetailScreen(
     }
 
     LaunchedEffect(eventId, joinStatus) {
+        isChatLoading = true
+        chatRoomId = null
         when (val result = appContainer.chatRepository.getMyChats()) {
             is NetworkResult.Success -> {
                 chatRoomId = result.data.firstOrNull { it.eventId == eventId }?.id
             }
             else -> Unit
         }
+        isChatLoading = false
     }
 
     val eventDetail = event
 
+    if (isEventLoading) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
+        return
+    }
+
     if (eventDetail == null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("Etkinlik bulunamadı.", fontWeight = FontWeight.Bold)
+            Text(eventLoadError ?: "Etkinlik bulunamadı.", fontWeight = FontWeight.Bold)
         }
         return
     }
@@ -127,6 +151,14 @@ fun EventDetailScreen(
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri")
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { onReportEvent(eventId) }) {
+                        Icon(Icons.Default.Flag, contentDescription = "Şikayet et")
+                    }
+                    IconButton(onClick = { onShareEvent(eventId) }) {
+                        Icon(Icons.Default.IosShare, contentDescription = "Paylaş")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -187,16 +219,23 @@ fun EventDetailScreen(
 
                             Button(
                                 onClick = { chatRoomId?.let(onNavigateToChat) },
+                                enabled = chatRoomId != null && !isChatLoading,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = themeColor,
-                                    contentColor = Color.White
+                                    contentColor = Color.White,
+                                    disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                    disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
                                 ),
                                 shape = RoundedCornerShape(16.dp),
                                 modifier = Modifier
                                     .width(110.dp)
                                     .height(52.dp)
                             ) {
-                                Icon(Icons.Default.ChatBubble, contentDescription = null, modifier = Modifier.size(16.dp))
+                                if (isChatLoading) {
+                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                } else {
+                                    Icon(Icons.Default.ChatBubble, contentDescription = null, modifier = Modifier.size(16.dp))
+                                }
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text("Sohbet", fontWeight = FontWeight.Bold)
                             }

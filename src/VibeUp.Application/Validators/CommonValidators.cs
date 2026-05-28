@@ -107,7 +107,21 @@ public sealed class CreateVenueRequestValidator : AbstractValidator<CreateVenueR
         RuleFor(x => x.City).NotEmpty();
         RuleFor(x => x.District).NotEmpty();
         RuleFor(x => x.Address).NotEmpty();
-        RuleFor(x => x.PricePerHour).GreaterThanOrEqualTo(0);
+        RuleFor(x => x.Description).NotEmpty().MinimumLength(20).MaximumLength(1000);
+        RuleFor(x => x.Latitude).InclusiveBetween(-90, 90);
+        RuleFor(x => x.Longitude).InclusiveBetween(-180, 180);
+        RuleFor(x => x.PricePerHour).GreaterThan(0);
+        RuleFor(x => x.ImageUrl).MaximumLength(500);
+        RuleFor(x => x.OwnershipProofUrl).MaximumLength(500);
+        RuleFor(x => x.OwnershipProofFileName).MaximumLength(250);
+    }
+}
+
+public sealed class RejectVenueRequestValidator : AbstractValidator<RejectVenueRequest>
+{
+    public RejectVenueRequestValidator()
+    {
+        RuleFor(x => x.Reason).NotEmpty().MaximumLength(1000);
     }
 }
 
@@ -147,6 +161,9 @@ public sealed class CreateComplaintRequestValidator : AbstractValidator<CreateCo
     {
         RuleFor(x => x.Reason).NotEmpty();
         RuleFor(x => x.Description).NotEmpty();
+        RuleFor(x => x)
+            .Must(x => x.TargetUserId.HasValue || x.EventId.HasValue || x.VenueId.HasValue || x.PostId.HasValue || x.PostCommentId.HasValue || x.ClubId.HasValue || x.ChatRoomId.HasValue || x.ChatMessageId.HasValue)
+            .WithMessage("Sikayet icin en az bir hedef secilmelidir.");
     }
 }
 

@@ -30,6 +30,10 @@ public sealed class VenueOwnerVenueResponse
     public decimal OccupancyRate { get; set; }
     public int UpcomingReservationCount { get; set; }
     public decimal TodayRevenue { get; set; }
+    public string ApprovalStatus { get; set; } = string.Empty;
+    public bool IsVerified { get; set; }
+    public bool HasOwnershipProof { get; set; }
+    public string? VerificationNote { get; set; }
 }
 
 public sealed class VenueOwnerReservationResponse
@@ -83,9 +87,27 @@ public sealed class VenueOwnerReservationListItemResponse
     public bool CanCancel { get; set; }
     public bool CanCollectRemainingPayment { get; set; }
     public bool CanComplete { get; set; }
+    public bool CanMarkNoShow { get; set; }
+    public bool CanManualRefund { get; set; }
     public bool IsFullyPaid { get; set; }
     public decimal RefundAmount { get; set; }
+    public decimal RefundedAmount { get; set; }
     public string OperationHint { get; set; } = string.Empty;
+    public string? LatestOperationType { get; set; }
+    public DateTime? LatestOperationAt { get; set; }
+    public IReadOnlyCollection<ReservationHistoryResponse> History { get; set; } = Array.Empty<ReservationHistoryResponse>();
+}
+
+public sealed class ReservationHistoryResponse
+{
+    public Guid Id { get; set; }
+    public Guid ReservationId { get; set; }
+    public Guid? UserId { get; set; }
+    public string OperationType { get; set; } = string.Empty;
+    public string Note { get; set; } = string.Empty;
+    public string? PreviousStatus { get; set; }
+    public string? NewStatus { get; set; }
+    public DateTime CreatedAt { get; set; }
 }
 
 public sealed class VenueOwnerCalendarDayResponse

@@ -6,11 +6,137 @@ data class User(
     val email: String,
     val phone: String,
     val avatarUrl: String,
+    val coverImageUrl: String = "",
+    val bio: String = "",
+    val interests: List<String> = emptyList(),
     val trustScore: Int, // e.g., 98/100
     val rating: Double,  // e.g., 4.9
     val joinedEventCount: Int,
     val createdEventCount: Int,
-    val role: String = "User"
+    val followerCount: Int = 0,
+    val followingCount: Int = 0,
+    val friendCount: Int = 0,
+    val postCount: Int = 0,
+    val storyCount: Int = 0,
+    val role: String = "User",
+    val profileVisibility: String = "Public",
+    val joinedEventsVisibility: String = "Public",
+    val createdEventsVisibility: String = "Public",
+    val showPastEvents: Boolean = true,
+    val showActiveEvents: Boolean = true,
+    val messagePermission: String = "Everyone",
+    val relationshipStatus: String = "None",
+    val canViewFullProfile: Boolean = true,
+    val canMessage: Boolean = false,
+    val isBlockedByCurrentUser: Boolean = false,
+    val hasBlockedCurrentUser: Boolean = false
+)
+
+data class SocialPostMedia(
+    val id: String,
+    val type: String,
+    val url: String,
+    val thumbnailUrl: String? = null
+)
+
+data class SocialPost(
+    val id: String,
+    val authorUserId: String,
+    val authorFullName: String,
+    val authorAvatarUrl: String? = null,
+    val eventId: String? = null,
+    val eventTitle: String? = null,
+    val clubId: String? = null,
+    val clubName: String? = null,
+    val text: String,
+    val visibility: String,
+    val likeCount: Int,
+    val commentCount: Int,
+    val shareCount: Int,
+    val saveCount: Int,
+    val isLikedByCurrentUser: Boolean,
+    val isSavedByCurrentUser: Boolean,
+    val media: List<SocialPostMedia> = emptyList(),
+    val createdAt: String
+)
+
+data class PostComment(
+    val id: String,
+    val postId: String,
+    val userId: String,
+    val fullName: String,
+    val avatarUrl: String? = null,
+    val text: String,
+    val parentCommentId: String? = null,
+    val createdAt: String
+)
+
+data class Story(
+    val id: String,
+    val authorUserId: String,
+    val authorFullName: String,
+    val authorAvatarUrl: String? = null,
+    val type: String,
+    val text: String,
+    val mediaUrl: String? = null,
+    val thumbnailUrl: String? = null,
+    val viewCount: Int,
+    val reactionCount: Int,
+    val isViewedByCurrentUser: Boolean,
+    val createdAt: String,
+    val expiresAt: String
+)
+
+data class FollowRequest(
+    val id: String,
+    val followerUserId: String,
+    val followerFullName: String,
+    val followerAvatarUrl: String? = null,
+    val followingUserId: String,
+    val status: String,
+    val requestedAt: String
+)
+
+data class Club(
+    val id: String,
+    val ownerUserId: String,
+    val name: String,
+    val slug: String,
+    val description: String,
+    val avatarUrl: String? = null,
+    val coverImageUrl: String? = null,
+    val visibility: String,
+    val followerCount: Int,
+    val memberCount: Int,
+    val chatRoomId: String? = null,
+    val isFollowedByCurrentUser: Boolean,
+    val isMember: Boolean
+)
+
+data class AppNotification(
+    val id: String,
+    val title: String,
+    val body: String,
+    val type: String,
+    val isRead: Boolean,
+    val createdAt: String
+)
+
+data class Complaint(
+    val id: String,
+    val targetType: String,
+    val targetUserId: String? = null,
+    val eventId: String? = null,
+    val venueId: String? = null,
+    val postId: String? = null,
+    val postCommentId: String? = null,
+    val clubId: String? = null,
+    val chatRoomId: String? = null,
+    val chatMessageId: String? = null,
+    val reason: String,
+    val description: String,
+    val status: String,
+    val createdAt: String
 )
 
 data class SportDetails(
@@ -91,7 +217,10 @@ data class VenueSlot(
     val endTime: String,   // "19:00"
     val isAvailable: Boolean,
     val price: Double,
-    val isReserved: Boolean = false
+    val isReserved: Boolean = false,
+    val date: String = "",
+    val startTimeIso: String = startTime,
+    val endTimeIso: String = endTime
 )
 
 data class Venue(
@@ -109,7 +238,13 @@ data class Venue(
     val pricePerHour: Double,
     val hasAvailableSlotToday: Boolean = false,
     val availableSlots: List<VenueSlot>,
-    val distanceKm: Double? = null
+    val distanceKm: Double? = null,
+    val approvalStatus: String = "",
+    val isVerified: Boolean = false,
+    val hasOwnershipProof: Boolean = false,
+    val ownershipProofUrl: String? = null,
+    val ownershipProofFileName: String? = null,
+    val verificationNote: String? = null
 )
 
 data class Reservation(
@@ -187,6 +322,18 @@ data class ChatMessage(
     val attachmentUrl: String? = null,
     val replyToMessageId: String? = null,
     val replyToMessagePreview: String? = null,
+    val sharedPostId: String? = null,
+    val sharedPostAuthorName: String? = null,
+    val sharedPostText: String? = null,
+    val sharedPostMediaUrl: String? = null,
+    val sharedEventId: String? = null,
+    val sharedEventTitle: String? = null,
+    val sharedEventLocation: String? = null,
+    val sharedEventStartDate: String? = null,
+    val sharedStoryId: String? = null,
+    val sharedStoryAuthorName: String? = null,
+    val sharedStoryText: String? = null,
+    val sharedStoryMediaUrl: String? = null,
     val isMine: Boolean = false,
     val isDeleted: Boolean = false,
     val isPinned: Boolean = false,
@@ -262,7 +409,11 @@ data class VenueOwnerVenue(
     val pricePerHour: Double,
     val occupancyRate: Double,
     val upcomingReservationCount: Int,
-    val todayRevenue: Double
+    val todayRevenue: Double,
+    val approvalStatus: String = "",
+    val isVerified: Boolean = false,
+    val hasOwnershipProof: Boolean = false,
+    val verificationNote: String? = null
 )
 
 data class VenueOwnerReservation(
@@ -311,9 +462,26 @@ data class VenueOwnerReservationOperation(
     val canCancel: Boolean,
     val canCollectRemainingPayment: Boolean,
     val canComplete: Boolean,
+    val canMarkNoShow: Boolean,
+    val canManualRefund: Boolean,
     val isFullyPaid: Boolean,
     val refundAmount: Double,
-    val operationHint: String
+    val refundedAmount: Double,
+    val operationHint: String,
+    val latestOperationType: String? = null,
+    val latestOperationAt: String? = null,
+    val history: List<ReservationHistory> = emptyList()
+)
+
+data class ReservationHistory(
+    val id: String,
+    val reservationId: String,
+    val userId: String?,
+    val operationType: String,
+    val note: String,
+    val previousStatus: String?,
+    val newStatus: String?,
+    val createdAt: String
 )
 
 data class VenueOwnerCalendarDay(

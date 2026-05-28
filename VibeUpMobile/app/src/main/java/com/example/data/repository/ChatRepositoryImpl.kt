@@ -297,6 +297,18 @@ class ChatRepositoryImpl(
         }
     }
 
+    override suspend fun sharePost(chatRoomId: String, postId: String, text: String?): NetworkResult<ChatMessage> {
+        return shareContent(defaultError = "Gönderi paylaşılamadı.") {
+            chatApi.sharePost(chatRoomId, postId, ShareToChatRequestDto(text?.takeIf { it.isNotBlank() }))
+        }
+    }
+
+    override suspend fun shareEvent(chatRoomId: String, eventId: String, text: String?): NetworkResult<ChatMessage> {
+        return shareContent(defaultError = "Etkinlik paylaşılamadı.") {
+            chatApi.shareEvent(chatRoomId, eventId, ShareToChatRequestDto(text?.takeIf { it.isNotBlank() }))
+        }
+    }
+
     override suspend fun deleteMessage(chatRoomId: String, messageId: String): NetworkResult<Unit> {
         return try {
             val response = chatApi.deleteMessage(chatRoomId, messageId)
@@ -304,6 +316,20 @@ class ChatRepositoryImpl(
                 NetworkResult.Success(Unit)
             } else {
                 NetworkResult.Error(response.message ?: "Mesaj silinemedi.", response.errors ?: emptyList())
+            }
+        } catch (e: Exception) {
+            NetworkResult.Error(ApiCallHandler.parseException(e))
+        }
+    }
+
+    private suspend fun shareContent(defaultError: String, call: suspend () -> ApiResponse<ChatMessageDto>): NetworkResult<ChatMessage> {
+        return try {
+            val myId = getCurrentUserId()
+            val response = call()
+            if (response.success && response.data != null) {
+                NetworkResult.Success(response.data.toDomain(myId))
+            } else {
+                NetworkResult.Error(response.message ?: defaultError, response.errors ?: emptyList())
             }
         } catch (e: Exception) {
             NetworkResult.Error(ApiCallHandler.parseException(e))

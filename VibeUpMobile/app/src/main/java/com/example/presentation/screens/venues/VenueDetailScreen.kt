@@ -41,7 +41,8 @@ fun VenueDetailScreen(
     viewModel: AppViewModel,
     venueId: String,
     onBackClick: () -> Unit,
-    onReserveClick: (venueId: String, slotId: String, startTime: String, endTime: String, price: Double) -> Unit
+    onReserveClick: (venueId: String, slotId: String, startTime: String, endTime: String, price: Double) -> Unit,
+    onReportVenue: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val venue by produceState<Venue?>(initialValue = null, venueId) {
@@ -64,7 +65,12 @@ fun VenueDetailScreen(
 
     Scaffold(
         topBar = {
-            TopBarOverlay(viewModel = viewModel, venueName = venueDetail.name, onBackClick = onBackClick)
+            TopBarOverlay(
+                viewModel = viewModel,
+                venueName = venueDetail.name,
+                onBackClick = onBackClick,
+                onReportClick = { onReportVenue(venueId) }
+            )
         },
         bottomBar = {
             // Persistent booking bottom panel
@@ -335,13 +341,19 @@ fun VenueDetailScreen(
 fun TopBarOverlay(
     viewModel: AppViewModel,
     venueName: String,
-    onBackClick: () -> Unit
+    onBackClick: () -> Unit,
+    onReportClick: () -> Unit = {}
 ) {
     TopAppBar(
         title = { Text(venueName, fontWeight = FontWeight.Bold) },
         navigationIcon = {
             IconButton(onClick = onBackClick) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri")
+            }
+        },
+        actions = {
+            IconButton(onClick = onReportClick) {
+                Icon(Icons.Default.Flag, contentDescription = "Şikayet et")
             }
         },
         colors = TopAppBarDefaults.topAppBarColors(

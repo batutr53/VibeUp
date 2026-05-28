@@ -1,6 +1,7 @@
 package com.example.data.signalr
 
 import android.util.Log
+import com.example.data.api.ApiConfig
 import com.example.data.api.ChatSignalRMessagePayloadDto
 import com.example.data.api.ChatReadSignalRPayloadDto
 import com.example.data.api.MessageDeletedSignalRPayloadDto
@@ -26,7 +27,7 @@ data class PinnedMessageChangedEvent(val chatRoomId: String, val message: ChatMe
 data class ChatReadEvent(val chatRoomId: String, val userId: String, val lastReadMessageId: String)
 
 class SignalRChatClient(
-    private val hubUrl: String = "http://31.42.127.25/hubs/chat"
+    private val hubUrl: String = ApiConfig.CHAT_HUB_URL
 ) {
     private var hubConnection: HubConnection? = null
     private var currentUserId: String = ""
