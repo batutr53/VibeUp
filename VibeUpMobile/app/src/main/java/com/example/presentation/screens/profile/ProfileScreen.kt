@@ -3,6 +3,7 @@ package com.example.presentation.screens.profile
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,13 +24,19 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.GridOn
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExitToApp
 import androidx.compose.material.icons.filled.GpsFixed
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Button
@@ -37,6 +44,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -45,11 +53,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,11 +76,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.domain.model.EventInvitation
+import com.example.domain.model.User
 import com.example.domain.model.VenueOwnerDashboard
 import com.example.presentation.components.RatingBadge
 import com.example.presentation.components.TrustScoreBadge
 import com.example.presentation.viewmodel.AppViewModel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileScreen(
     viewModel: AppViewModel,
@@ -88,6 +105,9 @@ fun ProfileScreen(
     val dashboard by viewModel.venueOwnerDashboard.collectAsState()
     val notificationsEnabled by viewModel.notificationsEnabled.collectAsState()
     val profileFeedback by viewModel.profileFeedback.collectAsState()
+    var isRefreshing by remember { mutableStateOf(false) }
+    var selectedProfileTab by remember { mutableStateOf("Gönderiler") }
+    val scope = rememberCoroutineScope()
 
     val user = currentUser ?: return
 
@@ -108,20 +128,30 @@ fun ProfileScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .verticalScroll(rememberScrollState())
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = {
+            scope.launch {
+                isRefreshing = true
+                viewModel.refreshAll()
+                delay(800)
+                isRefreshing = false
+            }
+        },
+        modifier = Modifier.fillMaxSize()
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .verticalScroll(rememberScrollState())
+        ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(310.dp)
+                .height(360.dp)
                 .background(MaterialTheme.colorScheme.surface)
                 .statusBarsPadding()
-                .padding(24.dp),
-            contentAlignment = Alignment.BottomCenter
         ) {
             if (user.coverImageUrl.isNotBlank()) {
                 AsyncImage(
@@ -137,50 +167,89 @@ fun ProfileScreen(
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.20f),
-                                MaterialTheme.colorScheme.background.copy(alpha = 0.92f)
+                                MaterialTheme.colorScheme.scrim.copy(alpha = 0.12f),
+                                MaterialTheme.colorScheme.background.copy(alpha = 0.96f)
                             )
                         )
                     )
             )
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                AsyncImage(
-                    model = user.avatarUrl,
-                    contentDescription = user.fullName,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(96.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surface)
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 14.dp, end = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ProfileIconAction(
+                    icon = Icons.Default.PrivacyTip,
+                    contentDescription = "Gizlilik",
+                    onClick = onOpenPrivacySettings
                 )
-                Spacer(modifier = Modifier.height(16.dp))
+                ProfileIconAction(
+                    icon = Icons.Default.Refresh,
+                    contentDescription = "Yenile",
+                    onClick = {
+                        scope.launch {
+                            isRefreshing = true
+                            viewModel.refreshAll()
+                            delay(800)
+                            isRefreshing = false
+                        }
+                    }
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(horizontal = 22.dp, vertical = 18.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AsyncImage(
+                        model = user.avatarUrl,
+                        contentDescription = user.fullName,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(96.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surface)
+                            .border(4.dp, MaterialTheme.colorScheme.background, CircleShape)
+                    )
+                    Spacer(modifier = Modifier.width(18.dp))
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        ProfileStat(title = "Gönderi", value = user.postCount.toString())
+                        ProfileStat(title = "Takipçi", value = user.followerCount.toString())
+                        ProfileStat(title = "Takip", value = user.followingCount.toString())
+                    }
+                }
+                Spacer(modifier = Modifier.height(14.dp))
                 Text(
                     text = user.fullName,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.ExtraBold
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${user.email} • ${user.role}",
+                    text = "${user.email} • ${profileVisibilityLabel(user.profileVisibility)}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f)
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.58f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 if (user.bio.isNotBlank()) {
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = user.bio,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.78f),
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.82f),
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    RatingBadge(rating = user.rating)
-                    TrustScoreBadge(score = user.trustScore)
                 }
                 if (user.interests.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(10.dp))
@@ -192,30 +261,27 @@ fun ProfileScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    RatingBadge(rating = user.rating)
+                    TrustScoreBadge(score = user.trustScore)
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
+                        contentColor = MaterialTheme.colorScheme.primary
+                    ) {
+                        Text(
+                            text = "${user.friendCount} arkadaş",
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
             }
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            MetricCard(title = "Takipçi", value = user.followerCount.toString(), accent = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
-            MetricCard(title = "Takip", value = user.followingCount.toString(), accent = MaterialTheme.colorScheme.secondary, modifier = Modifier.weight(1f))
-            MetricCard(title = "Arkadaş", value = user.friendCount.toString(), accent = MaterialTheme.colorScheme.tertiary, modifier = Modifier.weight(1f))
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            MetricCard(title = "Gönderi", value = user.postCount.toString(), accent = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
-            MetricCard(title = "Katılım", value = user.joinedEventCount.toString(), accent = MaterialTheme.colorScheme.secondary, modifier = Modifier.weight(1f))
-            MetricCard(title = "Etkinlik", value = user.createdEventCount.toString(), accent = MaterialTheme.colorScheme.tertiary, modifier = Modifier.weight(1f))
         }
 
         Spacer(modifier = Modifier.height(18.dp))
@@ -228,7 +294,13 @@ fun ProfileScreen(
             Button(
                 onClick = onCreatePost,
                 shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.weight(1f)
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
             ) {
                 Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
@@ -237,21 +309,32 @@ fun ProfileScreen(
             FilledTonalButton(
                 onClick = onCreateStory,
                 shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.weight(1f)
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
             ) {
                 Icon(Icons.Default.AutoStories, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text("Hikaye")
             }
-            IconButton(
-                onClick = onOpenPrivacySettings,
-                modifier = Modifier
-                    .size(48.dp)
-                    .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(14.dp))
-            ) {
-                Icon(Icons.Default.PrivacyTip, contentDescription = "Gizlilik")
-            }
         }
+
+        Spacer(modifier = Modifier.height(18.dp))
+        ProfileTabBar(
+            selected = selectedProfileTab,
+            onSelected = { selectedProfileTab = it }
+        )
+        ProfileTabContent(
+            selected = selectedProfileTab,
+            user = user,
+            onCreatePost = onCreatePost,
+            onCreateStory = onCreateStory,
+            onOpenPrivacySettings = onOpenPrivacySettings
+        )
 
         if (invitations.isNotEmpty()) {
             Spacer(modifier = Modifier.height(24.dp))
@@ -453,7 +536,245 @@ fun ProfileScreen(
         }
 
         Spacer(modifier = Modifier.height(110.dp))
+        }
     }
+}
+
+@Composable
+private fun ProfileIconAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit
+) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier
+            .size(44.dp)
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f), RoundedCornerShape(14.dp))
+    ) {
+        Icon(icon, contentDescription = contentDescription, tint = MaterialTheme.colorScheme.primary)
+    }
+}
+
+@Composable
+private fun ProfileStat(title: String, value: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.ExtraBold,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.62f),
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun ProfileTabBar(
+    selected: String,
+    onSelected: (String) -> Unit
+) {
+    val tabs = listOf(
+        "Gönderiler" to Icons.Default.GridOn,
+        "Etkinlikler" to Icons.Default.CalendarMonth,
+        "Kulüpler" to Icons.Default.Groups,
+        "Hakkında" to Icons.Default.Info
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        tabs.forEach { (label, icon) ->
+            val isSelected = selected == label
+            Surface(
+                onClick = { onSelected(label) },
+                shape = RoundedCornerShape(14.dp),
+                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                tonalElevation = if (isSelected) 2.dp else 0.dp,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(46.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(icon, contentDescription = label, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileTabContent(
+    selected: String,
+    user: User,
+    onCreatePost: () -> Unit,
+    onCreateStory: () -> Unit,
+    onOpenPrivacySettings: () -> Unit
+) {
+    Spacer(modifier = Modifier.height(14.dp))
+    when (selected) {
+        "Gönderiler" -> ProfileEmptyFeatureCard(
+            icon = Icons.Default.GridOn,
+            title = if (user.postCount == 0) "Henüz gönderi yok" else "${user.postCount} gönderi",
+            description = "Profil akışında fotoğraf, video, metin ve etkinlik bağlantılı gönderiler burada listelenecek.",
+            actionText = "Gönderi Paylaş",
+            onAction = onCreatePost
+        )
+        "Etkinlikler" -> ProfileEventSummaryCard(user = user)
+        "Kulüpler" -> ProfileEmptyFeatureCard(
+            icon = Icons.Default.Groups,
+            title = "Kulüp vitrini",
+            description = "Takip ettiğin kulüpler, üye olduğun gruplar ve kulüp etkinlikleri burada görünecek.",
+            actionText = "Hikaye Paylaş",
+            onAction = onCreateStory
+        )
+        else -> ProfileAboutCard(user = user, onOpenPrivacySettings = onOpenPrivacySettings)
+    }
+}
+
+@Composable
+private fun ProfileEmptyFeatureCard(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    description: String,
+    actionText: String,
+    onAction: () -> Unit
+) {
+    Card(
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(title, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleMedium)
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                description,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+                lineHeight = 18.sp
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            Button(onClick = onAction, shape = RoundedCornerShape(14.dp), modifier = Modifier.height(44.dp)) {
+                Text(actionText, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileEventSummaryCard(user: User) {
+    Card(
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp)
+    ) {
+        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Etkinlik görünürlüğü", fontWeight = FontWeight.ExtraBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                MetricCard("Katılım", user.joinedEventCount.toString(), MaterialTheme.colorScheme.secondary, Modifier.weight(1f))
+                MetricCard("Oluşturdu", user.createdEventCount.toString(), MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
+            }
+            PrivacyInfoRow(Icons.Default.CalendarMonth, "Katıldığı etkinlikler", profileVisibilityLabel(user.joinedEventsVisibility))
+            PrivacyInfoRow(Icons.Default.Campaign, "Oluşturduğu etkinlikler", profileVisibilityLabel(user.createdEventsVisibility))
+            PrivacyInfoRow(Icons.Default.Lock, "Geçmiş/Aktif ayarı", buildString {
+                append(if (user.showPastEvents) "Geçmiş açık" else "Geçmiş gizli")
+                append(" • ")
+                append(if (user.showActiveEvents) "Aktif açık" else "Aktif gizli")
+            })
+        }
+    }
+}
+
+@Composable
+private fun ProfileAboutCard(user: User, onOpenPrivacySettings: () -> Unit) {
+    Card(
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp)
+    ) {
+        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Hakkında", fontWeight = FontWeight.ExtraBold)
+            Text(
+                user.bio.ifBlank { "Bio eklenmemiş. Profilini daha canlı göstermek için kısa bir açıklama ekleyebilirsin." },
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (user.interests.isNotEmpty()) {
+                Text(user.interests.joinToString(" • "), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+            }
+            PrivacyInfoRow(Icons.Default.PrivacyTip, "Profil", profileVisibilityLabel(user.profileVisibility))
+            PrivacyInfoRow(Icons.Default.Notifications, "Mesaj izni", messagePermissionLabel(user.messagePermission))
+            Button(
+                onClick = onOpenPrivacySettings,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(46.dp)
+            ) {
+                Text("Gizlilik Ayarlarını Düzenle", fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PrivacyInfoRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    value: String
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+        Spacer(modifier = Modifier.width(10.dp))
+        Text(title, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+    }
+}
+
+private fun profileVisibilityLabel(value: String): String = when (value.lowercase()) {
+    "public" -> "Herkes"
+    "followers" -> "Takipçiler"
+    "friends" -> "Arkadaşlar"
+    "private", "onlyme" -> "Sadece ben"
+    else -> value
+}
+
+private fun messagePermissionLabel(value: String): String = when (value.lowercase()) {
+    "everyone" -> "Herkes"
+    "followers" -> "Takipçiler"
+    "friends" -> "Arkadaşlar"
+    "none" -> "Kapalı"
+    else -> value
 }
 
 @Composable

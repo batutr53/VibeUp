@@ -9,8 +9,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -20,6 +22,8 @@ import com.example.domain.model.Venue
 import com.example.presentation.components.EmptyState
 import com.example.presentation.components.VenueRow
 import com.example.presentation.viewmodel.AppViewModel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -32,6 +36,8 @@ fun VenuesScreen(
     var searchQuery by remember { mutableStateOf("") }
     var selectedTypeFilter by remember { mutableStateOf("Hepsi") }
     var sortOrder by remember { mutableStateOf("Önerilen") }
+    var isRefreshing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     val typeFilters = listOf("Hepsi", "Halı Saha", "Tenis Kortu", "Voleybol Sahası", "Basketbol Sahası", "Masa Tenisi", "Sosyal Mekan", "Sinema")
     val sortFilters = listOf("Önerilen", "En Yakın", "En Uygun Fiyat", "En Yüksek Puan", "Müsait Olanlar")
@@ -64,6 +70,18 @@ fun VenuesScreen(
         filtered
     }
 
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = {
+            scope.launch {
+                isRefreshing = true
+                viewModel.refreshAll()
+                delay(800)
+                isRefreshing = false
+            }
+        },
+        modifier = Modifier.fillMaxSize()
+    ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -77,6 +95,24 @@ fun VenuesScreen(
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
                 )
+            },
+            actions = {
+                IconButton(
+                    onClick = {
+                        scope.launch {
+                            isRefreshing = true
+                            viewModel.refreshAll()
+                            delay(800)
+                            isRefreshing = false
+                        }
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = "Yenile",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
             },
             colors = TopAppBarDefaults.topAppBarColors(
                 containerColor = MaterialTheme.colorScheme.background
@@ -172,6 +208,7 @@ fun VenuesScreen(
                 }
             }
         }
+    }
     }
 }
 

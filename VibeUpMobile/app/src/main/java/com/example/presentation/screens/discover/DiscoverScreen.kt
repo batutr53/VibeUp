@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.ViewAgenda
@@ -41,15 +42,18 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -83,6 +87,8 @@ import com.google.maps.android.compose.rememberCameraPositionState
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -138,6 +144,19 @@ fun DiscoverScreen(
     var lastSearchedRadius by remember { mutableStateOf(20.0) }
     var mapCenter by remember { mutableStateOf<LatLng?>(null) }
     var selectedMapItem by remember { mutableStateOf<MapResultItem?>(null) }
+    var isRefreshing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    fun refreshDiscoverContent() {
+        val center = userLocation ?: lastSearchedCenter ?: IstanbulFallbackLocation
+        userLocation = center
+        mapCenter = center
+        lastSearchedCenter = center
+        lastSearchedRadius = selectedRadiusKm
+        viewModel.refreshNearby(center.latitude, center.longitude, selectedRadiusKm)
+        viewModel.refreshSocial()
+        viewModel.refreshClubs()
+    }
 
     val locationLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -231,12 +250,49 @@ fun DiscoverScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = {
+            scope.launch {
+                isRefreshing = true
+                refreshDiscoverContent()
+                delay(800)
+                isRefreshing = false
+            }
+        },
+        modifier = Modifier.fillMaxSize()
     ) {
-        SectionHeader(title = "Sosyalleş & Keşfet")
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+        ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 20.dp, top = 12.dp, end = 12.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(modifier = Modifier.weight(1f)) {
+                SectionHeader(title = "Sosyalleş & Keşfet")
+            }
+            IconButton(
+                onClick = {
+                    scope.launch {
+                        isRefreshing = true
+                        refreshDiscoverContent()
+                        delay(800)
+                        isRefreshing = false
+                    }
+                }
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = "Yenile",
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
 
         Box(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
             AppSearchBar(
@@ -377,6 +433,8 @@ fun DiscoverScreen(
             }
         }
     }
+}
+
 }
 
 @Composable
@@ -751,7 +809,7 @@ private fun loadNearbyContent(
             onLocationResolved(fallback)
             viewModel.refreshNearby(fallback.latitude, fallback.longitude, radiusKm)
         }
-}
+    }
 
 private fun android.location.Location.isAndroidEmulatorDefaultLocation(): Boolean {
     return abs(latitude - 37.4219983) < 0.01 && abs(longitude - -122.084) < 0.01

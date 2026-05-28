@@ -721,11 +721,13 @@ fun CreateEventScreen(
                                                     }.onSuccess {
                                                         Toast.makeText(context, "Etkinlik başarıyla yayında!", Toast.LENGTH_LONG).show()
                                                     }
+                                                    viewModel.refreshAll()
                                                     onSuccessNav()
                                                 }
                                             } else {
                                                 isSubmitting = false
                                                 Toast.makeText(context, "Etkinlik başarıyla yayında!", Toast.LENGTH_LONG).show()
+                                                viewModel.refreshAll()
                                                 onSuccessNav()
                                             }
                                         }

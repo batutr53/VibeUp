@@ -23,7 +23,9 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -35,12 +37,14 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +57,8 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.domain.model.Club
 import com.example.presentation.viewmodel.AppViewModel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -61,8 +67,11 @@ fun ClubsScreen(
     onBackClick: () -> Unit,
     onClubClick: (String) -> Unit
 ) {
+    val context = LocalContext.current
     val clubs by viewModel.clubs.collectAsState()
     var showCreate by remember { mutableStateOf(false) }
+    var isRefreshing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
         viewModel.refreshClubs()
@@ -78,15 +87,46 @@ fun ClubsScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { showCreate = !showCreate }) {
-                        Icon(Icons.Default.Add, contentDescription = "Kulüp oluştur")
+                    IconButton(
+                        onClick = {
+                            scope.launch {
+                                isRefreshing = true
+                                viewModel.refreshClubs()
+                                delay(800)
+                                isRefreshing = false
+                            }
+                        },
+                        modifier = Modifier.background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(14.dp))
+                    ) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Yenile", tint = MaterialTheme.colorScheme.primary)
+                    }
+                    Spacer(Modifier.size(8.dp))
+                    IconButton(
+                        onClick = { showCreate = !showCreate },
+                        modifier = Modifier.background(MaterialTheme.colorScheme.primary, RoundedCornerShape(14.dp))
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = "Kulüp oluştur", tint = MaterialTheme.colorScheme.onPrimary)
                     }
                 }
             )
         }
     ) { padding ->
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = {
+                scope.launch {
+                    isRefreshing = true
+                    viewModel.refreshClubs()
+                    delay(800)
+                    isRefreshing = false
+                }
+            },
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+        ) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -94,8 +134,17 @@ fun ClubsScreen(
                 item {
                     CreateClubCard(
                         onCreate = { name, description ->
-                            viewModel.createClub(name, description) {
-                                if (it.isSuccess) showCreate = false
+                            viewModel.createClub(name, description) { result ->
+                                result.fold(
+                                    onSuccess = {
+                                        showCreate = false
+                                        viewModel.refreshClubs()
+                                        Toast.makeText(context, "Kulüp oluşturuldu.", Toast.LENGTH_SHORT).show()
+                                    },
+                                    onFailure = {
+                                        Toast.makeText(context, it.message ?: "Kulüp oluşturulamadı.", Toast.LENGTH_SHORT).show()
+                                    }
+                                )
                             }
                         }
                     )
@@ -112,6 +161,7 @@ fun ClubsScreen(
                     ClubListCard(club = club, onClick = { onClubClick(club.id) })
                 }
             }
+        }
         }
     }
 }
@@ -190,7 +240,11 @@ fun ClubProfileScreen(
                             }
                         },
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp)
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (club.isFollowedByCurrentUser) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.primary,
+                            contentColor = if (club.isFollowedByCurrentUser) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onPrimary
+                        )
                     ) {
                         Text(if (club.isFollowedByCurrentUser) "Takibi bırak" else "Takip et")
                     }
@@ -204,13 +258,23 @@ fun ClubProfileScreen(
                             }
                         },
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp)
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                        )
                     ) {
                         Text(if (club.isMember) "Üyesin" else "Üye ol")
                     }
                 }
                 club.chatRoomId?.let { chatRoomId ->
-                    Button(onClick = { onOpenChat(chatRoomId) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                    Button(
+                        onClick = { onOpenChat(chatRoomId) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
                         Icon(Icons.Default.Chat, contentDescription = null)
                         Spacer(Modifier.size(8.dp))
                         Text("Kulüp Sohbeti")
@@ -230,7 +294,15 @@ private fun CreateClubCard(onCreate: (String, String) -> Unit) {
             Text("Yeni kulüp", fontWeight = FontWeight.ExtraBold)
             OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Ad") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("Açıklama") }, modifier = Modifier.fillMaxWidth())
-            Button(onClick = { if (name.isNotBlank()) onCreate(name.trim(), description.trim()) }, modifier = Modifier.fillMaxWidth()) {
+            Button(
+                onClick = { if (name.isNotBlank()) onCreate(name.trim(), description.trim()) },
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+            ) {
+                Icon(Icons.Default.Add, contentDescription = null)
+                Spacer(Modifier.size(8.dp))
                 Text("Oluştur")
             }
         }

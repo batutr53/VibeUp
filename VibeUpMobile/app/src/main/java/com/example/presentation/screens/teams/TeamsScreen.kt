@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,6 +32,8 @@ import coil.compose.AsyncImage
 import com.example.domain.model.Team
 import com.example.presentation.components.*
 import com.example.presentation.viewmodel.AppViewModel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -43,6 +46,8 @@ fun TeamsScreen(
     val currentUser by viewModel.currentUser.collectAsState()
 
     var showCreateTeamDialog by remember { mutableStateOf(false) }
+    var isRefreshing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     // Dialog state
     var nameInput by remember { mutableStateOf("") }
@@ -68,9 +73,25 @@ fun TeamsScreen(
             TopAppBar(
                 title = { Text("Kulüpler & Takımlar", fontWeight = FontWeight.Bold) },
                 actions = {
-                    // Quick Action: Form Team
-                    IconButton(onClick = { showCreateTeamDialog = true }) {
-                        Icon(Icons.Default.AddBox, contentDescription = "Takım Oluştur", tint = MaterialTheme.colorScheme.primary)
+                    IconButton(
+                        onClick = {
+                            scope.launch {
+                                isRefreshing = true
+                                viewModel.refreshAll()
+                                delay(800)
+                                isRefreshing = false
+                            }
+                        },
+                        modifier = Modifier.background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(14.dp))
+                    ) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Yenile", tint = MaterialTheme.colorScheme.primary)
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    IconButton(
+                        onClick = { showCreateTeamDialog = true },
+                        modifier = Modifier.background(MaterialTheme.colorScheme.primary, RoundedCornerShape(14.dp))
+                    ) {
+                        Icon(Icons.Default.AddBox, contentDescription = "Takım Oluştur", tint = MaterialTheme.colorScheme.onPrimary)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -79,10 +100,23 @@ fun TeamsScreen(
             )
         }
     ) { innerPadding ->
-        Column(
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = {
+                scope.launch {
+                    isRefreshing = true
+                    viewModel.refreshAll()
+                    delay(800)
+                    isRefreshing = false
+                }
+            },
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+        ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
         ) {
             LazyColumn(
@@ -237,6 +271,7 @@ fun TeamsScreen(
                                 result.fold(
                                     onSuccess = {
                                         showCreateTeamDialog = false
+                                        viewModel.refreshAll()
                                         Toast.makeText(context, "Birlikten Kuvvet Doğar! Takımınız Kuruldu.", Toast.LENGTH_LONG).show()
                                     },
                                     onFailure = { error ->
@@ -258,6 +293,7 @@ fun TeamsScreen(
                 }
             )
         }
+        }
     }
 }
 
@@ -266,7 +302,9 @@ fun FormTeamPromotionCard(
     onActionClick: () -> Unit
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onActionClick() },
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
@@ -311,8 +349,13 @@ fun FormTeamPromotionCard(
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary
                 ),
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
             ) {
+                Icon(Icons.Default.AddBox, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
                 Text("Ücretsiz Kulüp Kur", fontWeight = FontWeight.Bold)
             }
         }

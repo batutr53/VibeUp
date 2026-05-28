@@ -104,6 +104,7 @@ fun MainAppContainer(viewModel: AppViewModel) {
     val currentUser by viewModel.currentUser.collectAsState()
     val pendingNotificationTarget by NotificationNavigationManager.pendingTarget.collectAsState()
     val context = LocalContext.current
+    val routeRefreshTimes = remember { mutableStateMapOf<String, Long>() }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { }
@@ -131,6 +132,27 @@ fun MainAppContainer(viewModel: AppViewModel) {
             launchSingleTop = true
         }
         NotificationNavigationManager.clear()
+    }
+
+    LaunchedEffect(currentUser?.id, currentRoute) {
+        if (currentUser == null) return@LaunchedEffect
+        val routeKey = currentRoute.substringBefore("?")
+        val shouldRefresh = routeKey in setOf(
+            Screen.Home.route,
+            Screen.Discover.route,
+            Screen.Chats.route,
+            Screen.Teams.route,
+            Screen.Venues.route,
+            Screen.Profile.route
+        )
+        if (!shouldRefresh) return@LaunchedEffect
+
+        val now = System.currentTimeMillis()
+        val lastRefreshAt = routeRefreshTimes[routeKey] ?: 0L
+        if (now - lastRefreshAt >= 1_500L) {
+            routeRefreshTimes[routeKey] = now
+            viewModel.refreshAll()
+        }
     }
 
     // Define items for the bottom navigation bar
@@ -175,7 +197,10 @@ fun MainAppContainer(viewModel: AppViewModel) {
                         NavigationBarItem(
                             selected = isSel,
                             onClick = {
-                                if (currentDest?.route != item.route) {
+                                if (currentDest?.route == item.route) {
+                                    viewModel.refreshAll()
+                                } else {
+                                    viewModel.refreshAll()
                                     navController.navigate(item.route) {
                                         popUpTo(Screen.Home.route) {
                                             saveState = true
