@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore;
 namespace VibeUp.Application.Services;
 
 public sealed class AuthService : ServiceBase, IAuthService
-{
+{ 
     private readonly IRepository<User> _users;
     private readonly IRepository<RefreshToken> _refreshTokens;
     private readonly IUnitOfWork _unitOfWork;
