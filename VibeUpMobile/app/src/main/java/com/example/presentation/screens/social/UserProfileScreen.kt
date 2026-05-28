@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.example.domain.model.SocialPost
 import com.example.domain.model.User
 import com.example.presentation.viewmodel.AppViewModel
 
@@ -35,8 +36,11 @@ fun UserProfileScreen(
 ) {
     val context = LocalContext.current
     var user by remember(userId) { mutableStateOf<User?>(null) }
+    var posts by remember(userId) { mutableStateOf<List<SocialPost>>(emptyList()) }
+    var selectedTab by remember(userId) { mutableStateOf("Gönderiler") }
     var error by remember { mutableStateOf<String?>(null) }
     var isLoading by remember { mutableStateOf(true) }
+    var postsLoading by remember { mutableStateOf(false) }
 
     fun reload() {
         isLoading = true
@@ -49,6 +53,14 @@ fun UserProfileScreen(
                 user = it
                 error = null
                 isLoading = false
+                if (it.canViewFullProfile && !it.isBlockedByCurrentUser && !it.hasBlockedCurrentUser) {
+                    postsLoading = true
+                    viewModel.getUserPosts(userId).fold(
+                        onSuccess = { loadedPosts -> posts = loadedPosts },
+                        onFailure = { posts = emptyList() }
+                    )
+                    postsLoading = false
+                }
             },
             onFailure = {
                 error = it.message ?: "Profil alınamadı."
@@ -84,6 +96,10 @@ fun UserProfileScreen(
             user != null -> PublicProfileContent(
                 modifier = Modifier.padding(padding),
                 user = user!!,
+                posts = posts,
+                selectedTab = selectedTab,
+                postsLoading = postsLoading,
+                onTabSelected = { selectedTab = it },
                 onFollow = {
                     viewModel.followUser(userId) { result ->
                         result.fold(
@@ -134,6 +150,10 @@ fun UserProfileScreen(
 private fun PublicProfileContent(
     modifier: Modifier,
     user: User,
+    posts: List<SocialPost>,
+    selectedTab: String,
+    postsLoading: Boolean,
+    onTabSelected: (String) -> Unit,
     onFollow: () -> Unit,
     onUnfollow: () -> Unit,
     onBlock: () -> Unit,
@@ -147,7 +167,7 @@ private fun PublicProfileContent(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(260.dp)
+                .height(300.dp)
                 .background(MaterialTheme.colorScheme.surface)
         ) {
             if (user.coverImageUrl.isNotBlank() && user.canViewFullProfile) {
@@ -171,18 +191,25 @@ private fun PublicProfileContent(
                     )
             )
             Column(
-                modifier = Modifier.align(Alignment.BottomCenter).padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(20.dp)
             ) {
-                AsyncImage(
-                    model = user.avatarUrl,
-                    contentDescription = user.fullName,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(92.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AsyncImage(
+                        model = user.avatarUrl,
+                        contentDescription = user.fullName,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(92.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
+                    )
+                    Spacer(Modifier.width(18.dp))
+                    Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween) {
+                        ProfileStat("Gönderi", user.postCount.toString())
+                        ProfileStat("Takipçi", user.followerCount.toString())
+                        ProfileStat("Takip", user.followingCount.toString())
+                    }
+                }
                 Spacer(Modifier.height(12.dp))
-                Text(user.fullName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
-                Text(user.relationshipStatus, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Text(user.fullName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(relationshipLabel(user.relationshipStatus), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             }
         }
 
@@ -199,35 +226,35 @@ private fun PublicProfileContent(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            ProfileMetric("Takipçi", user.followerCount.toString(), Modifier.weight(1f))
-            ProfileMetric("Takip", user.followingCount.toString(), Modifier.weight(1f))
-            ProfileMetric("Arkadaş", user.friendCount.toString(), Modifier.weight(1f))
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
             val status = user.relationshipStatus
             when (status) {
                 "Friend" -> {
-                    Button(onClick = onUnfollow, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp)) { Text("Arkadaşsınız") }
+                    Button(onClick = onUnfollow, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(14.dp)) { Text("Arkadaşsınız") }
                 }
                 "Following" -> {
-                    Button(onClick = onUnfollow, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp)) { Text("Takibi bırak") }
+                    Button(
+                        onClick = onUnfollow,
+                        modifier = Modifier.weight(1f).height(46.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
+                    ) { Text("Takibi bırak") }
                 }
                 "Requested" -> {
-                    FilledTonalButton(onClick = {}, enabled = false, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp)) { Text("İstek gönderildi") }
+                    FilledTonalButton(onClick = {}, enabled = false, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(14.dp)) { Text("İstek gönderildi") }
                 }
                 else -> {
-                    Button(onClick = onFollow, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp)) { Text("Takip et") }
+                    Button(onClick = onFollow, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(14.dp)) { Text("Takip et") }
                 }
             }
             FilledTonalButton(
                 onClick = onMessage,
                 enabled = user.canMessage,
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(14.dp)
+                modifier = Modifier.weight(1f).height(46.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                )
             ) {
                 Icon(Icons.Default.Chat, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
@@ -242,28 +269,118 @@ private fun PublicProfileContent(
         }
 
         if (user.canViewFullProfile) {
-            Spacer(Modifier.height(18.dp))
-            Card(
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)
-            ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Hakkında", fontWeight = FontWeight.ExtraBold)
-                    Text(user.bio.ifBlank { "Henüz bio eklenmemiş." }, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (user.interests.isNotEmpty()) {
-                        Text(
-                            user.interests.joinToString(" • "),
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
+            PublicProfileTabs(selected = selectedTab, onSelected = onTabSelected)
+            if (selectedTab == "Gönderiler") {
+                PublicProfilePosts(posts = posts, isLoading = postsLoading)
+            } else {
+                PublicProfileAbout(user = user)
             }
         }
         Spacer(Modifier.height(96.dp))
     }
+}
+
+@Composable
+private fun ProfileStat(title: String, value: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+        Text(title, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun PublicProfileTabs(selected: String, onSelected: (String) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        listOf("Gönderiler" to Icons.Default.GridOn, "Hakkında" to Icons.Default.Info).forEach { (label, icon) ->
+            val isSelected = selected == label
+            Surface(
+                onClick = { onSelected(label) },
+                shape = RoundedCornerShape(14.dp),
+                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f).height(44.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(icon, contentDescription = label, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(label, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PublicProfilePosts(posts: List<SocialPost>, isLoading: Boolean) {
+    Spacer(Modifier.height(14.dp))
+    when {
+        isLoading -> Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
+        posts.isEmpty() -> RestrictedProfileMessage("Bu profilde henüz görünür gönderi yok.")
+        else -> Column(
+            modifier = Modifier.padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            posts.forEach { post ->
+                Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Column(Modifier.padding(14.dp)) {
+                        Text(post.text.ifBlank { "Medya gönderisi" }, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                        post.media.firstOrNull()?.let { media ->
+                            Spacer(Modifier.height(10.dp))
+                            AsyncImage(
+                                model = media.url,
+                                contentDescription = post.text,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
+                            )
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Text("${post.likeCount} beğeni • ${post.commentCount} yorum", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PublicProfileAbout(user: User) {
+    Spacer(Modifier.height(14.dp))
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Hakkında", fontWeight = FontWeight.ExtraBold)
+            Text(user.bio.ifBlank { "Henüz bio eklenmemiş." }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (user.interests.isNotEmpty()) {
+                Text(
+                    user.interests.joinToString(" • "),
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Text("${user.friendCount} arkadaş • ${user.joinedEventCount} katılım • ${user.createdEventCount} etkinlik", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+private fun relationshipLabel(value: String): String = when (value) {
+    "Friend" -> "Arkadaşsınız"
+    "Following" -> "Takip ediyorsun"
+    "Requested" -> "İstek gönderildi"
+    "Follower" -> "Seni takip ediyor"
+    else -> "Profil"
 }
 
 @Composable
