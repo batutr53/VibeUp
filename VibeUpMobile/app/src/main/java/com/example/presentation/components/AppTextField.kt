@@ -14,6 +14,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -26,6 +27,8 @@ fun AppTextField(
     errorText: String? = null,
     leadingIcon: ImageVector? = null,
     trailingIcon: ImageVector? = null,
+    onTrailingIconClick: (() -> Unit)? = null,
+    supportingText: String? = null,
     maxLength: Int? = null,
     keyboardType: KeyboardType = KeyboardType.Text,
     imeAction: ImeAction = ImeAction.Default,
@@ -41,6 +44,8 @@ fun AppTextField(
         else -> VisualTransformation.None
     }
 
+    val helperText = errorText ?: supportingText
+
     Column(modifier = modifier.fillMaxWidth()) {
         OutlinedTextField(
             value = value,
@@ -49,8 +54,8 @@ fun AppTextField(
                     onValueChange(newValue)
                 }
             },
-            label = { Text(label) },
-            placeholder = placeholder?.let { { Text(it) } },
+            label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            placeholder = placeholder?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
             leadingIcon = leadingIcon?.let {
                 {
                     Icon(
@@ -69,7 +74,22 @@ fun AppTextField(
                         )
                     }
                 } else if (trailingIcon != null) {
-                    Icon(imageVector = trailingIcon, contentDescription = null)
+                    if (onTrailingIconClick != null) {
+                        IconButton(onClick = onTrailingIconClick) {
+                            Icon(imageVector = trailingIcon, contentDescription = "Seç")
+                        }
+                    } else {
+                        Icon(imageVector = trailingIcon, contentDescription = null)
+                    }
+                }
+            },
+            supportingText = helperText?.let {
+                {
+                    Text(
+                        text = it,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             },
             isError = errorText != null,
@@ -88,24 +108,13 @@ fun AppTextField(
             modifier = Modifier.fillMaxWidth()
         )
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 4.dp, start = 4.dp, end = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            if (errorText != null) {
-                Text(
-                    text = errorText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.weight(1f)
-                )
-            } else {
-                Spacer(modifier = Modifier.weight(1f))
-            }
-
-            if (showCharCounter && maxLength != null) {
+        if (showCharCounter && maxLength != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp, start = 4.dp, end = 4.dp),
+                horizontalArrangement = Arrangement.End
+            ) {
                 Text(
                     text = "${value.length} / $maxLength",
                     style = MaterialTheme.typography.bodySmall,

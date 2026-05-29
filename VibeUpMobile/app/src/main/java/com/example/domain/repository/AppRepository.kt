@@ -19,12 +19,14 @@ interface AppRepository {
     suspend fun logout(): Result<Unit>
     suspend fun updateProfile(user: User): Result<Unit>
     suspend fun updateAvatar(byteArray: ByteArray, fileName: String): Result<User>
+    suspend fun updateCover(byteArray: ByteArray, fileName: String): Result<User>
     suspend fun updatePrivacy(user: User): Result<User>
     suspend fun registerDevice(): Result<Unit>
     suspend fun unregisterDevice(): Result<Unit>
 
     // Events
     val eventsState: StateFlow<List<Event>>
+    val categoriesState: StateFlow<List<EventCategory>>
     suspend fun getEventById(eventId: String): Event?
     suspend fun createEvent(event: Event): Result<Event>
     suspend fun updateEventCover(eventId: String, byteArray: ByteArray, fileName: String): Result<Event>
@@ -33,16 +35,31 @@ interface AppRepository {
     suspend fun leaveEventWaitlist(eventId: String): Result<Event>
     suspend fun searchUsers(query: String, page: Int = 1, pageSize: Int = 20): Result<List<User>>
     suspend fun getUserById(userId: String): Result<User>
+    suspend fun getMyProfileDetail(): Result<ProfileDetail>
+    suspend fun getProfileDetail(userId: String): Result<ProfileDetail>
+    suspend fun getProfileDetailByUsername(username: String): Result<ProfileDetail>
+    suspend fun getProfileEvents(userId: String): Result<ProfileEventsSection>
+    suspend fun getProfileClubs(userId: String, page: Int = 1, pageSize: Int = 20): Result<List<Club>>
+    suspend fun getProfileBadges(userId: String): Result<List<Badge>>
+    suspend fun getProfileCompletion(): Result<ProfileCompletionInfo>
+    suspend fun deleteAvatar(): Result<User>
+    suspend fun deleteCover(): Result<User>
     suspend fun getMyInvitations(): Result<List<EventInvitation>>
+    suspend fun getOutgoingInvitations(): Result<List<EventInvitation>>
     suspend fun acceptInvitation(invitationId: String): Result<EventInvitation>
     suspend fun declineInvitation(invitationId: String): Result<EventInvitation>
+    suspend fun cancelInvitation(invitationId: String): Result<EventInvitation>
     suspend fun inviteToEvent(eventId: String, invitedUserId: String, message: String?): Result<EventInvitation>
+    suspend fun inviteUsersToEvent(eventId: String, userIds: List<String>, message: String?): Result<List<EventInvitation>>
+    suspend fun createEventShareLink(eventId: String, message: String? = null): Result<EventShareLink>
 
     // Social
     val socialFeedState: StateFlow<List<SocialPost>>
     val socialFeedLoadingState: StateFlow<Boolean>
     val socialFeedHasNextPageState: StateFlow<Boolean>
     val storiesState: StateFlow<List<Story>>
+    val storyFeedGroupsState: StateFlow<List<StoryFeedGroup>>
+    val activeStoryGroupState: StateFlow<StoryFeedGroup?>
     val clubsState: StateFlow<List<Club>>
     val notificationsState: StateFlow<List<AppNotification>>
     suspend fun refreshSocial(): Result<Unit>
@@ -57,6 +74,10 @@ interface AppRepository {
     suspend fun viewStory(storyId: String): Result<Story>
     suspend fun reactStory(storyId: String, type: String): Result<Story>
     suspend fun replyStory(storyId: String, text: String): Result<Unit>
+    suspend fun deleteStory(storyId: String): Result<Unit>
+    suspend fun getStoryViewers(storyId: String): Result<List<StoryViewerItem>>
+    suspend fun getUserStories(userId: String): Result<List<Story>>
+    fun setActiveStoryGroup(group: StoryFeedGroup?)
     suspend fun getFollowRequests(): Result<List<FollowRequest>>
     suspend fun acceptFollowRequest(requestId: String): Result<Unit>
     suspend fun rejectFollowRequest(requestId: String): Result<Unit>
@@ -75,9 +96,13 @@ interface AppRepository {
     suspend fun savePost(postId: String, saved: Boolean): Result<SocialPost>
     suspend fun followUser(userId: String): Result<Unit>
     suspend fun unfollowUser(userId: String): Result<Unit>
+    suspend fun cancelFollowRequest(userId: String): Result<Unit>
     suspend fun blockUser(userId: String, reason: String? = null): Result<Unit>
     suspend fun unblockUser(userId: String): Result<Unit>
     suspend fun getOrCreateDirectChat(userId: String): Result<ChatRoomDetail>
+    suspend fun getMyBadges(): Result<List<Badge>>
+    suspend fun getMyGamificationSummary(): Result<GamificationSummary>
+    suspend fun markBadgeSeen(badgeId: String): Result<Unit>
 
     // Teams
     val teamsState: StateFlow<List<Team>>
@@ -123,4 +148,10 @@ interface AppRepository {
     // Reviews
     suspend fun getVenueReviews(venueId: String): NetworkResult<List<Review>>
     suspend fun createReview(reviewedUserId: String?, venueId: String?, eventId: String?, rating: Int, comment: String): NetworkResult<Review>
+
+    suspend fun getPremiumSummary(): Result<PremiumSummary>
+    suspend fun getClubPremiumSummary(clubId: String): Result<com.example.domain.model.ClubPremiumSummary>
+    suspend fun mockSubscribe(planCode: String): Result<Unit>
+    suspend fun getEventOrganizerPremium(eventId: String): Result<EventOrganizerPremiumCapabilities>
+    val lastPaywall: PaywallInfo?
 }

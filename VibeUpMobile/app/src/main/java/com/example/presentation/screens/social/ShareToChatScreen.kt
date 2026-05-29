@@ -333,7 +333,11 @@ private fun UserShareRow(user: User, isSending: Boolean, onClick: () -> Unit) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(user.fullName, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    "${user.followerCount} takipçi • ${relationshipLabelForShare(user.relationshipStatus)}",
+                    buildString {
+                        append("${user.followerCount} takipçi")
+                        if (user.mutualFriendsCount > 0) append(" • ${user.mutualFriendsCount} ortak")
+                        append(" • ${relationshipLabelForShare(user.relationshipStatus)}")
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -354,8 +358,10 @@ private fun UserShareRow(user: User, isSending: Boolean, onClick: () -> Unit) {
 }
 
 private fun relationshipLabelForShare(value: String): String = when (value) {
-    "Friend" -> "Arkadaş"
+    "Friends", "Friend" -> "Arkadaş"
     "Following" -> "Takip ediyorsun"
-    "Follower" -> "Seni takip ediyor"
+    "FollowedBy", "Follower" -> "Seni takip ediyor"
+    "RequestedByMe", "Requested" -> "İstek gönderildi"
+    "RequestedMe" -> "Sana istek gönderdi"
     else -> "Kullanıcı"
 }

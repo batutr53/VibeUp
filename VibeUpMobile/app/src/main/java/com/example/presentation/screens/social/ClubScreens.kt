@@ -24,12 +24,14 @@ import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -173,14 +175,27 @@ fun ClubProfileScreen(
     clubId: String,
     onBackClick: () -> Unit,
     onOpenChat: (String) -> Unit,
+    onOpenPremium: () -> Unit = {},
     onReportClub: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val currentUser by viewModel.currentUser.collectAsState()
     val clubs by viewModel.clubs.collectAsState()
     val club = clubs.firstOrNull { it.id == clubId }
+    var clubPremiumPlan by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         if (club == null) viewModel.refreshClubs()
+    }
+
+    LaunchedEffect(club?.id, currentUser?.id) {
+        val currentClub = club ?: return@LaunchedEffect
+        val userId = currentUser?.id
+        if (userId != null && currentClub.ownerUserId == userId) {
+            viewModel.loadClubPremiumSummary(currentClub.id) { result ->
+                result.onSuccess { clubPremiumPlan = it.currentPlan?.name ?: "Ücretsiz" }
+            }
+        }
     }
 
     Scaffold(
@@ -278,6 +293,19 @@ fun ClubProfileScreen(
                         Icon(Icons.Default.Chat, contentDescription = null)
                         Spacer(Modifier.size(8.dp))
                         Text("Kulüp Sohbeti")
+                    }
+                }
+                if (currentUser?.id == club.ownerUserId) {
+                    OutlinedButton(
+                        onClick = onOpenPremium,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Icon(Icons.Default.Star, contentDescription = null)
+                        Spacer(Modifier.size(8.dp))
+                        Text(
+                            if (clubPremiumPlan != null) "Kulüp Premium • $clubPremiumPlan" else "Kulüp Premium Planları"
+                        )
                     }
                 }
             }

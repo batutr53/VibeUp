@@ -31,14 +31,22 @@ public sealed class CreateStoryRequest
 {
     public string Type { get; set; } = "Text";
     public string Text { get; set; } = string.Empty;
+    public string? TextContent { get; set; }
+    public string? Caption { get; set; }
     public string? MediaUrl { get; set; }
     public string? ThumbnailUrl { get; set; }
-    public string Visibility { get; set; } = "Public";
+    public string? BackgroundColor { get; set; }
+    public string? TextColor { get; set; }
+    public string? FontStyle { get; set; }
+    public int? DurationSeconds { get; set; }
+    public string Visibility { get; set; } = "Everyone";
+    public IReadOnlyCollection<Guid> CustomViewerUserIds { get; set; } = Array.Empty<Guid>();
 }
 
 public sealed class ReactStoryRequest
 {
     public string Type { get; set; } = "Like";
+    public string? ReactionType { get; set; }
 }
 
 public sealed class ReplyStoryRequest

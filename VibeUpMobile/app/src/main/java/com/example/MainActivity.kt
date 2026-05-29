@@ -44,6 +44,9 @@ import com.example.presentation.screens.event_detail.EventDetailScreen
 import com.example.presentation.screens.home.HomeScreen
 import com.example.presentation.screens.owner.VenueOwnerDashboardScreen
 import com.example.presentation.screens.admin.AdminVenueReviewScreen
+import com.example.presentation.screens.premium.PremiumPlansScreen
+import com.example.presentation.screens.profile.GamificationScreen
+import com.example.presentation.screens.profile.ProfileEditScreen
 import com.example.presentation.screens.profile.ProfileScreen
 import com.example.presentation.screens.social.CreatePostScreen
 import com.example.presentation.screens.social.CreateStoryScreen
@@ -58,6 +61,7 @@ import com.example.presentation.screens.social.ReportScreen
 import com.example.presentation.screens.social.ShareToChatScreen
 import com.example.presentation.screens.social.SocialFeedScreen
 import com.example.presentation.screens.social.StoryViewerScreen
+import com.example.presentation.screens.social.UserProfileByUsernameScreen
 import com.example.presentation.screens.social.UserProfileScreen
 import com.example.presentation.screens.reservation.ReservationScreen
 import com.example.presentation.screens.teams.TeamDetailScreen
@@ -353,6 +357,9 @@ fun AppNavigationHost(
                 onStoryClick = { storyId ->
                     navController.navigate(Screen.StoryViewer.createRoute(storyId))
                 },
+                onCreateStory = {
+                    navController.navigate(Screen.CreateStory.route)
+                },
                 onClubClick = { clubId ->
                     navController.navigate(Screen.ClubProfile.createRoute(clubId))
                 },
@@ -363,6 +370,9 @@ fun AppNavigationHost(
                     navController.navigate(Screen.Profile.route) {
                         launchSingleTop = true
                     }
+                },
+                onOpenPremium = {
+                    navController.navigate(Screen.Premium.route)
                 }
             )
         }
@@ -421,6 +431,9 @@ fun AppNavigationHost(
                 },
                 onReportEvent = { eventId ->
                     navController.navigate(Screen.Report.createRoute("Event", eventId))
+                },
+                onOpenPremium = {
+                    navController.navigate(Screen.Premium.route)
                 }
             )
         }
@@ -433,6 +446,9 @@ fun AppNavigationHost(
                     navController.navigate(Screen.Home.route) {
                         popUpTo(Screen.CreateEvent.route) { inclusive = true }
                     }
+                },
+                onOpenPremium = {
+                    navController.navigate(Screen.Premium.route)
                 }
             )
         }
@@ -546,6 +562,9 @@ fun AppNavigationHost(
                 onCreateStory = {
                     navController.navigate(Screen.CreateStory.route)
                 },
+                onStoryClick = { storyId ->
+                    navController.navigate(Screen.StoryViewer.createRoute(storyId))
+                },
                 onOpenPrivacySettings = {
                     navController.navigate(Screen.PrivacySettings.route)
                 },
@@ -557,7 +576,37 @@ fun AppNavigationHost(
                 },
                 onOpenBlockedUsers = {
                     navController.navigate(Screen.BlockedUsers.route)
+                },
+                onOpenBadges = {
+                    navController.navigate(Screen.Gamification.route)
+                },
+                onOpenPremium = {
+                    navController.navigate(Screen.Premium.route)
+                },
+                onOpenProfileEdit = {
+                    navController.navigate(Screen.ProfileEdit.route)
                 }
+            )
+        }
+
+        composable(Screen.ProfileEdit.route) {
+            ProfileEditScreen(
+                viewModel = viewModel,
+                onBackClick = { navController.popBackStack() }
+            )
+        }
+
+        composable(Screen.Gamification.route) {
+            GamificationScreen(
+                viewModel = viewModel,
+                onBackClick = { navController.popBackStack() }
+            )
+        }
+
+        composable(Screen.Premium.route) {
+            PremiumPlansScreen(
+                viewModel = viewModel,
+                onBackClick = { navController.popBackStack() }
             )
         }
 
@@ -695,7 +744,21 @@ fun AppNavigationHost(
                 clubId = backStackEntry.arguments?.getString("clubId").orEmpty(),
                 onBackClick = { navController.popBackStack() },
                 onOpenChat = { chatRoomId -> navController.navigate(Screen.ChatDetail.createRoute(chatRoomId)) },
+                onOpenPremium = { navController.navigate(Screen.Premium.route) },
                 onReportClub = { clubId -> navController.navigate(Screen.Report.createRoute("Club", clubId)) }
+            )
+        }
+
+        composable(
+            route = Screen.UserProfileByUsername.route,
+            arguments = listOf(navArgument("username") { type = NavType.StringType })
+        ) { backStackEntry ->
+            UserProfileByUsernameScreen(
+                viewModel = viewModel,
+                username = backStackEntry.arguments?.getString("username").orEmpty(),
+                onBackClick = { navController.popBackStack() },
+                onOpenChat = { chatRoomId -> navController.navigate(Screen.ChatDetail.createRoute(chatRoomId)) },
+                onReportUser = { id -> navController.navigate(Screen.Report.createRoute("User", id)) }
             )
         }
 
@@ -708,7 +771,8 @@ fun AppNavigationHost(
                 userId = backStackEntry.arguments?.getString("userId").orEmpty(),
                 onBackClick = { navController.popBackStack() },
                 onOpenChat = { chatRoomId -> navController.navigate(Screen.ChatDetail.createRoute(chatRoomId)) },
-                onReportUser = { id -> navController.navigate(Screen.Report.createRoute("User", id)) }
+                onReportUser = { id -> navController.navigate(Screen.Report.createRoute("User", id)) },
+                onStoryClick = { storyId -> navController.navigate(Screen.StoryViewer.createRoute(storyId)) }
             )
         }
 

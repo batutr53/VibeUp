@@ -1,5 +1,6 @@
 package com.example.presentation.screens.event_detail
 
+import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -22,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.VibeUpApp
 import com.example.domain.model.Event
+import com.example.domain.model.EventOrganizerPremiumCapabilities
 import com.example.domain.repository.NetworkResult
 import com.example.presentation.components.CategoryIcon
 import com.example.presentation.components.RatingBadge
@@ -38,7 +40,8 @@ fun EventDetailScreen(
     onBackClick: () -> Unit,
     onNavigateToChat: (String) -> Unit,
     onShareEvent: (String) -> Unit = {},
-    onReportEvent: (String) -> Unit = {}
+    onReportEvent: (String) -> Unit = {},
+    onOpenPremium: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val appContainer = (context.applicationContext as VibeUpApp).container
@@ -53,11 +56,12 @@ fun EventDetailScreen(
     var showInviteSheet by remember { mutableStateOf(false) }
     var inviteQuery by remember { mutableStateOf("") }
     var inviteMessage by remember { mutableStateOf("") }
-    var selectedInviteUserId by remember { mutableStateOf<String?>(null) }
+    var selectedInviteUserIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var event by remember(eventId) { mutableStateOf<Event?>(null) }
     var isEventLoading by remember(eventId) { mutableStateOf(true) }
     var eventLoadError by remember(eventId) { mutableStateOf<String?>(null) }
     var isChatLoading by remember(eventId) { mutableStateOf(true) }
+    var organizerPremium by remember(eventId) { mutableStateOf<EventOrganizerPremiumCapabilities?>(null) }
 
     LaunchedEffect(eventId, joinStatus) {
         isEventLoading = true
@@ -120,6 +124,15 @@ fun EventDetailScreen(
     val isOrganizer = remember(eventDetail, currentUser) {
         currentUser?.id == eventDetail.organizerId
     }
+
+    LaunchedEffect(eventId, isOrganizer) {
+        if (isOrganizer) {
+            viewModel.loadEventOrganizerPremium(eventId) { result ->
+                result.onSuccess { organizerPremium = it }
+            }
+        }
+    }
+
     val isFull = remember(eventDetail) { eventDetail.currentParticipants >= eventDetail.maxParticipants }
     val isInWaitlist = remember(eventDetail) { eventDetail.isInWaitlistByCurrentUser }
     val availableInviteCandidates = remember(inviteCandidates, eventDetail) {
@@ -129,6 +142,12 @@ fun EventDetailScreen(
     }
 
     val themeColor = getCategoryColor(eventDetail.category)
+
+    if (eventDetail.friendsGoing.friendsCount > 0) {
+        LaunchedEffect(eventDetail.id, eventDetail.friendsGoing.friendsCount) {
+            // Backend now sends friends-going context with event detail; no extra call is needed here.
+        }
+    }
 
     LaunchedEffect(showInviteSheet, inviteQuery) {
         if (!showInviteSheet) return@LaunchedEffect
@@ -157,7 +176,19 @@ fun EventDetailScreen(
                     IconButton(onClick = { onReportEvent(eventId) }) {
                         Icon(Icons.Default.Flag, contentDescription = "Şikayet et")
                     }
-                    IconButton(onClick = { onShareEvent(eventId) }) {
+                    IconButton(onClick = {
+                        viewModel.createEventShareLink(eventId) { result ->
+                            result.onSuccess { shareText ->
+                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, shareText)
+                                }
+                                context.startActivity(Intent.createChooser(sendIntent, "Etkinliği paylaş"))
+                            }.onFailure {
+                                onShareEvent(eventId)
+                            }
+                        }
+                    }) {
                         Icon(Icons.Default.IosShare, contentDescription = "Paylaş")
                     }
                 },
@@ -327,7 +358,12 @@ fun EventDetailScreen(
                             .background(themeColor.copy(alpha = 0.2f), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
-                        CategoryIcon(category = eventDetail.category, tint = themeColor, modifier = Modifier.size(36.dp))
+                        CategoryIcon(
+                            category = eventDetail.category,
+                            iconName = eventDetail.categoryIconName,
+                            tint = themeColor,
+                            modifier = Modifier.size(36.dp)
+                        )
                     }
                 }
             }
@@ -563,6 +599,53 @@ fun EventDetailScreen(
 
                 if (isOrganizer) {
                     Spacer(modifier = Modifier.height(16.dp))
+                    OrganizerPremiumPanel(
+                        capabilities = organizerPremium,
+                        onOpenPremium = onOpenPremium
+                    )
+                }
+
+                if (eventDetail.friendsGoing.friendsCount > 0) {
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = themeColor.copy(alpha = 0.08f)),
+                        shape = RoundedCornerShape(20.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.Groups, contentDescription = null, tint = themeColor)
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "${eventDetail.friendsGoing.friendsCount} arkadaşın bu etkinliğe katılıyor",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                                )
+                                Text(
+                                    text = "Beraber gitmek ister misiniz?",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.68f)
+                                )
+                            }
+                            eventDetail.friendsGoing.friends.take(3).forEach {
+                                Box(
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .clip(CircleShape)
+                                        .background(themeColor.copy(alpha = 0.18f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(it.fullName.take(1), fontWeight = FontWeight.Bold, color = themeColor)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (eventDetail.canInviteFriends || isOrganizer) {
+                    Spacer(modifier = Modifier.height(16.dp))
                     Card(
                         colors = CardDefaults.cardColors(
                             containerColor = themeColor.copy(alpha = 0.08f)
@@ -593,7 +676,7 @@ fun EventDetailScreen(
                                         showInviteSheet = true
                                         inviteQuery = ""
                                         inviteMessage = ""
-                                        selectedInviteUserId = null
+                                        selectedInviteUserIds = emptySet()
                                         viewModel.clearInviteCandidates()
                                     },
                                     colors = ButtonDefaults.filledTonalButtonColors(
@@ -709,7 +792,6 @@ fun EventDetailScreen(
                     value = inviteQuery,
                     onValueChange = {
                         inviteQuery = it
-                        selectedInviteUserId = null
                     },
                     label = { Text("İsim, e-posta veya telefon ara") },
                     singleLine = true,
@@ -761,9 +843,15 @@ fun EventDetailScreen(
                     else -> {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             availableInviteCandidates.take(8).forEach { user ->
-                                val isSelected = selectedInviteUserId == user.id
+                                val isSelected = selectedInviteUserIds.contains(user.id)
                                 Card(
-                                    onClick = { selectedInviteUserId = user.id },
+                                    onClick = {
+                                        selectedInviteUserIds = if (isSelected) {
+                                            selectedInviteUserIds - user.id
+                                        } else {
+                                            selectedInviteUserIds + user.id
+                                        }
+                                    },
                                     shape = RoundedCornerShape(18.dp),
                                     colors = CardDefaults.cardColors(
                                         containerColor = if (isSelected) {
@@ -796,7 +884,11 @@ fun EventDetailScreen(
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(user.fullName, fontWeight = FontWeight.Bold)
                                             Text(
-                                                text = user.email.ifBlank { user.phone },
+                                                text = buildString {
+                                                    if (user.username.isNotBlank()) append("@${user.username} • ")
+                                                    if (user.mutualFriendsCount > 0) append("${user.mutualFriendsCount} ortak • ")
+                                                    append(inviteRelationshipLabel(user.relationshipStatus))
+                                                },
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                                             )
@@ -815,20 +907,21 @@ fun EventDetailScreen(
 
                 Button(
                     onClick = {
-                        val selectedUserId = selectedInviteUserId ?: return@Button
-                        viewModel.sendEventInvitation(
+                        val selectedUsers = selectedInviteUserIds.toList()
+                        if (selectedUsers.isEmpty()) return@Button
+                        viewModel.sendEventInvitations(
                             eventId = eventDetail.id,
-                            invitedUserId = selectedUserId,
+                            userIds = selectedUsers,
                             message = inviteMessage
                         ) {
                             showInviteSheet = false
                             inviteQuery = ""
                             inviteMessage = ""
-                            selectedInviteUserId = null
+                            selectedInviteUserIds = emptySet()
                             viewModel.clearInviteCandidates()
                         }
                     },
-                    enabled = selectedInviteUserId != null && !isSendingInvite,
+                    enabled = selectedInviteUserIds.isNotEmpty() && !isSendingInvite,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = themeColor,
                         contentColor = Color.White
@@ -849,7 +942,7 @@ fun EventDetailScreen(
                         Icon(Icons.Default.Send, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
                     }
-                    Text("Daveti Gönder", fontWeight = FontWeight.Bold)
+                    Text(if (selectedInviteUserIds.size > 1) "${selectedInviteUserIds.size} Daveti Gönder" else "Daveti Gönder", fontWeight = FontWeight.Bold)
                 }
 
                 Spacer(modifier = Modifier.height(24.dp))
@@ -872,5 +965,98 @@ private fun InviteHintCard(text: String) {
             modifier = Modifier.padding(16.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+    }
+}
+
+private fun inviteRelationshipLabel(value: String): String = when (value) {
+    "Friends", "Friend" -> "Arkadaş"
+    "Following" -> "Takip ediyorsun"
+    "FollowedBy", "Follower" -> "Seni takip ediyor"
+    "RequestedByMe", "Requested" -> "İstek gönderildi"
+    "RequestedMe" -> "Sana istek gönderdi"
+    else -> "Kullanıcı"
+}
+
+@Composable
+private fun OrganizerPremiumPanel(
+    capabilities: EventOrganizerPremiumCapabilities?,
+    onOpenPremium: () -> Unit
+) {
+    Text(
+        text = "Organizatör Araçları",
+        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+        color = MaterialTheme.colorScheme.onBackground
+    )
+    Spacer(modifier = Modifier.height(10.dp))
+    capabilities?.currentPlanCode?.let { planCode ->
+        if (planCode != "free") {
+            AssistChip(
+                onClick = {},
+                label = { Text(planCode.replace('_', ' ').uppercase()) }
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+    }
+    val features = listOf(
+        Triple("QR Check-in", capabilities?.qrCheckIn == true, "Katılımcıları hızlı doğrula"),
+        Triple("Bekleme Listesi", capabilities?.waitlistManagement == true, "Kapasite dolunca sıra yönet"),
+        Triple("Gelişmiş İstatistikler", capabilities?.advancedStats == true, "Detaylı performans metrikleri"),
+        Triple("Katılımcı Export", capabilities?.participantExport == true, "Listeyi dışa aktar"),
+        Triple("No-show Analizi", capabilities?.noShowAnalysis == true, "Gelmeyen katılımcı analizi"),
+        Triple("Toplu Davet", capabilities?.bulkInvite == true, "Birden fazla kişiye davet gönder"),
+        Triple("AI Etkinlik Asistanı", capabilities?.aiEventAssistant == true, "Açıklama ve duyuru üret")
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        features.forEach { (title, enabled, description) ->
+            OrganizerPremiumFeatureCard(
+                title = title,
+                description = description,
+                enabled = enabled,
+                onUpgrade = onOpenPremium
+            )
+        }
+    }
+}
+
+@Composable
+private fun OrganizerPremiumFeatureCard(
+    title: String,
+    description: String,
+    enabled: Boolean,
+    onUpgrade: () -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = if (enabled) {
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+            }
+        ),
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = if (enabled) Icons.Default.CheckCircle else Icons.Default.Lock,
+                contentDescription = null,
+                tint = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, fontWeight = FontWeight.Bold)
+                Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (!enabled) {
+                TextButton(onClick = onUpgrade) {
+                    Text("Yükselt")
+                }
+            }
+        }
     }
 }

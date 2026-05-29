@@ -2,6 +2,8 @@ using VibeUp.Contracts.Common;
 using VibeUp.Application.Common.Models;
 using VibeUp.Contracts.Requests;
 using VibeUp.Contracts.Responses;
+using VibeUp.Domain.Entities;
+using VibeUp.Domain.Enums;
 
 namespace VibeUp.Application.Abstractions;
 
@@ -31,11 +33,26 @@ public interface IProfileService
     Task<UserResponse> UpdateInterestsAsync(UpdateInterestsRequest request, CancellationToken cancellationToken = default);
     Task<UserResponse> UpdatePreferencesAsync(UpdatePreferencesRequest request, CancellationToken cancellationToken = default);
     Task<OnboardingStatusResponse> CompleteOnboardingAsync(OnboardingCompleteRequest request, CancellationToken cancellationToken = default);
+    Task<ProfileDetailResponse> GetMyProfileDetailAsync(CancellationToken cancellationToken = default);
+    Task<ProfileDetailResponse> GetProfileDetailAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task<ProfileDetailResponse> GetProfileDetailByUsernameAsync(string username, CancellationToken cancellationToken = default);
+    Task<ProfileMutualSummaryResponse> GetProfileMutualAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task<PagedResult<PostResponse>> GetProfilePostsAsync(Guid userId, int page, int pageSize, CancellationToken cancellationToken = default);
+    Task<ProfileEventsSectionResponse> GetProfileEventsAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task<PagedResult<ClubResponse>> GetProfileClubsAsync(Guid userId, int page, int pageSize, CancellationToken cancellationToken = default);
+    Task<IReadOnlyCollection<BadgeResponse>> GetProfileBadgesAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task<ProfileCompletionResponse> GetProfileCompletionAsync(CancellationToken cancellationToken = default);
+    Task<UserResponse> RemoveAvatarAsync(CancellationToken cancellationToken = default);
+    Task<UserResponse> RemoveCoverAsync(CancellationToken cancellationToken = default);
 }
 
 public interface ICategoryService
 {
     Task<IReadOnlyCollection<CategoryResponse>> GetAllAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyCollection<AdminCategoryResponse>> GetAllForAdminAsync(CancellationToken cancellationToken = default);
+    Task<AdminCategoryResponse> CreateAsync(CreateCategoryRequest request, CancellationToken cancellationToken = default);
+    Task<AdminCategoryResponse> UpdateAsync(Guid id, UpdateCategoryRequest request, CancellationToken cancellationToken = default);
+    Task DeactivateAsync(Guid id, CancellationToken cancellationToken = default);
 }
 
 public interface IEventService
@@ -51,9 +68,16 @@ public interface IEventService
     Task JoinWaitlistAsync(Guid id, CancellationToken cancellationToken = default);
     Task LeaveWaitlistAsync(Guid id, CancellationToken cancellationToken = default);
     Task<EventInvitationResponse> InviteAsync(Guid id, CreateEventInvitationRequest request, CancellationToken cancellationToken = default);
+    Task<EventInviteBulkResponse> InviteUsersAsync(Guid id, CreateEventInvitesRequest request, CancellationToken cancellationToken = default);
     Task<PagedResult<EventInvitationResponse>> GetMyInvitationsAsync(int page, int pageSize, CancellationToken cancellationToken = default);
+    Task<PagedResult<EventInvitationResponse>> GetOutgoingInvitationsAsync(int page, int pageSize, CancellationToken cancellationToken = default);
+    Task<PagedResult<EventInvitationResponse>> GetEventInvitationsAsync(Guid id, int page, int pageSize, CancellationToken cancellationToken = default);
     Task<EventInvitationResponse> AcceptInvitationAsync(Guid invitationId, CancellationToken cancellationToken = default);
     Task<EventInvitationResponse> DeclineInvitationAsync(Guid invitationId, CancellationToken cancellationToken = default);
+    Task<EventInvitationResponse> CancelInvitationAsync(Guid invitationId, CancellationToken cancellationToken = default);
+    Task<EventShareLinkResponse> CreateShareLinkAsync(Guid id, CreateEventShareLinkRequest request, CancellationToken cancellationToken = default);
+    Task<EventDetailResponse> ResolveShareTokenAsync(string token, CancellationToken cancellationToken = default);
+    Task<EventFriendGoingResponse> GetFriendsGoingToEventAsync(Guid id, CancellationToken cancellationToken = default);
     Task<EventParticipantResponse> ApproveParticipantAsync(Guid id, Guid participantId, CancellationToken cancellationToken = default);
     Task<EventParticipantResponse> RejectParticipantAsync(Guid id, Guid participantId, CancellationToken cancellationToken = default);
 }
@@ -107,6 +131,48 @@ public interface INotificationService
     Task RegisterDeviceTokenAsync(RegisterDeviceTokenRequest request, CancellationToken cancellationToken = default);
     Task RemoveDeviceTokenAsync(RemoveDeviceTokenRequest request, CancellationToken cancellationToken = default);
 }
+
+public interface IXpService
+{
+    Task AddXpAsync(Guid userId, int amount, string reason, string sourceType, Guid? sourceId, CancellationToken cancellationToken = default);
+    Task<GamificationSummaryResponse> GetUserXpSummaryAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task RecalculateUserLevelAsync(Guid userId, CancellationToken cancellationToken = default);
+    GamificationLevelInfo GetLevelInfo(int totalXp);
+}
+
+public interface IBadgeService
+{
+    Task EvaluateUserBadgesAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task<bool> AwardBadgeAsync(Guid userId, string badgeCode, string sourceType, Guid? sourceId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyCollection<BadgeResponse>> GetUserBadgesAsync(Guid userId, bool includeUnearned, CancellationToken cancellationToken = default);
+    Task<IReadOnlyCollection<BadgeResponse>> GetAvailableBadgesAsync(CancellationToken cancellationToken = default);
+    Task MarkBadgeAsSeenAsync(Guid userId, Guid badgeId, CancellationToken cancellationToken = default);
+}
+
+public interface IGamificationStatsService
+{
+    Task EnsureStatsCreatedAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task UpdateStatsForUserAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task RecalculateStatsAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task<UserGamificationStats> GetUserStatsAsync(Guid userId, CancellationToken cancellationToken = default);
+}
+
+public interface IGamificationEventHandler
+{
+    Task OnEventJoinedAsync(Guid userId, Guid eventId, CancellationToken cancellationToken = default);
+    Task OnEventCreatedAsync(Guid userId, Guid eventId, CancellationToken cancellationToken = default);
+    Task OnEventCheckInAsync(Guid userId, Guid eventId, CancellationToken cancellationToken = default);
+    Task OnPostCreatedAsync(Guid userId, Guid postId, CancellationToken cancellationToken = default);
+    Task OnStoryCreatedAsync(Guid userId, Guid storyId, CancellationToken cancellationToken = default);
+    Task OnUserFollowedAsync(Guid targetUserId, Guid followerUserId, CancellationToken cancellationToken = default);
+    Task OnProfileUpdatedAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task OnPhoneVerifiedAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task OnEmailVerifiedAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task OnClubJoinedAsync(Guid userId, Guid clubId, CancellationToken cancellationToken = default);
+    Task OnClubCreatedAsync(Guid userId, Guid clubId, CancellationToken cancellationToken = default);
+}
+
+public sealed record GamificationLevelInfo(int Level, string LevelName, int CurrentLevelMinXp, int? NextLevelXp, int ProgressToNextLevelPercent);
 
 public interface IAdminService
 {
@@ -187,6 +253,13 @@ public interface ISocialGraphService
     Task<string> GetRelationshipStatusAsync(Guid currentUserId, Guid targetUserId, CancellationToken cancellationToken = default);
 }
 
+public interface IPrivacyService
+{
+    Task<ProfilePermissionsSnapshot> GetProfilePermissionsAsync(Guid? viewerUserId, User owner, CancellationToken cancellationToken = default);
+    Task<bool> CanViewPostAsync(Guid? viewerUserId, Guid authorUserId, SocialVisibility postVisibility, CancellationToken cancellationToken = default);
+    Task<bool> CanViewStoryAsync(Guid? viewerUserId, Guid authorUserId, SocialVisibility storyVisibility, CancellationToken cancellationToken = default);
+}
+
 public interface ISocialService
 {
     Task<RelationshipResponse> FollowAsync(Guid userId, CancellationToken cancellationToken = default);
@@ -195,6 +268,10 @@ public interface ISocialService
     Task<RelationshipResponse> AcceptFollowRequestAsync(Guid requestId, CancellationToken cancellationToken = default);
     Task<RelationshipResponse> RejectFollowRequestAsync(Guid requestId, CancellationToken cancellationToken = default);
     Task<IReadOnlyCollection<FollowRequestResponse>> GetPendingFollowRequestsAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyCollection<FollowRequestResponse>> GetSentFollowRequestsAsync(CancellationToken cancellationToken = default);
+    Task<RelationshipResponse> CancelFollowRequestAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task<PagedResult<SocialConnectionResponse>> GetFollowersAsync(Guid userId, int page, int pageSize, CancellationToken cancellationToken = default);
+    Task<PagedResult<SocialConnectionResponse>> GetFollowingAsync(Guid userId, int page, int pageSize, CancellationToken cancellationToken = default);
     Task<RelationshipResponse> BlockAsync(Guid userId, BlockUserRequest request, CancellationToken cancellationToken = default);
     Task<RelationshipResponse> UnblockAsync(Guid userId, CancellationToken cancellationToken = default);
     Task<IReadOnlyCollection<UserResponse>> GetBlockedUsersAsync(CancellationToken cancellationToken = default);

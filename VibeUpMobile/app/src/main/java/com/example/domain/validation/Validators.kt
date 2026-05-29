@@ -155,8 +155,7 @@ object PriceValidator : ValidationRule<String> {
         if (trimmed.isEmpty()) {
             return ValidationResult(true) // Free by default
         }
-        val normalized = trimmed.replace(",", ".")
-        val price = normalized.toDoubleOrNull()
+        val price = PriceInputFormatter.parseToDouble(trimmed)
             ?: return ValidationResult(false, "Geçerli bir sayı değeri girin.")
         if (price < 0.0) {
             return ValidationResult(false, "Ücret negatif olamaz.")

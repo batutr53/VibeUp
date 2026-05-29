@@ -54,10 +54,24 @@ public sealed class VibeUpDbContext : DbContext, IUnitOfWork
     public DbSet<Story> Stories => Set<Story>();
     public DbSet<StoryView> StoryViews => Set<StoryView>();
     public DbSet<StoryReaction> StoryReactions => Set<StoryReaction>();
+    public DbSet<StoryReply> StoryReplies => Set<StoryReply>();
+    public DbSet<StoryCustomViewer> StoryCustomViewers => Set<StoryCustomViewer>();
     public DbSet<Club> Clubs => Set<Club>();
     public DbSet<ClubFollow> ClubFollows => Set<ClubFollow>();
     public DbSet<ClubMember> ClubMembers => Set<ClubMember>();
     public DbSet<ClubJoinRequest> ClubJoinRequests => Set<ClubJoinRequest>();
+    public DbSet<BadgeDefinition> BadgeDefinitions => Set<BadgeDefinition>();
+    public DbSet<UserBadge> UserBadges => Set<UserBadge>();
+    public DbSet<UserGamificationStats> UserGamificationStats => Set<UserGamificationStats>();
+    public DbSet<UserXpTransaction> UserXpTransactions => Set<UserXpTransaction>();
+    public DbSet<SubscriptionPlan> SubscriptionPlans => Set<SubscriptionPlan>();
+    public DbSet<PlanFeature> PlanFeatures => Set<PlanFeature>();
+    public DbSet<UserSubscription> UserSubscriptions => Set<UserSubscription>();
+    public DbSet<ClubSubscription> ClubSubscriptions => Set<ClubSubscription>();
+    public DbSet<FeatureOverride> FeatureOverrides => Set<FeatureOverride>();
+    public DbSet<UsageCounter> UsageCounters => Set<UsageCounter>();
+    public DbSet<PremiumPurchase> PremiumPurchases => Set<PremiumPurchase>();
+    public DbSet<PaymentProviderTransaction> PaymentProviderTransactions => Set<PaymentProviderTransaction>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -139,9 +153,14 @@ public sealed class VibeUpDbContext : DbContext, IUnitOfWork
         modelBuilder.Entity<Story>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<StoryView>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<StoryReaction>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<StoryReply>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<StoryCustomViewer>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<Club>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<ClubFollow>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<ClubMember>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<ClubJoinRequest>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<BadgeDefinition>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<UserBadge>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<UserGamificationStats>().HasQueryFilter(x => !x.IsDeleted);
     }
 }

@@ -16,8 +16,20 @@ public sealed class FollowRequestResponse
     public string FollowerFullName { get; set; } = string.Empty;
     public string? FollowerAvatarUrl { get; set; }
     public Guid FollowingUserId { get; set; }
+    public string FollowingFullName { get; set; } = string.Empty;
+    public string? FollowingAvatarUrl { get; set; }
     public string Status { get; set; } = string.Empty;
     public DateTime RequestedAt { get; set; }
+}
+
+public sealed class SocialConnectionResponse
+{
+    public Guid UserId { get; set; }
+    public string FullName { get; set; } = string.Empty;
+    public string? Username { get; set; }
+    public string? AvatarUrl { get; set; }
+    public string RelationshipStatus { get; set; } = "None";
+    public bool CanMessage { get; set; }
 }
 
 public sealed class PostMediaResponse
@@ -78,24 +90,6 @@ public sealed class PostResponse
     public bool IsSavedByCurrentUser { get; set; }
     public IReadOnlyCollection<PostMediaResponse> Media { get; set; } = Array.Empty<PostMediaResponse>();
     public DateTime CreatedAt { get; set; }
-}
-
-public sealed class StoryResponse
-{
-    public Guid Id { get; set; }
-    public Guid AuthorUserId { get; set; }
-    public string AuthorFullName { get; set; } = string.Empty;
-    public string? AuthorAvatarUrl { get; set; }
-    public string Type { get; set; } = string.Empty;
-    public string Text { get; set; } = string.Empty;
-    public string? MediaUrl { get; set; }
-    public string? ThumbnailUrl { get; set; }
-    public string Visibility { get; set; } = string.Empty;
-    public int ViewCount { get; set; }
-    public int ReactionCount { get; set; }
-    public bool IsViewedByCurrentUser { get; set; }
-    public DateTime CreatedAt { get; set; }
-    public DateTime ExpiresAt { get; set; }
 }
 
 public sealed class ClubResponse

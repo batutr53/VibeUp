@@ -112,6 +112,123 @@ export type Reservation = {
   paymentStatus: string;
 };
 
-export type AdminPage = "dashboard" | "users" | "venues" | "events" | "reservations";
+export type PostMedia = {
+  id: string;
+  type: string;
+  url: string;
+  thumbnailUrl?: string | null;
+  displayOrder: number;
+};
+
+export type Post = {
+  id: string;
+  authorUserId: string;
+  authorFullName: string;
+  authorAvatarUrl?: string | null;
+  eventId?: string | null;
+  eventTitle?: string | null;
+  clubId?: string | null;
+  clubName?: string | null;
+  text: string;
+  visibility: string;
+  likeCount: number;
+  commentCount: number;
+  shareCount: number;
+  saveCount: number;
+  media: PostMedia[];
+  createdAt: string;
+};
+
+export type PostComment = {
+  id: string;
+  postId: string;
+  userId: string;
+  fullName: string;
+  avatarUrl?: string | null;
+  text: string;
+  parentCommentId?: string | null;
+  createdAt: string;
+};
+
+export type PostLikeUser = {
+  userId: string;
+  fullName: string;
+  avatarUrl?: string | null;
+  relationshipStatus: string;
+  likedAt: string;
+};
+
+export type Club = {
+  id: string;
+  ownerUserId: string;
+  name: string;
+  slug: string;
+  description: string;
+  avatarUrl?: string | null;
+  coverImageUrl?: string | null;
+  visibility: string;
+  followerCount: number;
+  memberCount: number;
+  chatRoomId?: string | null;
+  isFollowedByCurrentUser: boolean;
+  isMember: boolean;
+};
+
+export type Review = {
+  id: string;
+  reviewerUserId: string;
+  reviewerName: string;
+  rating: number;
+  comment: string;
+  createdAt: string;
+};
+
+export type AdminPage = "dashboard" | "users" | "venues" | "events" | "reservations" | "social" | "clubs" | "reviews" | "premium" | "catalog";
+
+export type AdminCategory = {
+  id: string;
+  name: string;
+  slug: string;
+  type: string;
+  iconName: string;
+  displayOrder: number;
+  isActive: boolean;
+};
+
+export type CreateCategoryPayload = {
+  name: string;
+  slug?: string;
+  type: string;
+  iconName: string;
+  displayOrder?: number;
+  isActive?: boolean;
+};
+
+export type UpdateCategoryPayload = {
+  name?: string;
+  slug?: string;
+  type?: string;
+  iconName?: string;
+  displayOrder?: number;
+  isActive?: boolean;
+};
+
+export type PremiumSubscription = {
+  code: string;
+  name: string;
+  status: string;
+  startedAt: string;
+  endsAt?: string | null;
+};
+
+export type PremiumPurchase = {
+  id: string;
+  purchaseType: string;
+  status: string;
+  amount: number;
+  currency: string;
+  startsAt?: string | null;
+  endsAt?: string | null;
+};
 
 export type LoadState = "idle" | "loading" | "success" | "error";

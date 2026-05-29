@@ -33,7 +33,28 @@ public static class DependencyInjection
         services.AddScoped<IChatService, ChatService>();
         services.AddScoped<IChatAutomationService, ChatAutomationService>();
         services.AddScoped<ISocialGraphService, SocialGraphService>();
+        services.AddScoped<IPrivacyService, PrivacyService>();
+        services.AddScoped<IStoryPermissionService, StoryPermissionService>();
+        services.AddScoped<IStoryService, StoryService>();
         services.AddScoped<ISocialService, SocialService>();
+        services.AddScoped<ProfileDetailQueryService>();
+        services.AddScoped<GamificationService>();
+        services.AddScoped<IXpService>(sp => sp.GetRequiredService<GamificationService>());
+        services.AddScoped<IBadgeService>(sp => sp.GetRequiredService<GamificationService>());
+        services.AddScoped<IGamificationStatsService>(sp => sp.GetRequiredService<GamificationService>());
+        services.AddScoped<IGamificationEventHandler>(sp => sp.GetRequiredService<GamificationService>());
+
+        services.AddScoped<IPlanService, PlanService>();
+        services.AddScoped<ISubscriptionService, SubscriptionService>();
+        services.AddScoped<IUsageLimitService, UsageLimitService>();
+        services.AddScoped<IEntitlementService, EntitlementService>();
+        services.AddScoped<IPremiumPurchaseService, PremiumPurchaseService>();
+        services.AddScoped<IEventBoostService, EventBoostService>();
+        services.AddScoped<IPremiumFacadeService, PremiumFacadeService>();
+        services.AddScoped<IAdminPremiumService, AdminPremiumService>();
+        services.AddScoped<IEventOrganizerPremiumService, EventOrganizerPremiumService>();
+        services.AddScoped<IPaymentProvider, MockPaymentProvider>();
+        services.AddScoped<IPremiumNotificationService, PremiumNotificationService>();
 
         return services;
     }

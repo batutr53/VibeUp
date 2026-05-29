@@ -12,10 +12,12 @@ namespace VibeUp.Api.Controllers;
 public sealed class AdminController : BaseApiController
 {
     private readonly IAdminService _adminService;
+    private readonly ICategoryService _categoryService;
 
-    public AdminController(IAdminService adminService)
+    public AdminController(IAdminService adminService, ICategoryService categoryService)
     {
         _adminService = adminService;
+        _categoryService = categoryService;
     }
 
     [HttpGet("users")]
@@ -57,5 +59,24 @@ public sealed class AdminController : BaseApiController
     {
         await _adminService.BlockUserAsync(id, cancellationToken);
         return OkResponse<object?>(null, "Kullanici bloklandi");
+    }
+
+    [HttpGet("categories")]
+    public async Task<ActionResult<ApiResponse<IReadOnlyCollection<AdminCategoryResponse>>>> Categories(CancellationToken cancellationToken)
+        => OkResponse(await _categoryService.GetAllForAdminAsync(cancellationToken), "Kategoriler getirildi");
+
+    [HttpPost("categories")]
+    public async Task<ActionResult<ApiResponse<AdminCategoryResponse>>> CreateCategory([FromBody] CreateCategoryRequest request, CancellationToken cancellationToken)
+        => OkResponse(await _categoryService.CreateAsync(request, cancellationToken), "Kategori olusturuldu");
+
+    [HttpPut("categories/{id:guid}")]
+    public async Task<ActionResult<ApiResponse<AdminCategoryResponse>>> UpdateCategory(Guid id, [FromBody] UpdateCategoryRequest request, CancellationToken cancellationToken)
+        => OkResponse(await _categoryService.UpdateAsync(id, request, cancellationToken), "Kategori guncellendi");
+
+    [HttpPost("categories/{id:guid}/deactivate")]
+    public async Task<ActionResult<ApiResponse<object?>>> DeactivateCategory(Guid id, CancellationToken cancellationToken)
+    {
+        await _categoryService.DeactivateAsync(id, cancellationToken);
+        return OkResponse<object?>(null, "Kategori pasiflestirildi");
     }
 }

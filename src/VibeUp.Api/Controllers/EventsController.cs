@@ -102,9 +102,43 @@ public sealed class EventsController : BaseApiController
         => OkResponse(await _eventService.InviteAsync(id, request, cancellationToken), "Davet gonderildi");
 
     [Authorize]
+    [HttpPost("{id:guid}/invites/users")]
+    public async Task<ActionResult<ApiResponse<EventInviteBulkResponse>>> InviteUsers(Guid id, [FromBody] CreateEventInvitesRequest request, CancellationToken cancellationToken)
+        => OkResponse(await _eventService.InviteUsersAsync(id, request, cancellationToken), "Davetler gonderildi");
+
+    [Authorize]
+    [HttpPost("{id:guid}/invites/share-link")]
+    public async Task<ActionResult<ApiResponse<EventShareLinkResponse>>> ShareLink(Guid id, [FromBody] CreateEventShareLinkRequest request, CancellationToken cancellationToken)
+        => OkResponse(await _eventService.CreateShareLinkAsync(id, request, cancellationToken), "Paylasim linki olusturuldu");
+
+    [Authorize]
     [HttpGet("invitations/my")]
     public async Task<ActionResult<ApiResponse<PagedResponse<EventInvitationResponse>>>> MyInvitations([FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken cancellationToken = default)
         => OkResponse((await _eventService.GetMyInvitationsAsync(page, pageSize, cancellationToken)).ToResponse(), "Davetler getirildi");
+
+    [Authorize]
+    [HttpGet("invites/incoming")]
+    public async Task<ActionResult<ApiResponse<PagedResponse<EventInvitationResponse>>>> IncomingInvites([FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken cancellationToken = default)
+        => OkResponse((await _eventService.GetMyInvitationsAsync(page, pageSize, cancellationToken)).ToResponse(), "Gelen davetler getirildi");
+
+    [Authorize]
+    [HttpGet("invites/outgoing")]
+    public async Task<ActionResult<ApiResponse<PagedResponse<EventInvitationResponse>>>> OutgoingInvites([FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken cancellationToken = default)
+        => OkResponse((await _eventService.GetOutgoingInvitationsAsync(page, pageSize, cancellationToken)).ToResponse(), "Gonderilen davetler getirildi");
+
+    [Authorize]
+    [HttpGet("{id:guid}/invites")]
+    public async Task<ActionResult<ApiResponse<PagedResponse<EventInvitationResponse>>>> EventInvites(Guid id, [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken cancellationToken = default)
+        => OkResponse((await _eventService.GetEventInvitationsAsync(id, page, pageSize, cancellationToken)).ToResponse(), "Etkinlik davetleri getirildi");
+
+    [Authorize]
+    [HttpGet("{id:guid}/friends-going")]
+    public async Task<ActionResult<ApiResponse<EventFriendGoingResponse>>> FriendsGoing(Guid id, CancellationToken cancellationToken)
+        => OkResponse(await _eventService.GetFriendsGoingToEventAsync(id, cancellationToken), "Arkadas katilimlari getirildi");
+
+    [HttpGet("share/{token}")]
+    public async Task<ActionResult<ApiResponse<EventDetailResponse>>> ResolveShare(string token, CancellationToken cancellationToken)
+        => OkResponse(await _eventService.ResolveShareTokenAsync(token, cancellationToken), "Paylasim linki cozuldu");
 
     [Authorize]
     [HttpPost("invitations/{invitationId:guid}/accept")]
@@ -115,6 +149,21 @@ public sealed class EventsController : BaseApiController
     [HttpPost("invitations/{invitationId:guid}/decline")]
     public async Task<ActionResult<ApiResponse<EventInvitationResponse>>> DeclineInvitation(Guid invitationId, CancellationToken cancellationToken)
         => OkResponse(await _eventService.DeclineInvitationAsync(invitationId, cancellationToken), "Davet reddedildi");
+
+    [Authorize]
+    [HttpPost("invites/{invitationId:guid}/accept")]
+    public async Task<ActionResult<ApiResponse<EventInvitationResponse>>> AcceptInvite(Guid invitationId, CancellationToken cancellationToken)
+        => OkResponse(await _eventService.AcceptInvitationAsync(invitationId, cancellationToken), "Davet kabul edildi");
+
+    [Authorize]
+    [HttpPost("invites/{invitationId:guid}/decline")]
+    public async Task<ActionResult<ApiResponse<EventInvitationResponse>>> DeclineInvite(Guid invitationId, CancellationToken cancellationToken)
+        => OkResponse(await _eventService.DeclineInvitationAsync(invitationId, cancellationToken), "Davet reddedildi");
+
+    [Authorize]
+    [HttpPost("invites/{invitationId:guid}/cancel")]
+    public async Task<ActionResult<ApiResponse<EventInvitationResponse>>> CancelInvite(Guid invitationId, CancellationToken cancellationToken)
+        => OkResponse(await _eventService.CancelInvitationAsync(invitationId, cancellationToken), "Davet iptal edildi");
 
     [Authorize]
     [HttpPost("{id:guid}/approve-participant/{participantId:guid}")]

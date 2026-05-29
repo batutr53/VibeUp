@@ -115,7 +115,16 @@ public enum EventInvitationStatus
     Pending = 1,
     Accepted = 2,
     Declined = 3,
-    Cancelled = 4
+    Cancelled = 4,
+    Expired = 5
+}
+
+public enum EventInviteType
+{
+    InAppUserInvite = 1,
+    ExternalShareLink = 2,
+    GroupInvite = 3,
+    ClubInvite = 4
 }
 
 public enum ChatRoomType
@@ -153,7 +162,8 @@ public enum SocialVisibility
     Public = 1,
     Followers = 2,
     Friends = 3,
-    Private = 4
+    Private = 4,
+    Custom = 5
 }
 
 public enum MessagePermission
@@ -208,6 +218,63 @@ public enum ClubJoinRequestStatus
     Cancelled = 4
 }
 
+public enum BadgeCategory
+{
+    Participation = 1,
+    CheckIn = 2,
+    Organizer = 3,
+    Social = 4,
+    Profile = 5,
+    Trust = 6,
+    Club = 7,
+    Activity = 8,
+    Seasonal = 9
+}
+
+public enum BadgeRequirementType
+{
+    EventJoinedCount = 1,
+    EventCreatedCount = 2,
+    CheckInCount = 3,
+    FollowerCount = 4,
+    PostCount = 5,
+    StoryCount = 6,
+    ProfileCompleted = 7,
+    PhoneVerified = 8,
+    EmailVerified = 9,
+    ClubJoinedCount = 10,
+    ClubCreatedCount = 11,
+    ActivityCategoryJoinedCount = 12,
+    TrustedUserCriteria = 13
+}
+
+public enum GamificationSourceType
+{
+    Event = 1,
+    CheckIn = 2,
+    Post = 3,
+    Story = 4,
+    Follow = 5,
+    Profile = 6,
+    Club = 7,
+    Review = 8,
+    System = 9
+}
+
+public enum XpReason
+{
+    EventJoined = 1,
+    EventCheckIn = 2,
+    EventCreated = 3,
+    PositiveReviewReceived = 4,
+    PostCreated = 5,
+    StoryCreated = 6,
+    FirstFollower = 7,
+    ProfileCompleted = 8,
+    ClubJoined = 9,
+    ClubCreated = 10
+}
+
 public enum ReportTargetType
 {
     User = 1,
@@ -217,4 +284,101 @@ public enum ReportTargetType
     Club = 5,
     Event = 6,
     Venue = 7
+}
+
+public enum PlanType
+{
+    Free = 1,
+    Plus = 2,
+    OrganizerPro = 3,
+    ClubPro = 4,
+    Enterprise = 5
+}
+
+public enum SubscriptionStatus
+{
+    Trialing = 1,
+    Active = 2,
+    PastDue = 3,
+    Cancelled = 4,
+    Expired = 5,
+    Suspended = 6
+}
+
+public enum PaymentProvider
+{
+    Manual = 1,
+    Mock = 2,
+    Stripe = 3,
+    Iyzico = 4,
+    PayTR = 5,
+    AppStore = 6,
+    GooglePlay = 7
+}
+
+public enum LimitPeriod
+{
+    None = 1,
+    Daily = 2,
+    Weekly = 3,
+    Monthly = 4,
+    Yearly = 5,
+    Lifetime = 6
+}
+
+public enum UsagePeriod
+{
+    Daily = 1,
+    Weekly = 2,
+    Monthly = 3,
+    Yearly = 4,
+    Lifetime = 5
+}
+
+public enum FeatureOverrideTargetType
+{
+    User = 1,
+    Club = 2
+}
+
+public enum PremiumPurchaseType
+{
+    EventBoost = 1,
+    ProfileBoost = 2,
+    ClubBoost = 3,
+    AiCredits = 4,
+    ExtraInvites = 5,
+    ExtraParticipants = 6
+}
+
+public enum PremiumPurchaseTargetType
+{
+    Event = 1,
+    User = 2,
+    Club = 3
+}
+
+public enum PremiumPurchaseStatus
+{
+    Pending = 1,
+    Paid = 2,
+    Failed = 3,
+    Refunded = 4,
+    Cancelled = 5,
+    Expired = 6
+}
+
+public enum PaymentTransactionType
+{
+    Subscription = 1,
+    OneTimePurchase = 2,
+    Refund = 3
+}
+
+public enum PaymentProviderTransactionStatus
+{
+    Pending = 1,
+    Succeeded = 2,
+    Failed = 3,
+    Cancelled = 4
 }

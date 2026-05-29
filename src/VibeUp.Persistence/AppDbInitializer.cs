@@ -21,6 +21,8 @@ public sealed class AppDbInitializer : IAppDbInitializer
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
         await _dbContext.Database.MigrateAsync(cancellationToken);
+        await SeedBadgeDefinitionsAsync(cancellationToken);
+        await PlanSeedData.SeedAsync(_dbContext, cancellationToken);
 
         if (await _dbContext.Users.AnyAsync(cancellationToken))
         {
@@ -349,6 +351,34 @@ public sealed class AppDbInitializer : IAppDbInitializer
         DisplayOrder = order,
         IsActive = true
     };
+
+    private async Task SeedBadgeDefinitionsAsync(CancellationToken cancellationToken)
+    {
+        var existing = await _dbContext.BadgeDefinitions.IgnoreQueryFilters().ToDictionaryAsync(x => x.Code, cancellationToken);
+        foreach (var seed in BadgeSeedData.Definitions)
+        {
+            if (existing.TryGetValue(seed.Code, out var badge))
+            {
+                badge.Name = seed.Name;
+                badge.Description = seed.Description;
+                badge.Category = seed.Category;
+                badge.IconUrl = seed.IconUrl;
+                badge.Color = seed.Color;
+                badge.RequirementType = seed.RequirementType;
+                badge.RequirementValue = seed.RequirementValue;
+                badge.RequirementKey = seed.RequirementKey;
+                badge.IsActive = seed.IsActive;
+                badge.IsSecret = seed.IsSecret;
+                badge.SortOrder = seed.SortOrder;
+                badge.IsDeleted = false;
+                continue;
+            }
+
+            await _dbContext.BadgeDefinitions.AddAsync(seed, cancellationToken);
+        }
+
+        await _dbContext.SaveChangesAsync(cancellationToken);
+    }
 
     private static Venue CreateVenue(Guid ownerId, string name, VenueType type, string city, string district, string address, decimal lat, decimal lng, decimal price) => new()
     {

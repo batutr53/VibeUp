@@ -666,7 +666,12 @@ private fun SelectedEventMapCard(
                         .background(getCategoryColor(event.category).copy(alpha = 0.14f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
-                    CategoryIcon(category = event.category, tint = getCategoryColor(event.category), modifier = Modifier.size(18.dp))
+                    CategoryIcon(
+                        category = event.category,
+                        iconName = event.categoryIconName,
+                        tint = getCategoryColor(event.category),
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -860,7 +865,12 @@ fun ElevatedEventCard(
                             .background(catColor.copy(alpha = 0.15f), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
-                        CategoryIcon(category = event.category, tint = catColor, modifier = Modifier.size(16.dp))
+                        CategoryIcon(
+                            category = event.category,
+                            iconName = event.categoryIconName,
+                            tint = catColor,
+                            modifier = Modifier.size(16.dp)
+                        )
                     }
                     Spacer(modifier = Modifier.size(8.dp))
                     Text(

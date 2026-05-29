@@ -683,6 +683,7 @@ fun ChatInputBar(
         modifier = modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surface)
+            .imePadding()
             .windowInsetsPadding(WindowInsets.navigationBars)
             .padding(8.dp)
     ) {

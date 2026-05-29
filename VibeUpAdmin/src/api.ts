@@ -1,4 +1,22 @@
-import type { ApiResponse, AuthResponse, EventItem, PagedResponse, Reservation, User, VenueItem } from "./types";
+import type {
+  ApiResponse,
+  AuthResponse,
+  Club,
+  EventItem,
+  PagedResponse,
+  Post,
+  PostComment,
+  PostLikeUser,
+  PremiumPurchase,
+  PremiumSubscription,
+  Reservation,
+  Review,
+  User,
+  VenueItem,
+  AdminCategory,
+  CreateCategoryPayload,
+  UpdateCategoryPayload
+} from "./types";
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? "http://localhost:5023").replace(/\/$/, "");
 const ACCESS_TOKEN_KEY = "vibeup_admin_access_token";
@@ -168,6 +186,28 @@ function withPagination(path: string, page: number, pageSize: number, extraParam
   return `${path}?${params.toString()}`;
 }
 
+function mapAdminCategory(item: CategoryDto, index = 0): AdminCategory {
+  return {
+    id: item.id,
+    name: item.name,
+    slug: item.slug,
+    type: item.type,
+    iconName: item.iconName,
+    displayOrder: item.displayOrder ?? index + 1,
+    isActive: item.isActive ?? true
+  };
+}
+
+type CategoryDto = {
+  id: string;
+  name: string;
+  slug: string;
+  type: string;
+  iconName: string;
+  displayOrder?: number;
+  isActive?: boolean;
+};
+
 export const api = {
   baseUrl: API_BASE_URL,
   async login(credentials: Credentials) {
@@ -201,6 +241,15 @@ export const api = {
     request<PagedResponse<VenueItem>>(withPagination("/api/admin/venues", page, pageSize, { status })),
   reservations: (page: number, pageSize: number) =>
     request<PagedResponse<Reservation>>(withPagination("/api/admin/reservations", page, pageSize)),
+  socialFeed: (page: number, pageSize: number, scope = "all") =>
+    request<PagedResponse<Post>>(withPagination("/api/social/feed", page, pageSize, { scope })),
+  postComments: (postId: string, page = 1, pageSize = 50) =>
+    request<PagedResponse<PostComment>>(withPagination(`/api/social/posts/${postId}/comments`, page, pageSize)),
+  postLikes: (postId: string, page = 1, pageSize = 50) =>
+    request<PagedResponse<PostLikeUser>>(withPagination(`/api/social/posts/${postId}/likes`, page, pageSize)),
+  clubs: (page: number, pageSize: number) => request<PagedResponse<Club>>(withPagination("/api/social/clubs", page, pageSize)),
+  venueReviews: (venueId: string) => request<Review[]>(`/api/reviews/venue/${venueId}`),
+  userReviews: (userId: string) => request<Review[]>(`/api/reviews/user/${userId}`),
   approveVenue: (id: string) =>
     request<void>(`/api/admin/venues/${id}/approve`, {
       method: "POST"
@@ -212,6 +261,60 @@ export const api = {
     }),
   blockUser: (id: string) =>
     request<void>(`/api/admin/users/${id}/block`, {
+      method: "POST"
+    }),
+  premiumSubscriptions: () => request<PremiumSubscription[]>("/api/admin/premium/subscriptions"),
+  premiumPurchases: (page = 1, pageSize = 20) =>
+    request<PremiumPurchase[]>(withPagination("/api/admin/premium/purchases", page, pageSize)),
+  assignUserPremium: (userId: string, planCode: string, endsAt?: string) =>
+    request<void>(`/api/admin/premium/users/${userId}/subscription`, {
+      method: "POST",
+      body: JSON.stringify({ planCode, endsAt: endsAt ?? null })
+    }),
+  assignClubPremium: (clubId: string, planCode: string, endsAt?: string) =>
+    request<void>(`/api/admin/premium/clubs/${clubId}/subscription`, {
+      method: "POST",
+      body: JSON.stringify({ planCode, endsAt: endsAt ?? null })
+    }),
+  createFeatureOverride: (payload: {
+    targetType: string;
+    targetId: string;
+    featureCode: string;
+    isEnabled?: boolean;
+    limitValue?: number;
+    limitPeriod?: string;
+    endsAt?: string;
+    reason?: string;
+  }) =>
+    request<void>("/api/admin/premium/feature-overrides", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }),
+  premiumPlans: () => request<Array<{ code: string; name: string; priceMonthly?: number; currency: string }>>("/api/premium/plans"),
+  categories: async () => {
+    try {
+      const items = await request<CategoryDto[]>("/api/admin/categories");
+      return (items ?? []).map(mapAdminCategory);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) {
+        const items = await request<CategoryDto[]>("/api/categories");
+        return (items ?? []).map(mapAdminCategory);
+      }
+      throw error;
+    }
+  },
+  createCategory: (payload: CreateCategoryPayload) =>
+    request<AdminCategory>("/api/admin/categories", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }),
+  updateCategory: (id: string, payload: UpdateCategoryPayload) =>
+    request<AdminCategory>(`/api/admin/categories/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(payload)
+    }),
+  deactivateCategory: (id: string) =>
+    request<void>(`/api/admin/categories/${id}/deactivate`, {
       method: "POST"
     })
 };

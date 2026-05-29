@@ -26,12 +26,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.ExitToApp
 import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material.icons.filled.Info
@@ -42,6 +44,7 @@ import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Button
@@ -89,13 +92,20 @@ import coil.compose.AsyncImage
 import com.example.domain.model.Club
 import com.example.domain.model.Event
 import com.example.domain.model.EventInvitation
+import com.example.domain.model.GamificationSummary
+import com.example.domain.model.ProfileCompletionInfo
 import com.example.domain.model.SocialPost
 import com.example.domain.model.User
 import com.example.domain.model.VenueOwnerDashboard
+import com.example.presentation.components.AppAdaptiveFieldRow
+import com.example.presentation.components.AppBirthDateField
+import com.example.presentation.components.AppOutlinedField
+import com.example.presentation.components.AppSheetFormColumn
 import com.example.presentation.components.RatingBadge
 import com.example.presentation.components.TrustScoreBadge
 import com.example.presentation.screens.social.ProfilePostGrid
 import com.example.presentation.screens.social.SocialMediaCarousel
+import com.example.presentation.screens.social.StoryAvatarRing
 import com.example.presentation.viewmodel.AppViewModel
 import com.example.ui.theme.isCompactWidth
 import com.example.ui.theme.responsiveHeroHeight
@@ -117,9 +127,14 @@ fun ProfileScreen(
     onOpenPrivacySettings: () -> Unit = {},
     onOpenNotifications: () -> Unit = {},
     onOpenFollowRequests: () -> Unit = {},
-    onOpenBlockedUsers: () -> Unit = {}
+    onOpenBlockedUsers: () -> Unit = {},
+    onOpenBadges: () -> Unit = {},
+    onOpenPremium: () -> Unit = {},
+    onOpenProfileEdit: () -> Unit = {},
+    onStoryClick: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val currentUser by viewModel.currentUser.collectAsState()
     val events by viewModel.events.collectAsState()
     val clubs by viewModel.clubs.collectAsState()
@@ -127,6 +142,7 @@ fun ProfileScreen(
     val invitations by viewModel.eventInvitations.collectAsState()
     val dashboard by viewModel.venueOwnerDashboard.collectAsState()
     val notificationsEnabled by viewModel.notificationsEnabled.collectAsState()
+    val gamificationSummary by viewModel.gamificationSummary.collectAsState()
     val profileFeedback by viewModel.profileFeedback.collectAsState()
     var isRefreshing by remember { mutableStateOf(false) }
     var selectedProfileTab by remember { mutableStateOf("Gönderiler") }
@@ -134,7 +150,7 @@ fun ProfileScreen(
     var profilePostsLoading by remember { mutableStateOf(false) }
     var profilePostsError by remember { mutableStateOf<String?>(null) }
     var showProfileCompletionSheet by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
+    var profileCompletion by remember { mutableStateOf<ProfileCompletionInfo?>(null) }
     val compact = isCompactWidth()
     val horizontalPadding = responsiveHorizontalPadding()
 
@@ -145,6 +161,10 @@ fun ProfileScreen(
     }
 
     LaunchedEffect(user.id) {
+        viewModel.getProfileCompletion().fold(
+            onSuccess = { profileCompletion = it },
+            onFailure = { profileCompletion = null }
+        )
         profilePostsLoading = true
         viewModel.getUserPosts(user.id).fold(
             onSuccess = {
@@ -223,6 +243,11 @@ fun ProfileScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 ProfileIconAction(
+                    icon = Icons.Default.Edit,
+                    contentDescription = "Profili düzenle",
+                    onClick = onOpenProfileEdit
+                )
+                ProfileIconAction(
                     icon = Icons.Default.PrivacyTip,
                     contentDescription = "Gizlilik",
                     onClick = onOpenPrivacySettings
@@ -249,15 +274,27 @@ fun ProfileScreen(
                 Row(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    AsyncImage(
-                        model = user.avatarUrl,
+                    StoryAvatarRing(
+                        imageUrl = user.avatarUrl,
+                        hasActiveStory = user.hasActiveStory || user.activeStoryCount > 0 || user.storyCount > 0,
+                        hasUnviewedStory = user.hasUnviewedStory,
+                        size = if (compact) 76.dp else 96.dp,
                         contentDescription = user.fullName,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(if (compact) 76.dp else 96.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surface)
-                            .border(4.dp, MaterialTheme.colorScheme.background, CircleShape)
+                        onClick = {
+                            if (user.hasActiveStory || user.activeStoryCount > 0 || user.storyCount > 0) {
+                                scope.launch {
+                                    viewModel.openUserStories(user.id).fold(
+                                        onSuccess = { storyId -> storyId?.let(onStoryClick) },
+                                        onFailure = {
+                                            Toast.makeText(context, it.message ?: "Hikayeler açılamadı.", Toast.LENGTH_SHORT).show()
+                                        }
+                                    )
+                                }
+                            } else {
+                                onCreateStory()
+                            }
+                        },
+                        modifier = Modifier.border(4.dp, MaterialTheme.colorScheme.background, CircleShape)
                     )
                     Spacer(modifier = Modifier.width(if (compact) 12.dp else 18.dp))
                     Row(
@@ -327,9 +364,22 @@ fun ProfileScreen(
             }
         }
 
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = horizontalPadding),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            GamificationProfileCard(
+                summary = gamificationSummary ?: user.gamification,
+                onOpenBadges = onOpenBadges
+            )
+            PremiumProfileCard(onOpenPremium = onOpenPremium)
+        }
+
         Spacer(modifier = Modifier.height(18.dp))
-        if (!user.isOnboardingCompleted || user.profileCompletionPercent < 100) {
-            ProfileCompletionCard(user = user, onClick = { showProfileCompletionSheet = true })
+        if (!user.isOnboardingCompleted || (profileCompletion?.completionPercent ?: user.profileCompletionPercent) < 100) {
+            ProfileCompletionCard(user = user, completion = profileCompletion, onClick = { showProfileCompletionSheet = true })
             Spacer(modifier = Modifier.height(14.dp))
         }
         Row(
@@ -543,6 +593,24 @@ fun ProfileScreen(
                     onClick = onOpenNotifications
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
+                SettingsActionRow(
+                    icon = Icons.Default.Star,
+                    title = "Premium & Planlar",
+                    onClick = onOpenPremium
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
+                SettingsActionRow(
+                    icon = Icons.Default.EmojiEvents,
+                    title = "Seviye & Rozetler",
+                    onClick = onOpenBadges
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
+                SettingsActionRow(
+                    icon = Icons.Default.PrivacyTip,
+                    title = "Gizlilik Ayarları",
+                    onClick = onOpenPrivacySettings
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
                 SettingsToggleRow(
                     icon = Icons.Default.GpsFixed,
                     title = "Yakınındakileri Göster",
@@ -602,8 +670,9 @@ fun ProfileScreen(
 }
 
 @Composable
-private fun ProfileCompletionCard(user: User, onClick: () -> Unit) {
-    val progress = user.profileCompletionPercent.coerceIn(0, 100) / 100f
+private fun ProfileCompletionCard(user: User, completion: ProfileCompletionInfo? = null, onClick: () -> Unit) {
+    val percent = (completion?.completionPercent ?: user.profileCompletionPercent).coerceIn(0, 100)
+    val progress = percent / 100f
     ElevatedCard(
         onClick = onClick,
         shape = RoundedCornerShape(18.dp),
@@ -619,12 +688,14 @@ private fun ProfileCompletionCard(user: User, onClick: () -> Unit) {
                 Column(Modifier.weight(1f)) {
                     Text("Profil tamamlama", fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
                     Text(
-                        "Fotoğraf, bio ve ilgi alanları profilini daha güvenilir gösterir.",
+                        completion?.nextSuggestion ?: "Fotoğraf, bio ve ilgi alanları profilini daha güvenilir gösterir.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                Text("${user.profileCompletionPercent.coerceIn(0, 100)}%", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                Text("$percent%", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             }
             Spacer(Modifier.height(12.dp))
             LinearProgressIndicator(
@@ -664,6 +735,8 @@ private fun ProfileCompletionSheet(
     var avatarUploading by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var usernameAvailable by remember { mutableStateOf<Boolean?>(null) }
+    var usernameChecking by remember { mutableStateOf(false) }
     val interests = listOf("Futbol", "Basketbol", "Voleybol", "Tenis", "Koşu", "Bisiklet", "Kamp", "SUP board", "Yüzme", "Doğa yürüyüşü", "Fitness", "Yoga", "Kahve buluşmaları", "Konser", "Festival", "Networking")
     val purposes = listOf("Etkinliklere katılmak istiyorum", "Yeni arkadaşlar edinmek istiyorum", "Spor grupları bulmak istiyorum", "Kamp/doğa aktiviteleri bulmak istiyorum", "Kendi etkinliğimi oluşturmak istiyorum", "Kulüp/topluluk takip etmek istiyorum")
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -692,18 +765,32 @@ private fun ProfileCompletionSheet(
         }
     }
 
+    LaunchedEffect(username, user.username) {
+        usernameAvailable = null
+        if (!Regex("^[A-Za-z0-9._]{3,20}$").matches(username)) return@LaunchedEffect
+        if (username.equals(user.username, ignoreCase = true)) {
+            usernameAvailable = true
+            return@LaunchedEffect
+        }
+        usernameChecking = true
+        delay(450)
+        viewModel.checkUsername(username) { result ->
+            usernameChecking = false
+            usernameAvailable = result.getOrNull()
+        }
+    }
+
     ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 22.dp)
-                .padding(bottom = 28.dp)
-                .verticalScroll(rememberScrollState())
-        ) {
-            Text("Profilini tamamla", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
-            Text("Profil fotoğrafı, kullanıcı adı, şehir, bio ve ilgi alanlarını buradan tamamlayabilirsin.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        AppSheetFormColumn {
+            Text("Profilini tamamla", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                "Profil fotoğrafı, kullanıcı adı, şehir, bio ve ilgi alanlarını buradan tamamlayabilirsin.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis
+            )
             Spacer(Modifier.height(18.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
                 AsyncImage(
                     model = avatarUrl,
                     contentDescription = "Profil fotoğrafı",
@@ -713,63 +800,81 @@ private fun ProfileCompletionSheet(
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
                 )
-                FilledTonalButton(onClick = { avatarPicker.launch("image/*") }, enabled = !avatarUploading) {
+                FilledTonalButton(onClick = { avatarPicker.launch("image/*") }, enabled = !avatarUploading, modifier = Modifier.weight(1f)) {
                     if (avatarUploading) {
                         androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                     } else {
                         Icon(Icons.Default.PhotoCamera, contentDescription = null)
                     }
                     Spacer(Modifier.width(8.dp))
-                    Text(if (avatarUrl.isBlank()) "Fotoğraf yükle" else "Fotoğrafı değiştir")
+                    Text(
+                        if (avatarUrl.isBlank()) "Fotoğraf yükle" else "Fotoğrafı değiştir",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
-            Spacer(Modifier.height(18.dp))
-            OutlinedTextField(value = username, onValueChange = { username = it.lowercase().filter { c -> c.isLetterOrDigit() || c == '.' || c == '_' }.take(20); error = null }, label = { Text("Kullanıcı adı") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            Spacer(Modifier.height(10.dp))
-            OutlinedTextField(value = birthDate, onValueChange = { birthDate = it.filter { c -> c.isDigit() || c == '-' }.take(10); error = null }, label = { Text("Doğum tarihi") }, placeholder = { Text("2000-05-28") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(value = city, onValueChange = { city = it; error = null }, label = { Text("Şehir") }, singleLine = true, modifier = Modifier.weight(1f))
-                OutlinedTextField(value = district, onValueChange = { district = it }, label = { Text("İlçe") }, singleLine = true, modifier = Modifier.weight(1f))
-            }
-            Spacer(Modifier.height(10.dp))
-            OutlinedTextField(value = bio, onValueChange = { bio = it.take(500) }, label = { Text("Bio") }, minLines = 3, modifier = Modifier.fillMaxWidth())
-            Spacer(Modifier.height(16.dp))
+            AppOutlinedField(
+                value = username,
+                onValueChange = { username = it.lowercase().filter { c -> c.isLetterOrDigit() || c == '.' || c == '_' }.take(20); error = null },
+                label = "Kullanıcı adı",
+                errorText = if (usernameAvailable == false) "Bu kullanıcı adı alınmış." else null,
+                supportingText = when {
+                    usernameChecking -> "Kontrol ediliyor..."
+                    usernameAvailable == true && !username.equals(user.username, ignoreCase = true) -> "Kullanıcı adı uygun."
+                    else -> null
+                }
+            )
+            AppBirthDateField(
+                value = birthDate,
+                onValueChange = { birthDate = it; error = null },
+                label = "Doğum tarihi",
+                placeholder = "1995-06-30"
+            )
+            AppAdaptiveFieldRow(
+                first = { AppOutlinedField(value = city, onValueChange = { city = it; error = null }, label = "Şehir") },
+                second = { AppOutlinedField(value = district, onValueChange = { district = it }, label = "İlçe") }
+            )
+            AppOutlinedField(
+                value = bio,
+                onValueChange = { bio = it.take(500) },
+                label = "Bio",
+                singleLine = false,
+                minLines = 3,
+                maxLines = 6
+            )
             Text("İlgi alanları", fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(8.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 interests.forEach { item ->
                     FilterChip(
                         selected = item in selectedInterests,
                         onClick = { if (item in selectedInterests) selectedInterests.remove(item) else selectedInterests.add(item) },
-                        label = { Text(item) }
+                        label = { Text(item, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                     )
                 }
             }
-            Spacer(Modifier.height(16.dp))
             Text("VibeUp hedefin", fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(8.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 purposes.forEach { item ->
                     FilterChip(
                         selected = item in selectedPurposes,
                         onClick = { if (item in selectedPurposes) selectedPurposes.remove(item) else selectedPurposes.add(item) },
-                        label = { Text(item) }
+                        label = { Text(item, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                     )
                 }
             }
             if (!error.isNullOrBlank()) {
-                Spacer(Modifier.height(12.dp))
-                Text(error.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                Text(error.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
-            Spacer(Modifier.height(18.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                TextButton(onClick = onDismiss, modifier = Modifier.weight(1f), enabled = !saving) { Text("Vazgeç") }
+                TextButton(onClick = onDismiss, modifier = Modifier.weight(1f), enabled = !saving) { Text("Vazgeç", maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 Button(
                     onClick = {
+                        val birthValidation = com.example.domain.validation.BirthDateValidator.validate(birthDate)
                         error = when {
                             !Regex("^[A-Za-z0-9._]{3,20}$").matches(username) -> "Kullanıcı adı 3-20 karakter olmalı."
-                            !Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(birthDate) -> "Doğum tarihi YYYY-AA-GG formatında olmalı."
+                            usernameAvailable == false -> "Bu kullanıcı adı kullanılamaz."
+                            !birthValidation.isValid -> birthValidation.errorMessage
                             city.isBlank() -> "Şehir zorunlu."
                             selectedInterests.size < 3 -> "En az 3 ilgi alanı seçmen önerilir."
                             selectedPurposes.isEmpty() -> "En az 1 VibeUp hedefi seçmelisin."
@@ -777,7 +882,7 @@ private fun ProfileCompletionSheet(
                         }
                         if (error != null) return@Button
                         saving = true
-                        viewModel.saveProfileCompletion(username, birthDate, city, district.ifBlank { null }, bio, selectedInterests.toList(), selectedPurposes.toList(), avatarUrl.ifBlank { null }) { result ->
+                        viewModel.saveProfileCompletion(username, com.example.domain.validation.BirthDateInputFormatter.format(birthDate), city, district.ifBlank { null }, bio, selectedInterests.toList(), selectedPurposes.toList(), avatarUrl.ifBlank { null }) { result ->
                             saving = false
                             result.fold(
                                 onSuccess = { onDismiss() },
@@ -833,6 +938,109 @@ private fun ProfileStat(title: String, value: String) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PremiumProfileCard(onOpenPremium: () -> Unit) {
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f)),
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onOpenPremium
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.tertiary, contentColor = MaterialTheme.colorScheme.onTertiary) {
+                Icon(Icons.Default.Star, contentDescription = null, modifier = Modifier.padding(8.dp).size(18.dp))
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Premium & Planlar",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    text = "Planını gör, kullanım limitlerini takip et",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.68f)
+                )
+            }
+            Icon(Icons.Default.ChevronRight, contentDescription = null)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@Composable
+private fun GamificationProfileCard(
+    summary: GamificationSummary?,
+    onOpenBadges: () -> Unit
+) {
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.38f)),
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onOpenBadges
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
+                    Icon(Icons.Default.EmojiEvents, contentDescription = null, modifier = Modifier.padding(8.dp).size(18.dp))
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (summary != null) "Seviye ${summary.level} • ${summary.levelName}" else "Seviye & rozetler",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = if (summary != null) {
+                            "${summary.totalXp} XP • ${summary.earnedBadgeCount} rozet"
+                        } else {
+                            "İlerlemeni ve rozetlerini görüntüle"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.68f)
+                    )
+                }
+                Icon(Icons.Default.ChevronRight, contentDescription = null)
+            }
+            if (summary != null) {
+                Spacer(modifier = Modifier.height(10.dp))
+                LinearProgressIndicator(
+                    progress = { summary.progressToNextLevelPercent / 100f },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                )
+            }
+            if (summary != null && summary.featuredBadges.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    summary.featuredBadges.take(3).forEach { badge ->
+                        Surface(shape = RoundedCornerShape(999.dp), color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.primary) {
+                            Text(
+                                text = badge.name,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

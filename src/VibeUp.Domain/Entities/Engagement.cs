@@ -18,13 +18,20 @@ public sealed class DeviceToken : AuditableEntity
 public sealed class EventInvitation : AuditableEntity
 {
     public Guid EventId { get; set; }
-    public Guid InvitedUserId { get; set; }
+    public Guid? InvitedUserId { get; set; }
     public Guid InvitedByUserId { get; set; }
+    public EventInviteType InviteType { get; set; } = EventInviteType.InAppUserInvite;
     public string? Message { get; set; }
     public EventInvitationStatus Status { get; set; } = EventInvitationStatus.Pending;
+    public string? ShareToken { get; set; }
+    public string? ShareUrl { get; set; }
+    public DateTime? AcceptedAt { get; set; }
+    public DateTime? DeclinedAt { get; set; }
+    public DateTime? CancelledAt { get; set; }
+    public DateTime? ExpiresAt { get; set; }
     public DateTime? RespondedAt { get; set; }
 
     public Event Event { get; set; } = null!;
-    public User InvitedUser { get; set; } = null!;
+    public User? InvitedUser { get; set; }
     public User InvitedByUser { get; set; } = null!;
 }

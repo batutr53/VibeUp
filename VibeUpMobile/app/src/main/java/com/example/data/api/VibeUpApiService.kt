@@ -1,19 +1,40 @@
 package com.example.data.api
 
 import com.example.domain.model.Event
+import com.example.domain.model.EventCategory
 import com.example.domain.model.Club
 import com.example.domain.model.AppNotification
+import com.example.domain.model.Badge
 import com.example.domain.model.Complaint
 import com.example.domain.model.EventParticipantSummary
 import com.example.domain.model.EventInvitation
+import com.example.domain.model.EventFriend
+import com.example.domain.model.EventFriendsGoing
+import com.example.domain.model.EventShareLink
 import com.example.domain.model.FollowRequest
+import com.example.domain.model.GamificationSummary
 import com.example.domain.model.PostComment
 import com.example.domain.model.PostLikeUser
+import com.example.domain.model.ProfileCompletionInfo
+import com.example.domain.model.ProfileDetail
+import com.example.domain.model.ProfileEventsSection
+import com.example.domain.model.ProfileMutualSummary
+import com.example.domain.model.ProfilePermissions
+import com.example.domain.model.ProfileStats
+import com.example.domain.model.ProfileUserMini
 import com.example.domain.model.Reservation
 import com.example.domain.model.SportDetails
 import com.example.domain.model.SocialPost
 import com.example.domain.model.SocialPostMedia
 import com.example.domain.model.Story
+import com.example.domain.model.StoryFeedGroup
+import com.example.domain.model.StoryViewerItem
+import com.example.domain.model.PaywallInfo
+import com.example.domain.model.PremiumPlan
+import com.example.domain.model.PremiumSummary
+import com.example.domain.model.PremiumUsageItem
+import com.example.domain.model.CurrentPremiumPlan
+import com.example.domain.model.EventOrganizerPremiumCapabilities
 import com.example.domain.model.Team
 import com.example.domain.model.TeamMemberSummary
 import com.example.domain.model.User
@@ -60,6 +81,18 @@ interface VibeUpApiService {
 
     @GET("api/auth/me")
     suspend fun getCurrentUser(): ApiResponse<UserResponseDto>
+
+    @GET("api/gamification/badges")
+    suspend fun getAvailableBadges(): ApiResponse<List<BadgeResponseDto>>
+
+    @GET("api/users/me/badges")
+    suspend fun getMyBadges(): ApiResponse<List<BadgeResponseDto>>
+
+    @POST("api/users/me/badges/{badgeId}/seen")
+    suspend fun markBadgeSeen(@Path("badgeId") badgeId: String): ApiResponse<Boolean>
+
+    @GET("api/users/me/gamification-summary")
+    suspend fun getMyGamificationSummary(): ApiResponse<GamificationSummaryResponseDto>
 
     @GET("api/users/check-username")
     suspend fun checkUsername(@Query("username") username: String): ApiResponse<CheckUsernameResponseDto>
@@ -137,6 +170,18 @@ interface VibeUpApiService {
         @Body request: CreateEventInvitationRequestDto
     ): ApiResponse<EventInvitationResponseDto>
 
+    @POST("api/events/{id}/invites/users")
+    suspend fun inviteUsersToEvent(
+        @Path("id") id: String,
+        @Body request: CreateEventInvitesRequestDto
+    ): ApiResponse<EventInviteBulkResponseDto>
+
+    @POST("api/events/{id}/invites/share-link")
+    suspend fun createEventShareLink(
+        @Path("id") id: String,
+        @Body request: CreateEventShareLinkRequestDto
+    ): ApiResponse<EventShareLinkResponseDto>
+
     @GET("api/profile/search")
     suspend fun searchUsers(
         @Query("query") query: String,
@@ -149,6 +194,15 @@ interface VibeUpApiService {
 
     @POST("api/events/invitations/{invitationId}/decline")
     suspend fun declineInvitation(@Path("invitationId") invitationId: String): ApiResponse<EventInvitationResponseDto>
+
+    @GET("api/events/invites/outgoing")
+    suspend fun getOutgoingInvitations(
+        @Query("page") page: Int = 1,
+        @Query("pageSize") pageSize: Int = 20
+    ): ApiResponse<PagedResponseDto<EventInvitationResponseDto>>
+
+    @POST("api/events/invites/{invitationId}/cancel")
+    suspend fun cancelInvitation(@Path("invitationId") invitationId: String): ApiResponse<EventInvitationResponseDto>
 
     @GET("api/teams")
     suspend fun getTeams(
@@ -225,6 +279,40 @@ interface VibeUpApiService {
     @GET("api/profile/me")
     suspend fun getProfile(): ApiResponse<UserResponseDto>
 
+    @GET("api/profile/me/detail")
+    suspend fun getMyProfileDetail(): ApiResponse<ProfileDetailResponseDto>
+
+    @GET("api/profile/{userId}/detail")
+    suspend fun getProfileDetailById(@Path("userId") userId: String): ApiResponse<ProfileDetailResponseDto>
+
+    @GET("api/profile/username/{username}")
+    suspend fun getProfileDetailByUsername(@Path("username") username: String): ApiResponse<ProfileDetailResponseDto>
+
+    @GET("api/profile/{userId}/events")
+    suspend fun getProfileEvents(@Path("userId") userId: String): ApiResponse<ProfileEventsSectionResponseDto>
+
+    @GET("api/profile/{userId}/mutual")
+    suspend fun getProfileMutual(@Path("userId") userId: String): ApiResponse<ProfileMutualSummaryResponseDto>
+
+    @GET("api/profile/{userId}/clubs")
+    suspend fun getProfileClubs(
+        @Path("userId") userId: String,
+        @Query("page") page: Int = 1,
+        @Query("pageSize") pageSize: Int = 20
+    ): ApiResponse<PagedResponseDto<ClubResponseDto>>
+
+    @GET("api/profile/{userId}/badges")
+    suspend fun getProfileBadges(@Path("userId") userId: String): ApiResponse<List<BadgeResponseDto>>
+
+    @GET("api/profile/me/completion")
+    suspend fun getProfileCompletion(): ApiResponse<ProfileCompletionResponseDto>
+
+    @DELETE("api/profile/avatar")
+    suspend fun deleteAvatar(): ApiResponse<UserResponseDto>
+
+    @DELETE("api/profile/cover")
+    suspend fun deleteCover(): ApiResponse<UserResponseDto>
+
     @GET("api/profile/{userId}")
     suspend fun getProfileById(@Path("userId") userId: String): ApiResponse<UserResponseDto>
 
@@ -237,6 +325,12 @@ interface VibeUpApiService {
     @Multipart
     @POST("api/profile/avatar")
     suspend fun uploadAvatar(
+        @Part file: MultipartBody.Part
+    ): ApiResponse<UserResponseDto>
+
+    @Multipart
+    @POST("api/profile/cover")
+    suspend fun uploadCover(
         @Part file: MultipartBody.Part
     ): ApiResponse<UserResponseDto>
 
@@ -259,6 +353,54 @@ interface VibeUpApiService {
         @Query("page") page: Int = 1,
         @Query("pageSize") pageSize: Int = 30
     ): ApiResponse<PagedResponseDto<PostResponseDto>>
+
+    @GET("api/stories/feed")
+    suspend fun getStoryFeed(@Query("page") page: Int = 1, @Query("pageSize") pageSize: Int = 20): ApiResponse<StoryFeedResponseDto>
+
+    @GET("api/stories/me")
+    suspend fun getMyStories(): ApiResponse<List<StoryResponseDto>>
+
+    @GET("api/users/{userId}/stories")
+    suspend fun getUserStories(@Path("userId") userId: String): ApiResponse<List<StoryResponseDto>>
+
+    @GET("api/stories/{storyId}")
+    suspend fun getStoryByIdV2(@Path("storyId") storyId: String): ApiResponse<StoryResponseDto>
+
+    @DELETE("api/stories/{storyId}")
+    suspend fun deleteStory(@Path("storyId") storyId: String): ApiResponse<Any?>
+
+    @GET("api/stories/{storyId}/views")
+    suspend fun getStoryViewers(@Path("storyId") storyId: String, @Query("page") page: Int = 1, @Query("pageSize") pageSize: Int = 20): ApiResponse<StoryViewersResponseDto>
+
+    @POST("api/stories")
+    suspend fun createStoryV2(@Body request: CreateStoryRequestDto): ApiResponse<StoryResponseDto>
+
+    @POST("api/stories/{storyId}/view")
+    suspend fun viewStoryV2(@Path("storyId") storyId: String): ApiResponse<StoryResponseDto>
+
+    @POST("api/stories/{storyId}/reaction")
+    suspend fun reactStoryV2(@Path("storyId") storyId: String, @Body request: ReactStoryRequestDto): ApiResponse<StoryResponseDto>
+
+    @POST("api/stories/{storyId}/reply")
+    suspend fun replyStoryV2(@Path("storyId") storyId: String, @Body request: ReplyStoryRequestDto): ApiResponse<StoryReplyResultResponseDto>
+
+    @GET("api/premium/plans")
+    suspend fun getPremiumPlans(): ApiResponse<List<SubscriptionPlanResponseDto>>
+
+    @GET("api/premium/me")
+    suspend fun getPremiumSummary(): ApiResponse<PremiumSummaryResponseDto>
+
+    @GET("api/premium/paywall")
+    suspend fun getPaywall(@Query("featureCode") featureCode: String): ApiResponse<PaywallResponseDto>
+
+    @POST("api/premium/mock/subscribe")
+    suspend fun mockSubscribe(@Body request: MockSubscribeRequestDto): ApiResponse<Any?>
+
+    @GET("api/events/{eventId}/organizer/premium")
+    suspend fun getEventOrganizerPremium(@Path("eventId") eventId: String): ApiResponse<EventOrganizerPremiumCapabilitiesResponseDto>
+
+    @GET("api/clubs/{clubId}/premium")
+    suspend fun getClubPremiumSummary(@Path("clubId") clubId: String): ApiResponse<ClubPremiumSummaryResponseDto>
 
     @GET("api/social/stories")
     suspend fun getStories(): ApiResponse<List<StoryResponseDto>>
@@ -333,6 +475,18 @@ interface VibeUpApiService {
 
     @GET("api/social/follow-requests")
     suspend fun getFollowRequests(): ApiResponse<List<FollowRequestResponseDto>>
+
+    @GET("api/social/follow-requests/sent")
+    suspend fun getSentFollowRequests(): ApiResponse<List<FollowRequestResponseDto>>
+
+    @DELETE("api/social/users/{userId}/follow-request")
+    suspend fun cancelFollowRequest(@Path("userId") userId: String): ApiResponse<RelationshipResponseDto>
+
+    @GET("api/social/users/{userId}/followers")
+    suspend fun getFollowers(@Path("userId") userId: String, @Query("page") page: Int = 1, @Query("pageSize") pageSize: Int = 20): ApiResponse<PagedResponseDto<SocialConnectionResponseDto>>
+
+    @GET("api/social/users/{userId}/following")
+    suspend fun getFollowing(@Path("userId") userId: String, @Query("page") page: Int = 1, @Query("pageSize") pageSize: Int = 20): ApiResponse<PagedResponseDto<SocialConnectionResponseDto>>
 
     @POST("api/social/follow-requests/{requestId}/accept")
     suspend fun acceptFollowRequest(@Path("requestId") requestId: String): ApiResponse<RelationshipResponseDto>
@@ -472,7 +626,9 @@ data class ApiResponse<T>(
     val success: Boolean,
     val message: String?,
     val data: T?,
-    val errors: List<String>? = null
+    val errors: List<String>? = null,
+    val errorCode: String? = null,
+    val paywall: PaywallResponseDto? = null
 )
 
 data class PagedResponseDto<T>(
@@ -576,7 +732,21 @@ data class UpdatePrivacySettingsRequestDto(
     val createdEventsVisibility: String,
     val showPastEvents: Boolean,
     val showActiveEvents: Boolean,
-    val messagePermission: String
+    val messagePermission: String,
+    val defaultPostVisibility: String = "Public",
+    val defaultStoryVisibility: String = "Public",
+    val showMutualEvents: Boolean = true,
+    val showOnlineStatus: Boolean = true,
+    val showReadReceipts: Boolean = true
+)
+
+data class SocialConnectionResponseDto(
+    val userId: String,
+    val fullName: String,
+    val username: String? = null,
+    val avatarUrl: String? = null,
+    val relationshipStatus: String = "None",
+    val canMessage: Boolean = false
 )
 
 data class CreateEventRequestDto(
@@ -639,6 +809,15 @@ data class SetVenueSlotAvailabilityRequestDto(
 
 data class CreateEventInvitationRequestDto(
     val invitedUserId: String,
+    val message: String? = null
+)
+
+data class CreateEventInvitesRequestDto(
+    val userIds: List<String>,
+    val message: String? = null
+)
+
+data class CreateEventShareLinkRequestDto(
     val message: String? = null
 )
 
@@ -757,11 +936,142 @@ data class UserResponseDto(
     val showPastEvents: Boolean? = null,
     val showActiveEvents: Boolean? = null,
     val messagePermission: String? = null,
+    val defaultPostVisibility: String? = null,
+    val defaultStoryVisibility: String? = null,
+    val showMutualEvents: Boolean? = null,
+    val showOnlineStatus: Boolean? = null,
+    val showReadReceipts: Boolean? = null,
     val relationshipStatus: String? = null,
     val canViewFullProfile: Boolean? = null,
+    val canViewProfile: Boolean? = null,
+    val canViewPosts: Boolean? = null,
+    val canViewStories: Boolean? = null,
+    val canViewJoinedEvents: Boolean? = null,
+    val canViewCreatedEvents: Boolean? = null,
     val canMessage: Boolean? = null,
+    val canSendMessage: Boolean? = null,
+    val isPrivate: Boolean? = null,
+    val isBlocked: Boolean? = null,
     val isBlockedByCurrentUser: Boolean? = null,
-    val hasBlockedCurrentUser: Boolean? = null
+    val hasBlockedCurrentUser: Boolean? = null,
+    val mutualFriendsCount: Int? = null,
+    val hasActiveStory: Boolean? = null,
+    val hasUnviewedStory: Boolean? = null,
+    val activeStoryCount: Int? = null,
+    val gamification: GamificationSummaryResponseDto? = null
+)
+
+data class ProfilePermissionsResponseDto(
+    val canViewProfile: Boolean? = null,
+    val canViewPosts: Boolean? = null,
+    val canViewStories: Boolean? = null,
+    val canViewJoinedEvents: Boolean? = null,
+    val canViewCreatedEvents: Boolean? = null,
+    val canViewFollowers: Boolean? = null,
+    val canViewFollowing: Boolean? = null,
+    val canViewMutualFriends: Boolean? = null,
+    val canViewBadges: Boolean? = null,
+    val canMessage: Boolean? = null,
+    val canFollow: Boolean? = null,
+    val canBlock: Boolean? = null,
+    val canReport: Boolean? = null
+)
+
+data class ProfileStatsResponseDto(
+    val followersCount: Int? = null,
+    val followingCount: Int? = null,
+    val friendsCount: Int? = null,
+    val postsCount: Int? = null,
+    val storiesCount: Int? = null,
+    val joinedEventsCount: Int? = null,
+    val createdEventsCount: Int? = null,
+    val clubsCount: Int? = null,
+    val badgesCount: Int? = null,
+    val activeEventsCount: Int? = null,
+    val pastEventsCount: Int? = null
+)
+
+data class ProfileMutualSummaryResponseDto(
+    val friendsCount: Int? = null,
+    val eventsCount: Int? = null,
+    val clubsCount: Int? = null,
+    val friendsPreview: List<UserMiniResponseDto>? = null
+)
+
+data class ProfileCompletionResponseDto(
+    val completionPercent: Int,
+    val missingFields: List<String>? = null,
+    val nextSuggestion: String? = null
+)
+
+data class ProfileDetailResponseDto(
+    val userId: String,
+    val username: String? = null,
+    val fullName: String,
+    val profileImageUrl: String? = null,
+    val coverImageUrl: String? = null,
+    val bio: String? = null,
+    val city: String? = null,
+    val district: String? = null,
+    val gender: String? = null,
+    val birthDate: String? = null,
+    val age: Int? = null,
+    val memberSince: String? = null,
+    val isPrivate: Boolean? = null,
+    val canViewProfile: Boolean? = null,
+    val relationshipStatus: String? = null,
+    val isFollowing: Boolean? = null,
+    val isFollower: Boolean? = null,
+    val isFriend: Boolean? = null,
+    val hasPendingFollowRequest: Boolean? = null,
+    val hasIncomingFollowRequest: Boolean? = null,
+    val isBlockedByMe: Boolean? = null,
+    val hasBlockedMe: Boolean? = null,
+    val message: String? = null,
+    val shareUrl: String? = null,
+    val trustScore: Int? = null,
+    val trustScoreLabel: String? = null,
+    val interests: List<String>? = null,
+    val activityPreferences: List<String>? = null,
+    val socialLinks: Map<String, String>? = null,
+    val permissions: ProfilePermissionsResponseDto? = null,
+    val stats: ProfileStatsResponseDto? = null,
+    val gamification: GamificationSummaryResponseDto? = null,
+    val mutual: ProfileMutualSummaryResponseDto? = null,
+    val profileCompletion: ProfileCompletionResponseDto? = null
+)
+
+data class ProfileEventsSectionResponseDto(
+    val upcomingJoined: List<EventListItemResponseDto>? = null,
+    val pastJoined: List<EventListItemResponseDto>? = null,
+    val created: List<EventListItemResponseDto>? = null
+)
+
+data class BadgeResponseDto(
+    val id: String,
+    val code: String,
+    val name: String,
+    val description: String,
+    val category: String,
+    val iconUrl: String? = null,
+    val color: String? = null,
+    val isEarned: Boolean? = null,
+    val earnedAt: String? = null,
+    val isSeen: Boolean? = null,
+    val isSecret: Boolean? = null
+)
+
+data class GamificationSummaryResponseDto(
+    val userId: String,
+    val totalXp: Int,
+    val level: Int,
+    val levelName: String,
+    val currentLevelMinXp: Int,
+    val nextLevelXp: Int? = null,
+    val progressToNextLevelPercent: Int,
+    val earnedBadgeCount: Int,
+    val unseenBadgeCount: Int,
+    val featuredBadges: List<BadgeResponseDto>? = null
 )
 
 data class AuthResponseDto(
@@ -806,7 +1116,9 @@ data class EventListItemResponseDto(
     val isJoinedByCurrentUser: Boolean,
     val waitlistCount: Int,
     val isInWaitlistByCurrentUser: Boolean,
-    val distanceKm: Double?
+    val distanceKm: Double?,
+    val isBoosted: Boolean = false,
+    val boostEndsAt: String? = null
 )
 
 data class EventDetailResponseDto(
@@ -833,7 +1145,11 @@ data class EventDetailResponseDto(
     val participants: List<EventParticipantResponseDto>,
     val waitlistCount: Int,
     val isInWaitlistByCurrentUser: Boolean,
-    val distanceKm: Double?
+    val distanceKm: Double?,
+    val friendsGoing: EventFriendGoingResponseDto? = null,
+    val canInviteFriends: Boolean? = null,
+    val canShare: Boolean? = null,
+    val myInviteStatus: String? = null
 )
 
 data class SportDetailsResponseDto(
@@ -985,13 +1301,48 @@ data class EventInvitationResponseDto(
     val id: String,
     val eventId: String,
     val eventTitle: String,
-    val invitedUserId: String,
-    val invitedUserName: String,
+    val eventCoverImageUrl: String? = null,
+    val eventStartsAt: String? = null,
+    val eventCity: String? = null,
+    val eventDistrict: String? = null,
+    val invitedUserId: String? = null,
+    val invitedUserName: String? = null,
+    val invitedUserAvatarUrl: String? = null,
     val invitedByUserId: String,
     val invitedByUserName: String,
+    val invitedByUsername: String? = null,
+    val invitedByAvatarUrl: String? = null,
+    val inviteType: String? = null,
     val message: String?,
     val status: String,
-    val createdAt: String
+    val shareUrl: String? = null,
+    val createdAt: String,
+    val expiresAt: String? = null
+)
+
+data class EventInviteBulkResponseDto(
+    val items: List<EventInvitationResponseDto>? = null,
+    val skippedUserIds: List<String>? = null
+)
+
+data class EventShareLinkResponseDto(
+    val shareUrl: String,
+    val deepLink: String,
+    val shareText: String,
+    val eventId: String,
+    val shareToken: String
+)
+
+data class UserMiniResponseDto(
+    val id: String,
+    val username: String? = null,
+    val fullName: String,
+    val profileImageUrl: String? = null
+)
+
+data class EventFriendGoingResponseDto(
+    val friendsCount: Int? = null,
+    val friends: List<UserMiniResponseDto>? = null
 )
 
 data class VenueOwnerDashboardResponseDto(
@@ -1167,14 +1518,20 @@ data class CreatePostCommentRequestDto(
 
 data class CreateStoryRequestDto(
     val type: String = "Text",
-    val text: String,
+    val text: String = "",
+    val textContent: String? = null,
+    val caption: String? = null,
     val mediaUrl: String? = null,
     val thumbnailUrl: String? = null,
-    val visibility: String = "Public"
+    val backgroundColor: String? = null,
+    val textColor: String? = null,
+    val fontStyle: String? = null,
+    val visibility: String = "Everyone"
 )
 
 data class ReactStoryRequestDto(
-    val type: String
+    val type: String = "Like",
+    val reactionType: String? = null
 )
 
 data class ReplyStoryRequestDto(
@@ -1247,16 +1604,142 @@ data class StoryResponseDto(
     val authorUserId: String,
     val authorFullName: String,
     val authorAvatarUrl: String?,
+    val authorUsername: String? = null,
     val type: String,
     val text: String,
+    val textContent: String? = null,
+    val caption: String? = null,
     val mediaUrl: String?,
     val thumbnailUrl: String?,
+    val backgroundColor: String? = null,
+    val textColor: String? = null,
+    val fontStyle: String? = null,
     val visibility: String,
     val viewCount: Int,
     val reactionCount: Int,
     val isViewedByCurrentUser: Boolean,
+    val canView: Boolean? = null,
+    val canReply: Boolean? = null,
+    val canReact: Boolean? = null,
+    val canDelete: Boolean? = null,
     val createdAt: String,
-    val expiresAt: String
+    val expiresAt: String,
+    val user: StoryUserSummaryResponseDto? = null
+)
+
+data class StoryUserSummaryResponseDto(
+    val id: String,
+    val username: String? = null,
+    val fullName: String,
+    val profileImageUrl: String? = null
+)
+
+data class StoryFeedItemResponseDto(
+    val user: StoryUserSummaryResponseDto,
+    val hasUnviewedStory: Boolean,
+    val storyCount: Int,
+    val latestStoryAt: String,
+    val stories: List<StoryResponseDto>
+)
+
+data class StoryFeedResponseDto(
+    val items: List<StoryFeedItemResponseDto>,
+    val page: Int,
+    val pageSize: Int,
+    val hasNext: Boolean
+)
+
+data class StoryViewerItemResponseDto(
+    val viewer: StoryUserSummaryResponseDto,
+    val viewedAt: String,
+    val reaction: String? = null
+)
+
+data class StoryViewersResponseDto(
+    val items: List<StoryViewerItemResponseDto>,
+    val viewCount: Int,
+    val page: Int,
+    val pageSize: Int,
+    val hasNext: Boolean
+)
+
+data class StoryReplyResultResponseDto(
+    val storyId: String,
+    val chatId: String,
+    val messageId: String,
+    val createdAt: String
+)
+
+data class SubscriptionPlanResponseDto(
+    val code: String,
+    val name: String,
+    val description: String? = null,
+    val priceMonthly: Double? = null,
+    val priceYearly: Double? = null,
+    val currency: String = "TRY",
+    val highlightedFeatures: List<String>? = null
+)
+
+data class CurrentSubscriptionResponseDto(
+    val code: String,
+    val name: String,
+    val status: String,
+    val startedAt: String,
+    val endsAt: String? = null
+)
+
+data class UsageCounterResponseDto(
+    val featureCode: String,
+    val used: Int,
+    val limit: Int? = null,
+    val period: String,
+    val remaining: Int? = null
+)
+
+data class PremiumSummaryResponseDto(
+    val currentPlan: CurrentSubscriptionResponseDto,
+    val availablePlans: List<SubscriptionPlanResponseDto>,
+    val usage: List<UsageCounterResponseDto>,
+    @field:EntitlementsJson val entitlements: EntitlementsMap? = null
+)
+
+data class ClubPremiumSummaryResponseDto(
+    val clubId: String,
+    val currentPlan: CurrentSubscriptionResponseDto? = null,
+    val usage: List<UsageCounterResponseDto> = emptyList(),
+    @field:EntitlementsJson val entitlements: EntitlementsMap? = null
+)
+
+data class PaywallResponseDto(
+    val featureCode: String,
+    val requiredPlan: String? = null,
+    val currentPlan: String,
+    val title: String,
+    val description: String,
+    val ctaText: String,
+    val used: Int? = null,
+    val limit: Int? = null,
+    val period: String? = null
+)
+
+data class MockSubscribeRequestDto(val planCode: String)
+
+data class EventOrganizerPremiumCapabilitiesResponseDto(
+    val qrCheckIn: Boolean,
+    val waitlistManagement: Boolean,
+    val advancedStats: Boolean,
+    val participantExport: Boolean,
+    val noShowAnalysis: Boolean,
+    val bulkInvite: Boolean,
+    val bulkAnnouncement: Boolean,
+    val aiEventAssistant: Boolean,
+    val eventBoost: Boolean,
+    val maxParticipantsLimit: Int,
+    val monthlyEventCreateLimit: Int,
+    val monthlyEventCreateUsed: Int,
+    val isBoosted: Boolean,
+    val boostEndsAt: String? = null,
+    val currentPlanCode: String
 )
 
 data class ClubResponseDto(
@@ -1314,11 +1797,148 @@ fun UserResponseDto.toDomain() = User(
     showPastEvents = showPastEvents ?: true,
     showActiveEvents = showActiveEvents ?: true,
     messagePermission = messagePermission ?: "Everyone",
+    defaultPostVisibility = defaultPostVisibility ?: "Public",
+    defaultStoryVisibility = defaultStoryVisibility ?: "Public",
+    showMutualEvents = showMutualEvents ?: true,
+    showOnlineStatus = showOnlineStatus ?: true,
+    showReadReceipts = showReadReceipts ?: true,
     relationshipStatus = relationshipStatus ?: "None",
     canViewFullProfile = canViewFullProfile ?: true,
-    canMessage = canMessage ?: false,
+    canViewProfile = canViewProfile ?: canViewFullProfile ?: true,
+    canViewPosts = canViewPosts ?: true,
+    canViewStories = canViewStories ?: true,
+    canViewJoinedEvents = canViewJoinedEvents ?: true,
+    canViewCreatedEvents = canViewCreatedEvents ?: true,
+    canMessage = canMessage ?: canSendMessage ?: false,
+    canSendMessage = canSendMessage ?: canMessage ?: false,
+    isPrivate = isPrivate ?: false,
+    isBlocked = isBlocked ?: false,
     isBlockedByCurrentUser = isBlockedByCurrentUser ?: false,
-    hasBlockedCurrentUser = hasBlockedCurrentUser ?: false
+    hasBlockedCurrentUser = hasBlockedCurrentUser ?: false,
+    mutualFriendsCount = mutualFriendsCount ?: 0,
+    hasActiveStory = hasActiveStory ?: false,
+    hasUnviewedStory = hasUnviewedStory ?: false,
+    activeStoryCount = activeStoryCount ?: 0,
+    gamification = gamification?.toDomain()
+)
+
+fun BadgeResponseDto.toDomain() = Badge(
+    id = id,
+    code = code,
+    name = name,
+    description = description,
+    category = category,
+    iconUrl = iconUrl,
+    color = color,
+    isEarned = isEarned ?: false,
+    earnedAt = earnedAt,
+    isSeen = isSeen ?: true,
+    isSecret = isSecret ?: false
+)
+
+fun ProfilePermissionsResponseDto.toDomain() = ProfilePermissions(
+    canViewProfile = canViewProfile ?: true,
+    canViewPosts = canViewPosts ?: true,
+    canViewStories = canViewStories ?: true,
+    canViewJoinedEvents = canViewJoinedEvents ?: true,
+    canViewCreatedEvents = canViewCreatedEvents ?: true,
+    canViewFollowers = canViewFollowers ?: true,
+    canViewFollowing = canViewFollowing ?: true,
+    canViewMutualFriends = canViewMutualFriends ?: false,
+    canViewBadges = canViewBadges ?: true,
+    canMessage = canMessage ?: false,
+    canFollow = canFollow ?: true,
+    canBlock = canBlock ?: true,
+    canReport = canReport ?: true
+)
+
+fun ProfileStatsResponseDto.toDomain() = ProfileStats(
+    followersCount = followersCount ?: 0,
+    followingCount = followingCount ?: 0,
+    friendsCount = friendsCount ?: 0,
+    postsCount = postsCount ?: 0,
+    storiesCount = storiesCount ?: 0,
+    joinedEventsCount = joinedEventsCount ?: 0,
+    createdEventsCount = createdEventsCount ?: 0,
+    clubsCount = clubsCount ?: 0,
+    badgesCount = badgesCount ?: 0,
+    activeEventsCount = activeEventsCount ?: 0,
+    pastEventsCount = pastEventsCount ?: 0
+)
+
+fun UserMiniResponseDto.toProfileUserMini() = ProfileUserMini(
+    id = id,
+    username = username.orEmpty(),
+    fullName = fullName,
+    profileImageUrl = ApiConfig.resolveMediaUrl(profileImageUrl)
+)
+
+fun ProfileMutualSummaryResponseDto.toDomain() = ProfileMutualSummary(
+    friendsCount = friendsCount ?: 0,
+    eventsCount = eventsCount ?: 0,
+    clubsCount = clubsCount ?: 0,
+    friendsPreview = friendsPreview.orEmpty().map { it.toProfileUserMini() }
+)
+
+fun ProfileCompletionResponseDto.toDomain() = ProfileCompletionInfo(
+    completionPercent = completionPercent,
+    missingFields = missingFields.orEmpty(),
+    nextSuggestion = nextSuggestion
+)
+
+fun ProfileDetailResponseDto.toDomain() = ProfileDetail(
+    userId = userId,
+    username = username.orEmpty(),
+    fullName = fullName,
+    profileImageUrl = ApiConfig.resolveMediaUrl(profileImageUrl),
+    coverImageUrl = ApiConfig.resolveMediaUrl(coverImageUrl),
+    bio = bio.orEmpty(),
+    city = city.orEmpty(),
+    district = district.orEmpty(),
+    gender = gender.orEmpty(),
+    memberSince = memberSince.orEmpty(),
+    age = age,
+    isPrivate = isPrivate ?: false,
+    canViewProfile = canViewProfile ?: true,
+    relationshipStatus = relationshipStatus ?: "None",
+    isFollowing = isFollowing ?: false,
+    isFollower = isFollower ?: false,
+    isFriend = isFriend ?: false,
+    hasPendingFollowRequest = hasPendingFollowRequest ?: false,
+    hasIncomingFollowRequest = hasIncomingFollowRequest ?: false,
+    isBlockedByCurrentUser = isBlockedByMe ?: false,
+    hasBlockedCurrentUser = hasBlockedMe ?: false,
+    message = message,
+    shareUrl = shareUrl,
+    trustScore = trustScore ?: 0,
+    trustScoreLabel = trustScoreLabel,
+    interests = interests.orEmpty(),
+    activityPreferences = activityPreferences.orEmpty(),
+    socialLinks = socialLinks.orEmpty(),
+    permissions = permissions?.toDomain() ?: ProfilePermissions(),
+    stats = stats?.toDomain() ?: ProfileStats(),
+    gamification = gamification?.toDomain(),
+    mutual = mutual?.toDomain() ?: ProfileMutualSummary(),
+    profileCompletion = profileCompletion?.toDomain()
+)
+
+fun ProfileEventsSectionResponseDto.toDomain() = ProfileEventsSection(
+    upcomingJoined = upcomingJoined.orEmpty().map { it.toDomain() },
+    pastJoined = pastJoined.orEmpty().map { it.toDomain() },
+    created = created.orEmpty().map { it.toDomain() }
+)
+
+fun GamificationSummaryResponseDto.toDomain() = GamificationSummary(
+    userId = userId,
+    totalXp = totalXp,
+    level = level,
+    levelName = levelName,
+    currentLevelMinXp = currentLevelMinXp,
+    nextLevelXp = nextLevelXp,
+    progressToNextLevelPercent = progressToNextLevelPercent,
+    earnedBadgeCount = earnedBadgeCount,
+    unseenBadgeCount = unseenBadgeCount,
+    featuredBadges = featuredBadges.orEmpty().map { it.toDomain() }
 )
 
 fun User.toUpdateProfileRequest() = UpdateProfileRequestDto(
@@ -1336,11 +1956,20 @@ fun User.toUpdateProfileRequest() = UpdateProfileRequestDto(
     messagePermission = messagePermission
 )
 
+fun CategoryResponseDto.toDomain() = EventCategory(
+    id = id,
+    name = name.toUiCategoryName(),
+    slug = slug,
+    type = type,
+    iconName = iconName
+)
+
 fun EventListItemResponseDto.toDomain() = Event(
     id = id,
     title = title,
     description = "",
     category = categoryName.toUiCategoryName(),
+    categoryIconName = categoryIconName,
     organizerId = "",
     organizerName = organizerName,
     organizerRating = organizerRating ?: 0.0,
@@ -1363,7 +1992,9 @@ fun EventListItemResponseDto.toDomain() = Event(
     waitlistCount = waitlistCount,
     isInWaitlistByCurrentUser = isInWaitlistByCurrentUser,
     distanceKm = distanceKm,
-    imageUrl = ApiConfig.resolveMediaUrl(coverImageUrl)
+    imageUrl = ApiConfig.resolveMediaUrl(coverImageUrl),
+    isBoosted = isBoosted,
+    boostEndsAt = boostEndsAt?.toDisplayDateTime()
 )
 
 fun EventDetailResponseDto.toDomain() = Event(
@@ -1371,6 +2002,7 @@ fun EventDetailResponseDto.toDomain() = Event(
     title = title,
     description = description,
     category = category.name.toUiCategoryName(),
+    categoryIconName = category.iconName,
     organizerId = organizer.id,
     organizerName = organizer.fullName,
     organizerRating = organizer.rating ?: 0.0,
@@ -1393,6 +2025,10 @@ fun EventDetailResponseDto.toDomain() = Event(
     waitlistCount = waitlistCount,
     isInWaitlistByCurrentUser = isInWaitlistByCurrentUser,
     distanceKm = distanceKm,
+    friendsGoing = friendsGoing?.toDomain() ?: EventFriendsGoing(),
+    canInviteFriends = canInviteFriends ?: false,
+    canShare = canShare ?: false,
+    myInviteStatus = myInviteStatus,
     imageUrl = ApiConfig.resolveMediaUrl(coverImageUrl)
 )
 
@@ -1583,13 +2219,43 @@ fun EventInvitationResponseDto.toDomain() = EventInvitation(
     id = id,
     eventId = eventId,
     eventTitle = eventTitle,
+    eventCoverImageUrl = ApiConfig.resolveNullableMediaUrl(eventCoverImageUrl),
+    eventStartsAt = eventStartsAt?.toDisplayDateTime().orEmpty(),
+    eventCity = eventCity.orEmpty(),
+    eventDistrict = eventDistrict.orEmpty(),
     invitedUserId = invitedUserId,
     invitedUserName = invitedUserName,
+    invitedUserAvatarUrl = ApiConfig.resolveNullableMediaUrl(invitedUserAvatarUrl),
     invitedByUserId = invitedByUserId,
     invitedByUserName = invitedByUserName,
+    invitedByUsername = invitedByUsername.orEmpty(),
+    invitedByAvatarUrl = ApiConfig.resolveNullableMediaUrl(invitedByAvatarUrl),
+    inviteType = inviteType ?: "InAppUserInvite",
     message = message,
     status = status,
-    createdAt = createdAt.toDisplayDateTime()
+    shareUrl = shareUrl,
+    createdAt = createdAt.toDisplayDateTime(),
+    expiresAt = expiresAt?.toDisplayDateTime()
+)
+
+fun EventShareLinkResponseDto.toDomain() = EventShareLink(
+    shareUrl = shareUrl,
+    deepLink = deepLink,
+    shareText = shareText,
+    eventId = eventId,
+    shareToken = shareToken
+)
+
+fun EventFriendGoingResponseDto.toDomain() = EventFriendsGoing(
+    friendsCount = friendsCount ?: 0,
+    friends = friends.orEmpty().map { it.toDomain() }
+)
+
+fun UserMiniResponseDto.toDomain() = EventFriend(
+    id = id,
+    username = username.orEmpty(),
+    fullName = fullName,
+    profileImageUrl = ApiConfig.resolveNullableMediaUrl(profileImageUrl)
 )
 
 fun VenueOwnerDashboardResponseDto.toDomain() = VenueOwnerDashboard(
@@ -1734,16 +2400,116 @@ fun StoryResponseDto.toDomain() = Story(
     id = id,
     authorUserId = authorUserId,
     authorFullName = authorFullName,
-    authorAvatarUrl = ApiConfig.resolveNullableMediaUrl(authorAvatarUrl),
+    authorAvatarUrl = ApiConfig.resolveNullableMediaUrl(authorAvatarUrl ?: user?.profileImageUrl),
+    authorUsername = authorUsername ?: user?.username,
     type = type,
     text = text,
+    textContent = textContent ?: text,
+    caption = caption,
     mediaUrl = ApiConfig.resolveNullableMediaUrl(mediaUrl),
     thumbnailUrl = ApiConfig.resolveNullableMediaUrl(thumbnailUrl),
+    backgroundColor = backgroundColor,
+    textColor = textColor,
+    fontStyle = fontStyle,
+    visibility = visibility,
     viewCount = viewCount,
     reactionCount = reactionCount,
     isViewedByCurrentUser = isViewedByCurrentUser,
+    canView = canView ?: true,
+    canReply = canReply ?: false,
+    canReact = canReact ?: false,
+    canDelete = canDelete ?: false,
     createdAt = createdAt.toDisplayDateTime(),
     expiresAt = expiresAt.toDisplayDateTime()
+)
+
+fun StoryFeedItemResponseDto.toDomain() = StoryFeedGroup(
+    userId = user.id,
+    username = user.username.orEmpty(),
+    fullName = user.fullName,
+    profileImageUrl = ApiConfig.resolveNullableMediaUrl(user.profileImageUrl),
+    hasUnviewedStory = hasUnviewedStory,
+    storyCount = storyCount,
+    stories = stories.map { it.toDomain() }
+)
+
+fun StoryViewerItemResponseDto.toDomain() = StoryViewerItem(
+    userId = viewer.id,
+    fullName = viewer.fullName,
+    username = viewer.username,
+    profileImageUrl = ApiConfig.resolveNullableMediaUrl(viewer.profileImageUrl),
+    viewedAt = viewedAt.toDisplayDateTime(),
+    reaction = reaction
+)
+
+fun PremiumSummaryResponseDto.toDomain() = PremiumSummary(
+    currentPlan = currentPlan.toDomain(),
+    availablePlans = availablePlans.map { it.toDomain() },
+    usage = usage.map { it.toDomain() },
+    entitlements = entitlements.orEmpty()
+)
+
+fun ClubPremiumSummaryResponseDto.toDomain() = com.example.domain.model.ClubPremiumSummary(
+    clubId = clubId,
+    currentPlan = currentPlan?.toDomain(),
+    usage = usage.map { it.toDomain() },
+    entitlements = entitlements.orEmpty()
+)
+
+fun CurrentSubscriptionResponseDto.toDomain() = CurrentPremiumPlan(
+    code = code,
+    name = name,
+    status = status,
+    startedAt = startedAt,
+    endsAt = endsAt
+)
+
+fun SubscriptionPlanResponseDto.toDomain() = PremiumPlan(
+    code = code,
+    name = name,
+    description = description,
+    priceMonthly = priceMonthly,
+    priceYearly = priceYearly,
+    currency = currency,
+    highlightedFeatures = highlightedFeatures.orEmpty()
+)
+
+fun UsageCounterResponseDto.toDomain() = PremiumUsageItem(
+    featureCode = featureCode,
+    used = used,
+    limit = limit,
+    period = period,
+    remaining = remaining
+)
+
+fun PaywallResponseDto.toDomain() = PaywallInfo(
+    featureCode = featureCode,
+    requiredPlan = requiredPlan,
+    currentPlan = currentPlan,
+    title = title,
+    description = description,
+    ctaText = ctaText,
+    used = used,
+    limit = limit,
+    period = period
+)
+
+fun EventOrganizerPremiumCapabilitiesResponseDto.toDomain() = EventOrganizerPremiumCapabilities(
+    qrCheckIn = qrCheckIn,
+    waitlistManagement = waitlistManagement,
+    advancedStats = advancedStats,
+    participantExport = participantExport,
+    noShowAnalysis = noShowAnalysis,
+    bulkInvite = bulkInvite,
+    bulkAnnouncement = bulkAnnouncement,
+    aiEventAssistant = aiEventAssistant,
+    eventBoost = eventBoost,
+    maxParticipantsLimit = maxParticipantsLimit,
+    monthlyEventCreateLimit = monthlyEventCreateLimit,
+    monthlyEventCreateUsed = monthlyEventCreateUsed,
+    isBoosted = isBoosted,
+    boostEndsAt = boostEndsAt,
+    currentPlanCode = currentPlanCode
 )
 
 fun PostCommentResponseDto.toDomain() = PostComment(

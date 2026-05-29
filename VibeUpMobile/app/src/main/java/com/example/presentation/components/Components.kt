@@ -86,21 +86,11 @@ fun ErrorState(
 @Composable
 fun CategoryIcon(
     category: String,
+    iconName: String? = null,
     modifier: Modifier = Modifier,
     tint: Color = MaterialTheme.colorScheme.primary
 ) {
-    val icon = when (category.lowercase().trim()) {
-        "futbol" -> Icons.Default.SportsSoccer
-        "voleybol" -> Icons.Default.SportsVolleyball
-        "basketbol" -> Icons.Default.SportsBasketball
-        "tenis" -> Icons.Default.SportsTennis
-        "masa tenisi" -> Icons.Default.SportsKabaddi // alternative icon representation
-        "sinema" -> Icons.Default.Movie
-        "kahve" -> Icons.Default.Coffee
-        "date" -> Icons.Default.Favorite
-        "yürüyüş" -> Icons.Default.DirectionsWalk
-        else -> Icons.Default.Event
-    }
+    val icon = resolveCategoryIcon(iconName, category)
     Icon(
         imageVector = icon,
         contentDescription = "$category İkonu",

@@ -38,12 +38,18 @@ public sealed class GlobalExceptionMiddleware
             BusinessException ex => (HttpStatusCode.BadRequest, ex.Message, Array.Empty<string>()),
             UnauthorizedException ex => (HttpStatusCode.Unauthorized, ex.Message, Array.Empty<string>()),
             ForbiddenException ex => (HttpStatusCode.Forbidden, ex.Message, Array.Empty<string>()),
+            PremiumException ex => (HttpStatusCode.Forbidden, ex.Message, Array.Empty<string>()),
             NotFoundException ex => (HttpStatusCode.NotFound, ex.Message, Array.Empty<string>()),
             _ => (HttpStatusCode.InternalServerError, "Sunucu hatasi", _environment.IsDevelopment() ? new[] { exception.Message } : Array.Empty<string>())
         };
 
         context.Response.StatusCode = (int)statusCode;
         context.Response.ContentType = "application/json";
+        if (exception is PremiumException premiumEx)
+        {
+            return context.Response.WriteAsJsonAsync(ApiResponse<object?>.Fail(premiumEx.Message, errors, premiumEx.ErrorCode, premiumEx.Paywall));
+        }
+
         return context.Response.WriteAsJsonAsync(ApiResponse<object?>.Fail(message, errors));
     }
 }

@@ -41,6 +41,11 @@ public sealed class User : AuditableEntity
     public bool ShowPastEvents { get; set; } = true;
     public bool ShowActiveEvents { get; set; } = true;
     public MessagePermission MessagePermission { get; set; } = MessagePermission.Everyone;
+    public SocialVisibility DefaultPostVisibility { get; set; } = SocialVisibility.Public;
+    public SocialVisibility DefaultStoryVisibility { get; set; } = SocialVisibility.Public;
+    public bool ShowMutualEvents { get; set; } = true;
+    public bool ShowOnlineStatus { get; set; } = true;
+    public bool ShowReadReceipts { get; set; } = true;
 
     public ICollection<RefreshToken> RefreshTokens { get; set; } = new List<RefreshToken>();
 }

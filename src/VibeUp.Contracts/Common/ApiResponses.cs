@@ -1,11 +1,15 @@
 namespace VibeUp.Contracts.Common;
 
+using VibeUp.Contracts.Responses;
+
 public class ApiResponse<T>
 {
     public bool Success { get; set; }
     public string Message { get; set; } = string.Empty;
     public T? Data { get; set; }
     public IReadOnlyCollection<string>? Errors { get; set; }
+    public string? ErrorCode { get; set; }
+    public PaywallResponse? Paywall { get; set; }
 
     public static ApiResponse<T> Ok(T data, string message) => new()
     {
@@ -14,12 +18,14 @@ public class ApiResponse<T>
         Data = data
     };
 
-    public static ApiResponse<T> Fail(string message, IReadOnlyCollection<string>? errors = null) => new()
+    public static ApiResponse<T> Fail(string message, IReadOnlyCollection<string>? errors = null, string? errorCode = null, PaywallResponse? paywall = null) => new()
     {
         Success = false,
         Message = message,
         Errors = errors,
-        Data = default
+        Data = default,
+        ErrorCode = errorCode,
+        Paywall = paywall
     };
 }
 

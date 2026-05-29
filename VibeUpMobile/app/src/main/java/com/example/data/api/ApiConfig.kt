@@ -1,10 +1,13 @@
 package com.example.data.api
 
-object ApiConfig {
-    private const val LOCAL_REVERSE_BASE_URL = "http://127.0.0.1:5023/"
+import com.example.BuildConfig
 
+object ApiConfig {
     val BASE_URL: String
-        get() = LOCAL_REVERSE_BASE_URL
+        get() {
+            val value = BuildConfig.API_BASE_URL.trim()
+            return if (value.endsWith("/")) value else "$value/"
+        }
 
     val CHAT_HUB_URL: String
         get() = BASE_URL.trimEnd('/') + "/hubs/chat"

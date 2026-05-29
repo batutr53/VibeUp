@@ -1,3 +1,4 @@
+using VibeUp.Application.Common.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using VibeUp.Application.Abstractions;
@@ -40,6 +41,22 @@ public sealed class SocialController : BaseApiController
     [HttpGet("follow-requests")]
     public async Task<ActionResult<ApiResponse<IReadOnlyCollection<FollowRequestResponse>>>> FollowRequests(CancellationToken cancellationToken)
         => OkResponse(await _socialService.GetPendingFollowRequestsAsync(cancellationToken), "Takip istekleri getirildi");
+
+    [HttpGet("follow-requests/sent")]
+    public async Task<ActionResult<ApiResponse<IReadOnlyCollection<FollowRequestResponse>>>> SentFollowRequests(CancellationToken cancellationToken)
+        => OkResponse(await _socialService.GetSentFollowRequestsAsync(cancellationToken), "Gonderilen takip istekleri getirildi");
+
+    [HttpDelete("users/{userId:guid}/follow-request")]
+    public async Task<ActionResult<ApiResponse<RelationshipResponse>>> CancelFollowRequest(Guid userId, CancellationToken cancellationToken)
+        => OkResponse(await _socialService.CancelFollowRequestAsync(userId, cancellationToken), "Takip istegi iptal edildi");
+
+    [HttpGet("users/{userId:guid}/followers")]
+    public async Task<ActionResult<ApiResponse<PagedResult<SocialConnectionResponse>>>> Followers(Guid userId, [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken cancellationToken = default)
+        => OkResponse(await _socialService.GetFollowersAsync(userId, page, pageSize, cancellationToken), "Takipciler getirildi");
+
+    [HttpGet("users/{userId:guid}/following")]
+    public async Task<ActionResult<ApiResponse<PagedResult<SocialConnectionResponse>>>> Following(Guid userId, [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken cancellationToken = default)
+        => OkResponse(await _socialService.GetFollowingAsync(userId, page, pageSize, cancellationToken), "Takip edilenler getirildi");
 
     [HttpPost("follow-requests/{requestId:guid}/accept")]
     public async Task<ActionResult<ApiResponse<RelationshipResponse>>> AcceptFollow(Guid requestId, CancellationToken cancellationToken)

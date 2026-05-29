@@ -24,6 +24,11 @@ public sealed class UpdatePrivacySettingsRequest
     public bool ShowPastEvents { get; set; } = true;
     public bool ShowActiveEvents { get; set; } = true;
     public string MessagePermission { get; set; } = "Everyone";
+    public string DefaultPostVisibility { get; set; } = "Public";
+    public string DefaultStoryVisibility { get; set; } = "Public";
+    public bool ShowMutualEvents { get; set; } = true;
+    public bool ShowOnlineStatus { get; set; } = true;
+    public bool ShowReadReceipts { get; set; } = true;
 }
 
 public sealed class UpdateBasicProfileRequest

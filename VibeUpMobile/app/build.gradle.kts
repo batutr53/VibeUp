@@ -15,10 +15,13 @@ android {
     applicationId = "com.aistudio.vibeup.vixzpa"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = 2
+    versionName = "1.1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    // PC LAN IP — telefon/emulator ayni Wi-Fi'da API'ye erisir.
+    buildConfigField("String", "API_BASE_URL", "\"http://192.168.1.12:5023/\"")
   }
 
   signingConfigs {

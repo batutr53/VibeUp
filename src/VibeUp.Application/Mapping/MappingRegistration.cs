@@ -18,6 +18,8 @@ public static class MappingRegistration
             .Map(dest => dest.Role, src => src.Role.ToString());
         config.NewConfig<Category, CategoryResponse>()
             .Map(dest => dest.Type, src => src.Type.ToString());
+        config.NewConfig<Category, AdminCategoryResponse>()
+            .Map(dest => dest.Type, src => src.Type.ToString());
         config.NewConfig<Review, ReviewResponse>()
             .Map(dest => dest.ReviewerName, src => src.ReviewerUser.FullName);
         config.NewConfig<Complaint, ComplaintResponse>()

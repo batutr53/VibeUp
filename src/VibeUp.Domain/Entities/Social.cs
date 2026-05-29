@@ -102,12 +102,42 @@ public sealed class Story : AuditableEntity
     public Guid AuthorUserId { get; set; }
     public SocialMediaType Type { get; set; }
     public string Text { get; set; } = string.Empty;
+    public string? Caption { get; set; }
     public string? MediaUrl { get; set; }
     public string? ThumbnailUrl { get; set; }
+    public string? BackgroundColor { get; set; }
+    public string? TextColor { get; set; }
+    public string? FontStyle { get; set; }
     public SocialVisibility Visibility { get; set; } = SocialVisibility.Public;
+    public int? DurationSeconds { get; set; }
     public DateTime ExpiresAt { get; set; }
+    public bool IsActive { get; set; } = true;
 
     public User AuthorUser { get; set; } = null!;
+    public ICollection<StoryCustomViewer> CustomViewers { get; set; } = new List<StoryCustomViewer>();
+}
+
+public sealed class StoryCustomViewer : AuditableEntity
+{
+    public Guid StoryId { get; set; }
+    public Guid ViewerUserId { get; set; }
+
+    public Story Story { get; set; } = null!;
+    public User ViewerUser { get; set; } = null!;
+}
+
+public sealed class StoryReply : AuditableEntity
+{
+    public Guid StoryId { get; set; }
+    public Guid SenderUserId { get; set; }
+    public Guid OwnerUserId { get; set; }
+    public string Message { get; set; } = string.Empty;
+    public Guid? ChatRoomId { get; set; }
+    public Guid? ChatMessageId { get; set; }
+
+    public Story Story { get; set; } = null!;
+    public User SenderUser { get; set; } = null!;
+    public User OwnerUser { get; set; } = null!;
 }
 
 public sealed class StoryView : AuditableEntity
@@ -125,6 +155,7 @@ public sealed class StoryReaction : AuditableEntity
     public Guid StoryId { get; set; }
     public Guid UserId { get; set; }
     public StoryReactionType Type { get; set; }
+    public string? ReactionEmoji { get; set; }
 
     public Story Story { get; set; } = null!;
     public User User { get; set; } = null!;

@@ -9,8 +9,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.responsiveButtonHeight
 
 @Composable
 fun AppSecondaryButton(
@@ -32,7 +34,7 @@ fun AppSecondaryButton(
         ),
         modifier = modifier
             .then(if (fullWidth) Modifier.fillMaxWidth() else Modifier)
-            .height(56.dp)
+            .height(responsiveButtonHeight())
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -51,7 +53,9 @@ fun AppSecondaryButton(
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontWeight = FontWeight.Bold,
                     fontSize = 16.sp
-                )
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

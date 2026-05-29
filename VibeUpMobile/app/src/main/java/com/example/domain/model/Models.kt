@@ -39,11 +39,180 @@ data class User(
     val showPastEvents: Boolean = true,
     val showActiveEvents: Boolean = true,
     val messagePermission: String = "Everyone",
+    val defaultPostVisibility: String = "Public",
+    val defaultStoryVisibility: String = "Public",
+    val showMutualEvents: Boolean = true,
+    val showOnlineStatus: Boolean = true,
+    val showReadReceipts: Boolean = true,
     val relationshipStatus: String = "None",
     val canViewFullProfile: Boolean = true,
+    val canViewProfile: Boolean = true,
+    val canViewPosts: Boolean = true,
+    val canViewStories: Boolean = true,
+    val canViewJoinedEvents: Boolean = true,
+    val canViewCreatedEvents: Boolean = true,
     val canMessage: Boolean = false,
+    val canSendMessage: Boolean = false,
+    val isPrivate: Boolean = false,
+    val isBlocked: Boolean = false,
     val isBlockedByCurrentUser: Boolean = false,
-    val hasBlockedCurrentUser: Boolean = false
+    val hasBlockedCurrentUser: Boolean = false,
+    val mutualFriendsCount: Int = 0,
+    val hasActiveStory: Boolean = false,
+    val hasUnviewedStory: Boolean = false,
+    val activeStoryCount: Int = 0,
+    val gamification: GamificationSummary? = null
+)
+
+data class ProfilePermissions(
+    val canViewProfile: Boolean = true,
+    val canViewPosts: Boolean = true,
+    val canViewStories: Boolean = true,
+    val canViewJoinedEvents: Boolean = true,
+    val canViewCreatedEvents: Boolean = true,
+    val canViewFollowers: Boolean = true,
+    val canViewFollowing: Boolean = true,
+    val canViewMutualFriends: Boolean = false,
+    val canViewBadges: Boolean = true,
+    val canMessage: Boolean = false,
+    val canFollow: Boolean = true,
+    val canBlock: Boolean = true,
+    val canReport: Boolean = true
+)
+
+data class ProfileStats(
+    val followersCount: Int = 0,
+    val followingCount: Int = 0,
+    val friendsCount: Int = 0,
+    val postsCount: Int = 0,
+    val storiesCount: Int = 0,
+    val joinedEventsCount: Int = 0,
+    val createdEventsCount: Int = 0,
+    val clubsCount: Int = 0,
+    val badgesCount: Int = 0,
+    val activeEventsCount: Int = 0,
+    val pastEventsCount: Int = 0
+)
+
+data class ProfileMutualSummary(
+    val friendsCount: Int = 0,
+    val eventsCount: Int = 0,
+    val clubsCount: Int = 0,
+    val friendsPreview: List<ProfileUserMini> = emptyList()
+)
+
+data class ProfileUserMini(
+    val id: String,
+    val username: String = "",
+    val fullName: String,
+    val profileImageUrl: String? = null
+)
+
+data class ProfileCompletionInfo(
+    val completionPercent: Int,
+    val missingFields: List<String> = emptyList(),
+    val nextSuggestion: String? = null
+)
+
+data class ProfileDetail(
+    val userId: String,
+    val username: String = "",
+    val fullName: String,
+    val profileImageUrl: String = "",
+    val coverImageUrl: String = "",
+    val bio: String = "",
+    val city: String = "",
+    val district: String = "",
+    val gender: String = "",
+    val memberSince: String = "",
+    val age: Int? = null,
+    val isPrivate: Boolean = false,
+    val canViewProfile: Boolean = true,
+    val relationshipStatus: String = "None",
+    val isFollowing: Boolean = false,
+    val isFollower: Boolean = false,
+    val isFriend: Boolean = false,
+    val hasPendingFollowRequest: Boolean = false,
+    val hasIncomingFollowRequest: Boolean = false,
+    val isBlockedByCurrentUser: Boolean = false,
+    val hasBlockedCurrentUser: Boolean = false,
+    val message: String? = null,
+    val shareUrl: String? = null,
+    val trustScore: Int = 0,
+    val trustScoreLabel: String? = null,
+    val interests: List<String> = emptyList(),
+    val activityPreferences: List<String> = emptyList(),
+    val socialLinks: Map<String, String> = emptyMap(),
+    val permissions: ProfilePermissions = ProfilePermissions(),
+    val stats: ProfileStats = ProfileStats(),
+    val gamification: GamificationSummary? = null,
+    val mutual: ProfileMutualSummary = ProfileMutualSummary(),
+    val profileCompletion: ProfileCompletionInfo? = null
+) {
+    fun toUser(): User = User(
+        id = userId,
+        fullName = fullName,
+        username = username,
+        email = "",
+        phone = "",
+        avatarUrl = profileImageUrl,
+        coverImageUrl = coverImageUrl,
+        bio = bio,
+        city = city,
+        district = district,
+        gender = gender,
+        interests = interests,
+        activityPreferences = activityPreferences,
+        socialLinks = socialLinks,
+        trustScore = trustScore,
+        rating = 0.0,
+        joinedEventCount = stats.joinedEventsCount,
+        createdEventCount = stats.createdEventsCount,
+        followerCount = stats.followersCount,
+        followingCount = stats.followingCount,
+        friendCount = stats.friendsCount,
+        postCount = stats.postsCount,
+        storyCount = stats.storiesCount,
+        relationshipStatus = relationshipStatus,
+        canViewFullProfile = canViewProfile,
+        canMessage = permissions.canMessage,
+        isBlockedByCurrentUser = isBlockedByCurrentUser,
+        hasBlockedCurrentUser = hasBlockedCurrentUser,
+        gamification = gamification
+    )
+}
+
+data class ProfileEventsSection(
+    val upcomingJoined: List<Event> = emptyList(),
+    val pastJoined: List<Event> = emptyList(),
+    val created: List<Event> = emptyList()
+)
+
+data class Badge(
+    val id: String,
+    val code: String,
+    val name: String,
+    val description: String,
+    val category: String,
+    val iconUrl: String? = null,
+    val color: String? = null,
+    val isEarned: Boolean = false,
+    val earnedAt: String? = null,
+    val isSeen: Boolean = true,
+    val isSecret: Boolean = false
+)
+
+data class GamificationSummary(
+    val userId: String,
+    val totalXp: Int,
+    val level: Int,
+    val levelName: String,
+    val currentLevelMinXp: Int,
+    val nextLevelXp: Int?,
+    val progressToNextLevelPercent: Int,
+    val earnedBadgeCount: Int,
+    val unseenBadgeCount: Int,
+    val featuredBadges: List<Badge> = emptyList()
 )
 
 data class SocialPostMedia(
@@ -105,15 +274,45 @@ data class Story(
     val authorUserId: String,
     val authorFullName: String,
     val authorAvatarUrl: String? = null,
+    val authorUsername: String? = null,
     val type: String,
     val text: String,
+    val textContent: String = "",
+    val caption: String? = null,
     val mediaUrl: String? = null,
     val thumbnailUrl: String? = null,
+    val backgroundColor: String? = null,
+    val textColor: String? = null,
+    val fontStyle: String? = null,
+    val visibility: String = "Everyone",
     val viewCount: Int,
     val reactionCount: Int,
     val isViewedByCurrentUser: Boolean,
+    val canView: Boolean = true,
+    val canReply: Boolean = false,
+    val canReact: Boolean = false,
+    val canDelete: Boolean = false,
     val createdAt: String,
     val expiresAt: String
+)
+
+data class StoryFeedGroup(
+    val userId: String,
+    val username: String,
+    val fullName: String,
+    val profileImageUrl: String?,
+    val hasUnviewedStory: Boolean,
+    val storyCount: Int,
+    val stories: List<Story>
+)
+
+data class StoryViewerItem(
+    val userId: String,
+    val fullName: String,
+    val username: String?,
+    val profileImageUrl: String?,
+    val viewedAt: String,
+    val reaction: String?
 )
 
 data class FollowRequest(
@@ -175,6 +374,14 @@ data class SportDetails(
     val venueId: String? = null
 )
 
+data class EventCategory(
+    val id: String,
+    val name: String,
+    val slug: String,
+    val type: String,
+    val iconName: String
+)
+
 data class EventParticipantSummary(
     val userId: String,
     val fullName: String,
@@ -188,6 +395,7 @@ data class Event(
     val title: String,
     val description: String,
     val category: String, // "Futbol", "Voleybol", "Tenis", "Masa Tenisi", "Sinema", "Kahve", "Date", "Yürüyüş"
+    val categoryIconName: String = "",
     val organizerId: String,
     val organizerName: String,
     val organizerRating: Double,
@@ -210,7 +418,25 @@ data class Event(
     val waitlistCount: Int = 0,
     val isInWaitlistByCurrentUser: Boolean = false,
     val distanceKm: Double? = null,
-    val imageUrl: String = ""
+    val friendsGoing: EventFriendsGoing = EventFriendsGoing(),
+    val canInviteFriends: Boolean = false,
+    val canShare: Boolean = false,
+    val myInviteStatus: String? = null,
+    val imageUrl: String = "",
+    val isBoosted: Boolean = false,
+    val boostEndsAt: String? = null
+)
+
+data class EventFriend(
+    val id: String,
+    val username: String = "",
+    val fullName: String,
+    val profileImageUrl: String? = null
+)
+
+data class EventFriendsGoing(
+    val friendsCount: Int = 0,
+    val friends: List<EventFriend> = emptyList()
 )
 
 data class TeamMemberSummary(
@@ -402,13 +628,31 @@ data class EventInvitation(
     val id: String,
     val eventId: String,
     val eventTitle: String,
-    val invitedUserId: String,
-    val invitedUserName: String,
+    val eventCoverImageUrl: String? = null,
+    val eventStartsAt: String = "",
+    val eventCity: String = "",
+    val eventDistrict: String = "",
+    val invitedUserId: String? = null,
+    val invitedUserName: String? = null,
+    val invitedUserAvatarUrl: String? = null,
     val invitedByUserId: String,
     val invitedByUserName: String,
+    val invitedByUsername: String = "",
+    val invitedByAvatarUrl: String? = null,
+    val inviteType: String = "InAppUserInvite",
     val message: String?,
     val status: String,
-    val createdAt: String
+    val shareUrl: String? = null,
+    val createdAt: String,
+    val expiresAt: String? = null
+)
+
+data class EventShareLink(
+    val shareUrl: String,
+    val deepLink: String,
+    val shareText: String,
+    val eventId: String,
+    val shareToken: String
 )
 
 data class VenueOwnerDashboard(
@@ -537,4 +781,74 @@ data class UserSummary(
     val id: String,
     val fullName: String,
     val avatarUrl: String?
+)
+
+data class PremiumPlan(
+    val code: String,
+    val name: String,
+    val description: String? = null,
+    val priceMonthly: Double? = null,
+    val priceYearly: Double? = null,
+    val currency: String = "TRY",
+    val highlightedFeatures: List<String> = emptyList()
+)
+
+data class PremiumUsageItem(
+    val featureCode: String,
+    val used: Int,
+    val limit: Int?,
+    val period: String,
+    val remaining: Int?
+)
+
+data class CurrentPremiumPlan(
+    val code: String,
+    val name: String,
+    val status: String,
+    val startedAt: String,
+    val endsAt: String? = null
+)
+
+data class PremiumSummary(
+    val currentPlan: CurrentPremiumPlan,
+    val availablePlans: List<PremiumPlan>,
+    val usage: List<PremiumUsageItem>,
+    val entitlements: Map<String, Any?> = emptyMap()
+)
+
+data class ClubPremiumSummary(
+    val clubId: String,
+    val currentPlan: CurrentPremiumPlan?,
+    val usage: List<PremiumUsageItem>,
+    val entitlements: Map<String, Any?> = emptyMap()
+)
+
+data class PaywallInfo(
+    val featureCode: String,
+    val requiredPlan: String?,
+    val currentPlan: String,
+    val title: String,
+    val description: String,
+    val ctaText: String,
+    val used: Int? = null,
+    val limit: Int? = null,
+    val period: String? = null
+)
+
+data class EventOrganizerPremiumCapabilities(
+    val qrCheckIn: Boolean = false,
+    val waitlistManagement: Boolean = false,
+    val advancedStats: Boolean = false,
+    val participantExport: Boolean = false,
+    val noShowAnalysis: Boolean = false,
+    val bulkInvite: Boolean = false,
+    val bulkAnnouncement: Boolean = false,
+    val aiEventAssistant: Boolean = false,
+    val eventBoost: Boolean = false,
+    val maxParticipantsLimit: Int = 20,
+    val monthlyEventCreateLimit: Int = 0,
+    val monthlyEventCreateUsed: Int = 0,
+    val isBoosted: Boolean = false,
+    val boostEndsAt: String? = null,
+    val currentPlanCode: String = "free"
 )

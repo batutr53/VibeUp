@@ -377,6 +377,33 @@ fun PrivacySettingsScreen(
                 checked = draft.showActiveEvents,
                 onCheckedChange = { draft = draft.copy(showActiveEvents = it) }
             )
+            PrivacySection(
+                title = "Varsayılan gönderi görünürlüğü",
+                value = draft.defaultPostVisibility,
+                options = visibilityOptions,
+                onChange = { draft = draft.copy(defaultPostVisibility = it) }
+            )
+            PrivacySection(
+                title = "Varsayılan hikaye görünürlüğü",
+                value = draft.defaultStoryVisibility,
+                options = visibilityOptions,
+                onChange = { draft = draft.copy(defaultStoryVisibility = it) }
+            )
+            SwitchRow(
+                title = "Ortak etkinlikleri göster",
+                checked = draft.showMutualEvents,
+                onCheckedChange = { draft = draft.copy(showMutualEvents = it) }
+            )
+            SwitchRow(
+                title = "Çevrimiçi durumunu göster",
+                checked = draft.showOnlineStatus,
+                onCheckedChange = { draft = draft.copy(showOnlineStatus = it) }
+            )
+            SwitchRow(
+                title = "Okundu bilgisini göster",
+                checked = draft.showReadReceipts,
+                onCheckedChange = { draft = draft.copy(showReadReceipts = it) }
+            )
         }
     }
 }

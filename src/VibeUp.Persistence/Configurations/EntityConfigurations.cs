@@ -265,7 +265,16 @@ public sealed class EventInvitationConfiguration : IEntityTypeConfiguration<Even
     public void Configure(EntityTypeBuilder<EventInvitation> builder)
     {
         builder.Property(x => x.Message).HasMaxLength(500);
-        builder.HasIndex(x => new { x.EventId, x.InvitedUserId, x.Status });
+        builder.Property(x => x.ShareToken).HasMaxLength(160);
+        builder.Property(x => x.ShareUrl).HasMaxLength(600);
+        builder.HasIndex(x => x.EventId);
+        builder.HasIndex(x => x.InvitedByUserId);
+        builder.HasIndex(x => x.InvitedUserId);
+        builder.HasIndex(x => x.Status);
+        builder.HasIndex(x => x.ShareToken).IsUnique();
+        builder.HasIndex(x => new { x.EventId, x.InvitedByUserId, x.InvitedUserId })
+            .IsUnique()
+            .HasFilter("\"InvitedUserId\" IS NOT NULL");
         builder.HasOne(x => x.Event).WithMany().HasForeignKey(x => x.EventId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.InvitedUser).WithMany().HasForeignKey(x => x.InvitedUserId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.InvitedByUser).WithMany().HasForeignKey(x => x.InvitedByUserId).OnDelete(DeleteBehavior.Restrict);
@@ -426,10 +435,16 @@ public sealed class StoryConfiguration : IEntityTypeConfiguration<Story>
 {
     public void Configure(EntityTypeBuilder<Story> builder)
     {
-        builder.Property(x => x.Text).HasMaxLength(1000);
+        builder.Property(x => x.Text).HasMaxLength(500);
+        builder.Property(x => x.Caption).HasMaxLength(250);
         builder.Property(x => x.MediaUrl).HasMaxLength(500);
         builder.Property(x => x.ThumbnailUrl).HasMaxLength(500);
+        builder.Property(x => x.BackgroundColor).HasMaxLength(16);
+        builder.Property(x => x.TextColor).HasMaxLength(16);
+        builder.Property(x => x.FontStyle).HasMaxLength(32);
+        builder.HasIndex(x => new { x.AuthorUserId, x.CreatedAt });
         builder.HasIndex(x => new { x.AuthorUserId, x.ExpiresAt });
+        builder.HasIndex(x => new { x.ExpiresAt, x.IsActive, x.IsDeleted });
         builder.HasOne(x => x.AuthorUser).WithMany().HasForeignKey(x => x.AuthorUserId).OnDelete(DeleteBehavior.Restrict);
     }
 }
@@ -448,9 +463,32 @@ public sealed class StoryReactionConfiguration : IEntityTypeConfiguration<StoryR
 {
     public void Configure(EntityTypeBuilder<StoryReaction> builder)
     {
+        builder.Property(x => x.ReactionEmoji).HasMaxLength(16);
         builder.HasIndex(x => new { x.StoryId, x.UserId }).IsUnique();
         builder.HasOne(x => x.Story).WithMany().HasForeignKey(x => x.StoryId);
         builder.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public sealed class StoryReplyConfiguration : IEntityTypeConfiguration<StoryReply>
+{
+    public void Configure(EntityTypeBuilder<StoryReply> builder)
+    {
+        builder.Property(x => x.Message).HasMaxLength(600).IsRequired();
+        builder.HasIndex(x => new { x.StoryId, x.SenderUserId });
+        builder.HasOne(x => x.Story).WithMany().HasForeignKey(x => x.StoryId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne(x => x.SenderUser).WithMany().HasForeignKey(x => x.SenderUserId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(x => x.OwnerUser).WithMany().HasForeignKey(x => x.OwnerUserId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public sealed class StoryCustomViewerConfiguration : IEntityTypeConfiguration<StoryCustomViewer>
+{
+    public void Configure(EntityTypeBuilder<StoryCustomViewer> builder)
+    {
+        builder.HasIndex(x => new { x.StoryId, x.ViewerUserId }).IsUnique();
+        builder.HasOne(x => x.Story).WithMany(x => x.CustomViewers).HasForeignKey(x => x.StoryId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne(x => x.ViewerUser).WithMany().HasForeignKey(x => x.ViewerUserId).OnDelete(DeleteBehavior.Restrict);
     }
 }
 

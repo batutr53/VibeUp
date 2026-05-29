@@ -1,8 +1,10 @@
 using System.Text.Json.Serialization;
 using VibeUp.Api.Extensions;
+using VibeUp.Api.HostedServices;
 using VibeUp.Api.Middlewares;
 using VibeUp.Application;
 using VibeUp.Application.Abstractions;
+using VibeUp.Application.Services;
 using VibeUp.Infrastructure;
 using VibeUp.Infrastructure.Authentication;
 using VibeUp.Infrastructure.Hubs;
@@ -23,6 +25,7 @@ if (string.IsNullOrWhiteSpace(builder.Configuration["Jwt:Secret"]))
 builder.Host.AddInfrastructureLogging(builder.Configuration);
 
 builder.Services.AddApplication();
+builder.Services.AddSingleton<IPremiumOptions>(new PremiumOptions { AllowMockPayments = builder.Environment.IsDevelopment() });
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddPersistence(builder.Configuration);
 builder.Services.AddFluentValidationAutoValidation();
@@ -51,6 +54,7 @@ builder.Services.AddSignalR();
 
 builder.Services.AddHealthChecks();
 builder.Services.AddVibeUpSwagger();
+builder.Services.AddHostedService<PremiumMaintenanceHostedService>();
 builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection(JwtOptions.SectionName));
 
 builder.Services.AddRateLimiter(_ => { });

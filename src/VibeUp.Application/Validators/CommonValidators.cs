@@ -13,9 +13,7 @@ public sealed class RegisterRequestValidator : AbstractValidator<RegisterRequest
             .When(x => !string.IsNullOrWhiteSpace(x.FirstName) || !string.IsNullOrWhiteSpace(x.LastName));
         RuleFor(x => x.FullName).NotEmpty().WithMessage("Ad soyad bos olamaz.").MaximumLength(150)
             .When(x => string.IsNullOrWhiteSpace(x.FirstName) && string.IsNullOrWhiteSpace(x.LastName));
-        RuleFor(x => x).Must(x => !string.IsNullOrWhiteSpace(x.Email) || !string.IsNullOrWhiteSpace(x.Phone))
-            .WithMessage("Telefon veya e-posta alanlarindan en az biri zorunludur.");
-        RuleFor(x => x.Email).EmailAddress().When(x => !string.IsNullOrWhiteSpace(x.Email))
+        RuleFor(x => x.Email).NotEmpty().WithMessage("E-posta zorunludur.").EmailAddress()
             .WithMessage("Gecerli bir e-posta adresi girin.");
         RuleFor(x => x.Phone).Matches(@"^\+?[0-9\s]{10,20}$").When(x => !string.IsNullOrWhiteSpace(x.Phone))
             .WithMessage("Gecerli bir telefon numarasi girin.");
@@ -282,5 +280,28 @@ public sealed class ChatMessagesQueryValidator : AbstractValidator<ChatMessagesQ
         RuleFor(x => x.Page).GreaterThanOrEqualTo(1);
         RuleFor(x => x.PageSize).GreaterThanOrEqualTo(1).LessThanOrEqualTo(100);
         RuleFor(x => x.Search).MaximumLength(100);
+    }
+}
+
+public sealed class CreateCategoryRequestValidator : AbstractValidator<CreateCategoryRequest>
+{
+    public CreateCategoryRequestValidator()
+    {
+        RuleFor(x => x.Name).NotEmpty().WithMessage("Kategori adi zorunludur.").MaximumLength(100);
+        RuleFor(x => x.Slug).MaximumLength(100).When(x => !string.IsNullOrWhiteSpace(x.Slug));
+        RuleFor(x => x.Type).NotEmpty().WithMessage("Kategori tipi zorunludur.");
+        RuleFor(x => x.IconName).NotEmpty().WithMessage("Ikon adi zorunludur.").MaximumLength(80);
+        RuleFor(x => x.DisplayOrder).GreaterThanOrEqualTo(0).When(x => x.DisplayOrder.HasValue);
+    }
+}
+
+public sealed class UpdateCategoryRequestValidator : AbstractValidator<UpdateCategoryRequest>
+{
+    public UpdateCategoryRequestValidator()
+    {
+        RuleFor(x => x.Name).MaximumLength(100).When(x => !string.IsNullOrWhiteSpace(x.Name));
+        RuleFor(x => x.Slug).MaximumLength(100).When(x => !string.IsNullOrWhiteSpace(x.Slug));
+        RuleFor(x => x.IconName).MaximumLength(80).When(x => !string.IsNullOrWhiteSpace(x.IconName));
+        RuleFor(x => x.DisplayOrder).GreaterThanOrEqualTo(0).When(x => x.DisplayOrder.HasValue);
     }
 }

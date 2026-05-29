@@ -22,16 +22,22 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.api.entitlementInt
 import com.example.domain.model.Event
+import com.example.domain.model.EventCategory
+import com.example.domain.model.PaywallInfo
+import com.example.domain.model.PremiumSummary
 import com.example.domain.model.SportDetails
 import com.example.presentation.components.*
+import com.example.presentation.screens.premium.PaywallBottomSheet
 import com.example.presentation.viewmodel.AppViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.example.ui.theme.responsiveScreenPadding
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -39,7 +45,8 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun CreateEventScreen(
     viewModel: AppViewModel,
-    onSuccessNav: () -> Unit
+    onSuccessNav: () -> Unit,
+    onOpenPremium: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val currentUser by viewModel.currentUser.collectAsState()
@@ -87,6 +94,21 @@ fun CreateEventScreen(
     var isSubmitting by remember { mutableStateOf(false) }
     var selectedCoverBytes by remember { mutableStateOf<ByteArray?>(null) }
     var selectedCoverFileName by remember { mutableStateOf<String?>(null) }
+    var premiumSummary by remember { mutableStateOf<PremiumSummary?>(null) }
+    var showPaywall by remember { mutableStateOf(false) }
+    var activePaywall by remember { mutableStateOf<PaywallInfo?>(null) }
+    val lastPaywall by viewModel.lastPaywall.collectAsState()
+    val apiCategories by viewModel.categories.collectAsState()
+
+    LaunchedEffect(Unit) {
+        viewModel.loadPremiumSummary { result ->
+            result.onSuccess { premiumSummary = it }
+        }
+    }
+
+    val maxParticipantLimit = remember(premiumSummary) {
+        premiumSummary?.entitlements?.entitlementInt("event.max_participants", default = 20) ?: 20
+    }
 
     val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -105,8 +127,26 @@ fun CreateEventScreen(
         }
     }
 
-    val categories = listOf("Futbol", "Voleybol", "Basketbol", "Tenis", "Masa Tenisi", "Sinema", "Kahve", "Date", "Yürüyüş")
-    val isSportCategory = category in listOf("Futbol", "Voleybol", "Basketbol", "Tenis", "Masa Tenisi")
+    val categories = remember(apiCategories) {
+        if (apiCategories.isNotEmpty()) {
+            apiCategories
+        } else {
+            listOf(
+                EventCategory("", "Futbol", "futbol", "Sport", "sports_soccer"),
+                EventCategory("", "Voleybol", "voleybol", "Sport", "sports_volleyball"),
+                EventCategory("", "Basketbol", "basketbol", "Sport", "sports_basketball"),
+                EventCategory("", "Tenis", "tenis", "Sport", "sports_tennis"),
+                EventCategory("", "Masa Tenisi", "masa-tenisi", "Sport", "sports_kabaddi"),
+                EventCategory("", "Sinema", "sinema", "Entertainment", "movie"),
+                EventCategory("", "Kahve", "kahve", "Social", "local_cafe"),
+                EventCategory("", "Date", "date", "Dating", "favorite"),
+                EventCategory("", "Yürüyüş", "yuruyus", "Sport", "directions_walk")
+            )
+        }
+    }
+    val selectedCategoryMeta = remember(category, categories) { categories.find { it.name == category } }
+    val isSportCategory = selectedCategoryMeta?.type.equals("Sport", ignoreCase = true) ||
+        category in listOf("Futbol", "Voleybol", "Basketbol", "Tenis", "Masa Tenisi")
     val sportVenues = venues.filter { venue ->
         val type = venue.type.lowercase()
         when (category) {
@@ -136,7 +176,11 @@ fun CreateEventScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(24.dp)
+                .imePadding()
+                .navigationBarsPadding()
+                .align(Alignment.TopCenter)
+                .appFormWidth()
+                .padding(responsiveScreenPadding())
         ) {
             // Elegant Top Header with back functionality simulated or step title
             Text(
@@ -174,10 +218,10 @@ fun CreateEventScreen(
                             Text("Adım 1: Kategori Seçimi", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             Text("Etkinliğinin ana temasını seç, insanları buna göre davet edelim:", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                             categories.forEach { cat ->
-                                val isChosen = category == cat
-                                val color = getCategoryColor(cat)
+                                val isChosen = category == cat.name
+                                val color = getCategoryColor(cat.name)
                                 OutlinedCard(
-                                    onClick = { category = cat },
+                                    onClick = { category = cat.name },
                                     border = BorderStroke(
                                         width = if (isChosen) 2.dp else 1.dp,
                                         color = if (isChosen) color else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
@@ -196,11 +240,17 @@ fun CreateEventScreen(
                                             modifier = Modifier.size(36.dp).background(color.copy(alpha = 0.15f), CircleShape),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            CategoryIcon(category = cat, tint = color, modifier = Modifier.size(20.dp))
+                                            CategoryIcon(category = cat.name, iconName = cat.iconName, tint = color, modifier = Modifier.size(20.dp))
                                         }
                                         Spacer(modifier = Modifier.width(16.dp))
-                                        Text(text = cat, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                                        Spacer(modifier = Modifier.weight(1f))
+                                        Text(
+                                            text = cat.name,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
                                         if (isChosen) {
                                             Icon(Icons.Default.CheckCircle, contentDescription = null, tint = color)
                                         }
@@ -246,51 +296,47 @@ fun CreateEventScreen(
                         3 -> {
                             Text("Adım 3: Tarih, Saat ve Konum", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Box(modifier = Modifier.weight(1f)) {
-                                    AppTextField(
+                            AppAdaptiveFieldRow(
+                                first = {
+                                    AppEventDateField(
                                         value = date,
-                                        onValueChange = { 
+                                        onValueChange = {
                                             date = it
                                             if (dateError != null) dateError = null
                                         },
-                                        placeholder = "22.05.2026",
                                         label = "Tarih",
-                                        errorText = dateError,
-                                        leadingIcon = Icons.Default.DateRange
+                                        errorText = dateError
                                     )
-                                }
-                                Box(modifier = Modifier.weight(1f)) {
-                                    AppTextField(
+                                },
+                                second = {
+                                    AppTimeField(
                                         value = time,
-                                        onValueChange = { 
+                                        onValueChange = {
                                             time = it
                                             if (timeError != null) timeError = null
                                         },
-                                        placeholder = "20:00",
                                         label = "Saat",
-                                        errorText = timeError,
-                                        leadingIcon = Icons.Default.Schedule
+                                        errorText = timeError
                                     )
                                 }
-                            }
+                            )
 
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Box(modifier = Modifier.weight(1f)) {
+                            AppAdaptiveFieldRow(
+                                first = {
                                     AppTextField(
                                         value = city,
                                         onValueChange = { city = it },
                                         label = "İl"
                                     )
-                                }
-                                Box(modifier = Modifier.weight(1f)) {
+                                },
+                                second = {
                                     AppTextField(
                                         value = district,
                                         onValueChange = { district = it },
                                         label = "İlçe"
                                     )
                                 }
-                            }
+                            )
 
                             AppTextField(
                                 value = locationName,
@@ -310,36 +356,48 @@ fun CreateEventScreen(
                         4 -> {
                             Text("Adım 4: Katılım Şartları", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Box(modifier = Modifier.weight(1f)) {
-                                    AppTextField(
+                            AppAdaptiveFieldRow(
+                                first = {
+                                    AppIntegerField(
                                         value = maxParticipants,
-                                        onValueChange = { 
-                                            // Numeric constraints check on typing
-                                            maxParticipants = it.filter { c -> c.isDigit() }
+                                        onValueChange = {
+                                            maxParticipants = it
                                             if (maxParticipantsError != null) maxParticipantsError = null
                                         },
                                         label = "Kişi Limiti",
                                         errorText = maxParticipantsError,
-                                        keyboardType = KeyboardType.Number,
-                                        maxLength = 3,
+                                        maxDigits = 3,
                                         leadingIcon = Icons.Default.Group
                                     )
-                                }
-                                Box(modifier = Modifier.weight(1f)) {
-                                    AppTextField(
+                                },
+                                second = {
+                                    AppPriceField(
                                         value = pricePerPerson,
-                                        onValueChange = { 
-                                            pricePerPerson = it.filter { c -> c.isDigit() || c == '.' }
+                                        onValueChange = {
+                                            pricePerPerson = it
                                             if (priceError != null) priceError = null
                                         },
                                         label = "Fiyat (TL)",
                                         placeholder = "0 (Ücretsiz)",
-                                        errorText = priceError,
-                                        keyboardType = KeyboardType.Decimal,
-                                        maxLength = 10,
-                                        leadingIcon = Icons.Default.Payments
+                                        errorText = priceError
                                     )
+                                }
+                            )
+
+                            Text(
+                                text = "Plan limitin: en fazla $maxParticipantLimit katılımcı",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            val enteredCapacity = maxParticipants.toIntOrNull() ?: 0
+                            if (enteredCapacity > maxParticipantLimit) {
+                                Text(
+                                    text = "Organizer Pro ile 250 katılımcıya kadar çıkarabilirsin.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                                TextButton(onClick = onOpenPremium) {
+                                    Text("Organizer Pro'ya geç")
                                 }
                             }
 
@@ -367,7 +425,10 @@ fun CreateEventScreen(
                                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                         Text("Spor Etkinliği Özellikleri", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                         
-                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
                                             Box(modifier = Modifier.weight(1f)) {
                                                 AppTextField(
                                                     value = matchType,
@@ -376,12 +437,11 @@ fun CreateEventScreen(
                                                 )
                                             }
                                             Box(modifier = Modifier.weight(1f)) {
-                                                AppTextField(
+                                                AppIntegerField(
                                                     value = missingPlayers,
-                                                    onValueChange = { missingPlayers = it.filter { c -> c.isDigit() } },
+                                                    onValueChange = { missingPlayers = it },
                                                     label = "Eksik Oyuncu",
-                                                    keyboardType = KeyboardType.Number,
-                                                    maxLength = 2
+                                                    maxDigits = 2
                                                 )
                                             }
                                         }
@@ -562,7 +622,10 @@ fun CreateEventScreen(
                                     }
                                     Row {
                                         Text("Bedel: ", fontWeight = FontWeight.Bold, modifier = Modifier.width(100.dp))
-                                        Text(if (pricePerPerson.toDoubleOrNull() == 0.0 || pricePerPerson.isBlank()) "Ücretsiz" else "$pricePerPerson ₺")
+                                        Text(
+                                            if (com.example.domain.validation.PriceInputFormatter.parseToDouble(pricePerPerson)?.let { it <= 0.0 } != false && pricePerPerson.isBlank()) "Ücretsiz"
+                                            else "${com.example.domain.validation.PriceInputFormatter.parseToDouble(pricePerPerson) ?: pricePerPerson} ₺"
+                                        )
                                     }
                                 }
                             }
@@ -595,22 +658,25 @@ fun CreateEventScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 if (currentStep > 1) {
                     AppSecondaryButton(
                         text = "Geri",
                         onClick = { currentStep-- },
-                        modifier = Modifier.width(120.dp)
+                        fullWidth = false,
+                        modifier = Modifier.weight(1f)
                     )
                 } else {
-                    Spacer(modifier = Modifier.width(120.dp))
+                    Spacer(modifier = Modifier.weight(1f))
                 }
 
                 AppPrimaryButton(
                     text = if (currentStep == 5) "Yayına Al" else "İlerle",
                     isLoading = isSubmitting,
                     enabled = !isSubmitting,
+                    fullWidth = false,
+                    modifier = Modifier.weight(1.4f),
                     onClick = {
                         if (currentStep < 5) {
                             when (currentStep) {
@@ -647,8 +713,13 @@ fun CreateEventScreen(
                                 4 -> {
                                     val pcRes = com.example.domain.validation.ParticipantCountValidator.validate(maxParticipants)
                                     val prRes = com.example.domain.validation.PriceValidator.validate(pricePerPerson)
+                                    val entered = maxParticipants.toIntOrNull() ?: 0
 
-                                    maxParticipantsError = pcRes.errorMessage
+                                    maxParticipantsError = when {
+                                        !pcRes.isValid -> pcRes.errorMessage
+                                        entered > maxParticipantLimit -> "Maksimum $maxParticipantLimit katılımcı seçebilirsin."
+                                        else -> null
+                                    }
                                     priceError = prRes.errorMessage
 
                                     if (pcRes.isValid && prRes.isValid) {
@@ -659,7 +730,7 @@ fun CreateEventScreen(
                             }
                         } else {
                             // Yayına Al! Submit action with calculations
-                            val finalPrice = pricePerPerson.toDoubleOrNull() ?: 0.0
+                            val finalPrice = com.example.domain.validation.PriceInputFormatter.parseToDouble(pricePerPerson) ?: 0.0
                             val limit = maxParticipants.toIntOrNull() ?: 12
                             
                             val user = currentUser ?: return@AppPrimaryButton
@@ -749,17 +820,44 @@ fun CreateEventScreen(
                                     },
                                     onFailure = { error ->
                                         isSubmitting = false
-                                        val errorMsg = error.message ?: "Beklenmeyen bir hata oluştu."
-                                        android.util.Log.e("VibeUpApi", "Failed to create event: $errorMsg", error)
-                                        Toast.makeText(context, "Hata: $errorMsg", Toast.LENGTH_LONG).show()
+                                        val paywall = lastPaywall
+                                        if (paywall != null) {
+                                            activePaywall = paywall
+                                            showPaywall = true
+                                        } else {
+                                            val errorMsg = error.message ?: "Beklenmeyen bir hata oluştu."
+                                            android.util.Log.e("VibeUpApi", "Failed to create event: $errorMsg", error)
+                                            Toast.makeText(context, "Hata: $errorMsg", Toast.LENGTH_LONG).show()
+                                        }
                                     }
                                 )
                             }
                         }
-                    },
-                    modifier = Modifier.width(140.dp)
+                    }
                 )
             }
+        }
+    }
+
+    if (showPaywall && activePaywall != null) {
+        ModalBottomSheet(
+            onDismissRequest = {
+                showPaywall = false
+                viewModel.clearPaywall()
+            }
+        ) {
+            PaywallBottomSheet(
+                paywall = activePaywall!!,
+                onUpgrade = {
+                    showPaywall = false
+                    viewModel.clearPaywall()
+                    onOpenPremium()
+                },
+                onDismiss = {
+                    showPaywall = false
+                    viewModel.clearPaywall()
+                }
+            )
         }
     }
 }

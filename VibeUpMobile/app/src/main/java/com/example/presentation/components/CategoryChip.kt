@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun CategoryChip(
     category: String,
+    iconName: String? = null,
     isSelected: Boolean = false,
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -36,7 +37,7 @@ fun CategoryChip(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
         ) {
-            CategoryIcon(category = category, tint = onBg)
+            CategoryIcon(category = category, iconName = iconName, tint = onBg)
             Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = category,

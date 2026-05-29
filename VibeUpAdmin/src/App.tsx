@@ -1,16 +1,49 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { ApiError, api, getStoredSession } from "./api";
-import type { AdminPage, EventItem, LoadState, PagedResponse, Reservation, User, VenueItem } from "./types";
+import type { AdminPage, AdminCategory, Club, EventItem, LoadState, PagedResponse, Post, PostComment, PostLikeUser, PremiumPurchase, PremiumSubscription, Reservation, Review, User, VenueItem } from "./types";
+import { CategoryIcon } from "./CategoryIcon";
+import { categoryIconLabel, groupCategoryIcons } from "./categoryIcons";
 
 const pageSize = 12;
+
+const categoryTypeOptions = [
+  { value: "Sport", label: "Spor" },
+  { value: "Social", label: "Sosyal" },
+  { value: "Entertainment", label: "Eğlence" },
+  { value: "Dating", label: "Buluşma" },
+  { value: "Other", label: "Diğer" }
+] as const;
+
+function categoryTypeLabel(type: string) {
+  return categoryTypeOptions.find((item) => item.value.toLowerCase() === type.toLowerCase())?.label ?? type;
+}
+
+function slugify(value: string) {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/ğ/g, "g")
+    .replace(/ü/g, "u")
+    .replace(/ş/g, "s")
+    .replace(/ı/g, "i")
+    .replace(/ö/g, "o")
+    .replace(/ç/g, "c")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
 
 const navItems: Array<{ key: AdminPage; label: string; description: string }> = [
   { key: "dashboard", label: "Dashboard", description: "Genel durum" },
   { key: "users", label: "Kullanıcılar", description: "Hesap yönetimi" },
   { key: "venues", label: "Mekanlar", description: "Onay süreci" },
   { key: "events", label: "Etkinlikler", description: "Etkinlik takibi" },
-  { key: "reservations", label: "Rezervasyonlar", description: "Ödeme ve durumlar" }
+  { key: "reservations", label: "Rezervasyonlar", description: "Ödeme ve durumlar" },
+  { key: "social", label: "Sosyal İçerik", description: "Post, görsel, yorum, beğeni" },
+  { key: "clubs", label: "Kulüpler", description: "Topluluk takibi" },
+  { key: "catalog", label: "Katalog", description: "Kategoriler ve türler" },
+  { key: "reviews", label: "Yorumlar", description: "Saha ve kullanıcı yorumları" },
+  { key: "premium", label: "Premium", description: "Abonelik ve satın almalar" }
 ];
 
 function getErrorMessage(error: unknown) {
@@ -262,6 +295,11 @@ function App() {
           {activePage === "venues" ? <VenuesPage /> : null}
           {activePage === "events" ? <EventsPage /> : null}
           {activePage === "reservations" ? <ReservationsPage /> : null}
+          {activePage === "social" ? <SocialModerationPage /> : null}
+          {activePage === "clubs" ? <ClubsPage /> : null}
+          {activePage === "catalog" ? <CatalogPage /> : null}
+          {activePage === "reviews" ? <ReviewsPage /> : null}
+          {activePage === "premium" ? <PremiumPage /> : null}
         </section>
       </div>
     </div>
@@ -276,19 +314,23 @@ function Dashboard({ onNavigate }: { onNavigate: (page: AdminPage) => void }) {
     events: 0,
     venues: 0,
     pendingVenues: 0,
-    reservations: 0
+    reservations: 0,
+    posts: 0,
+    clubs: 0
   });
 
   const load = useCallback(async () => {
     setState("loading");
     setError("");
     try {
-      const [users, events, venues, pendingVenues, reservations] = await Promise.all([
+      const [users, events, venues, pendingVenues, reservations, posts, clubs] = await Promise.all([
         api.users(1, 1),
         api.events(1, 1),
         api.venues(1, 1),
         api.venues(1, 1, "PendingReview"),
-        api.reservations(1, 1)
+        api.reservations(1, 1),
+        api.socialFeed(1, 1),
+        api.clubs(1, 1)
       ]);
 
       setStats({
@@ -296,7 +338,9 @@ function Dashboard({ onNavigate }: { onNavigate: (page: AdminPage) => void }) {
         events: events.totalCount,
         venues: venues.totalCount,
         pendingVenues: pendingVenues.totalCount,
-        reservations: reservations.totalCount
+        reservations: reservations.totalCount,
+        posts: posts.totalCount,
+        clubs: clubs.totalCount
       });
       setState("success");
     } catch (err) {
@@ -318,7 +362,9 @@ function Dashboard({ onNavigate }: { onNavigate: (page: AdminPage) => void }) {
     { label: "Etkinlik", value: stats.events, page: "events" as AdminPage },
     { label: "Mekan", value: stats.venues, page: "venues" as AdminPage },
     { label: "Onay bekleyen mekan", value: stats.pendingVenues, page: "venues" as AdminPage },
-    { label: "Rezervasyon", value: stats.reservations, page: "reservations" as AdminPage }
+    { label: "Rezervasyon", value: stats.reservations, page: "reservations" as AdminPage },
+    { label: "Sosyal post", value: stats.posts, page: "social" as AdminPage },
+    { label: "Kulüp", value: stats.clubs, page: "clubs" as AdminPage }
   ];
 
   return (
@@ -334,6 +380,9 @@ function Dashboard({ onNavigate }: { onNavigate: (page: AdminPage) => void }) {
         <div className="quick-actions">
           <button onClick={() => onNavigate("venues")}>Mekan başvurularını incele</button>
           <button onClick={() => onNavigate("users")}>Kullanıcıları kontrol et</button>
+          <button onClick={() => onNavigate("social")}>Sosyal içerikleri denetle</button>
+          <button onClick={() => onNavigate("clubs")}>Kulüpleri incele</button>
+          <button onClick={() => onNavigate("catalog")}>Kategorileri yönet</button>
           <button onClick={() => onNavigate("reservations")}>Rezervasyon durumlarına bak</button>
         </div>
       </div>
@@ -736,6 +785,747 @@ function ReservationsPage() {
       ) : null}
     </Panel>
   );
+}
+
+function SocialModerationPage() {
+  const [scope, setScope] = useState("all");
+  const loader = useCallback((page: number) => api.socialFeed(page, pageSize, scope), [scope]);
+  const { page, setPage, state, error, data, reload } = usePagedData(loader, [scope]);
+  const [selectedPost, setSelectedPost] = useState<Post | null>(null);
+
+  useEffect(() => {
+    setPage(1);
+  }, [scope, setPage]);
+
+  return (
+    <Panel title="Sosyal İçerik" subtitle="Postları, medya/görselleri, yorumları ve beğenileri tek ekrandan inceleyin.">
+      <div className="alert warning">
+        <span>Backend şu an post/görsel/yorum silme veya kulüp kapatma için admin endpoint sunmuyor. Riskli içerikte mevcut müdahale: kullanıcıyı Kullanıcılar ekranından bloklamak.</span>
+      </div>
+      <div className="toolbar">
+        <label>
+          Feed kapsamı
+          <select value={scope} onChange={(event) => setScope(event.target.value)}>
+            <option value="all">Tüm erişilebilir postlar</option>
+            <option value="network">Ağım</option>
+            <option value="public">Public</option>
+          </select>
+        </label>
+      </div>
+      {state === "error" ? <ErrorBanner message={error} onRetry={reload} /> : null}
+      {state === "loading" ? <div className="table-skeleton">Sosyal içerikler yükleniyor...</div> : null}
+      {state === "success" && data ? (
+        <>
+          <div className="post-grid">
+            {data.items.map((post) => (
+              <article className="post-card" key={post.id}>
+                <div className="card-title-row">
+                  <div>
+                    <h3>{post.authorFullName}</h3>
+                    <p className="muted">{formatDate(post.createdAt)} · {post.visibility}</p>
+                  </div>
+                  <StatusPill value={post.clubName ? "Kulüp postu" : post.eventTitle ? "Etkinlik postu" : "Kişisel"} />
+                </div>
+                <p className="post-text">{post.text || "Metin yok"}</p>
+                {post.media.length > 0 ? (
+                  <div className="media-grid">
+                    {post.media.map((media) => (
+                      <a href={resolveMediaUrl(media.url)} target="_blank" rel="noreferrer" key={media.id} className="media-tile">
+                        {media.type.toLowerCase() === "image" ? <img src={resolveMediaUrl(media.url)} alt="Post medyası" /> : <span>Video</span>}
+                      </a>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="muted">Görsel/video yok.</p>
+                )}
+                <div className="summary-strip">
+                  <span>{post.likeCount} beğeni</span>
+                  <span>{post.commentCount} yorum</span>
+                  <span>{post.shareCount} paylaşım</span>
+                  <span>{post.saveCount} kayıt</span>
+                </div>
+                <div className="actions">
+                  <button onClick={() => setSelectedPost(post)}>Yorum ve beğenileri aç</button>
+                  <button className="danger-button" disabled title="Backend admin silme endpointi gerekli">İçeriği kaldır</button>
+                </div>
+              </article>
+            ))}
+          </div>
+          {data.items.length === 0 ? <EmptyState title="Post yok" description="Bu kapsamda gösterilecek sosyal içerik bulunamadı." /> : null}
+          <Pagination page={page} totalPages={data.totalPages} totalCount={data.totalCount} onPageChange={setPage} />
+        </>
+      ) : null}
+      {selectedPost ? <PostDetailModal post={selectedPost} onClose={() => setSelectedPost(null)} /> : null}
+    </Panel>
+  );
+}
+
+function PostDetailModal({ post, onClose }: { post: Post; onClose: () => void }) {
+  const [comments, setComments] = useState<PostComment[]>([]);
+  const [likes, setLikes] = useState<PostLikeUser[]>([]);
+  const [state, setState] = useState<LoadState>("loading");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    setState("loading");
+    setError("");
+    Promise.all([api.postComments(post.id), api.postLikes(post.id)])
+      .then(([commentPage, likePage]) => {
+        setComments(commentPage.items);
+        setLikes(likePage.items);
+        setState("success");
+      })
+      .catch((err) => {
+        setError(getErrorMessage(err));
+        setState("error");
+      });
+  }, [post.id]);
+
+  return (
+    <div className="modal-backdrop" role="presentation">
+      <div className="modal large-modal">
+        <div className="card-title-row">
+          <div>
+            <h2>Post detayları</h2>
+            <p className="muted">{post.authorFullName} · {formatDate(post.createdAt)}</p>
+          </div>
+          <button type="button" onClick={onClose}>Kapat</button>
+        </div>
+        {state === "loading" ? <div className="table-skeleton">Detaylar yükleniyor...</div> : null}
+        {state === "error" ? <ErrorBanner message={error} /> : null}
+        {state === "success" ? (
+          <div className="detail-columns">
+            <section>
+              <h3>Yorumlar</h3>
+              {comments.length === 0 ? <p className="muted">Yorum yok.</p> : null}
+              {comments.map((comment) => (
+                <div className="detail-item" key={comment.id}>
+                  <strong>{comment.fullName}</strong>
+                  <p>{comment.text}</p>
+                  <small>{formatDate(comment.createdAt)}</small>
+                </div>
+              ))}
+            </section>
+            <section>
+              <h3>Beğenenler</h3>
+              {likes.length === 0 ? <p className="muted">Beğeni yok.</p> : null}
+              {likes.map((like) => (
+                <div className="detail-item" key={`${like.userId}-${like.likedAt}`}>
+                  <strong>{like.fullName}</strong>
+                  <small>{like.relationshipStatus} · {formatDate(like.likedAt)}</small>
+                </div>
+              ))}
+            </section>
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function ClubsPage() {
+  const loader = useCallback((page: number) => api.clubs(page, pageSize), []);
+  const { page, setPage, state, error, data, reload } = usePagedData(loader);
+
+  return (
+    <Panel title="Kulüpler" subtitle="Kulüp kartlarını, sahiplerini, takipçi/üye sayılarını ve görsellerini inceleyin.">
+      <div className="alert warning">
+        <span>Kulüp kapatma, sahip değiştirme veya üyelik yönetimi için backend admin endpointi bulunmuyor; bu ekran şu an izleme ve kanıt toplama amaçlıdır.</span>
+      </div>
+      {state === "error" ? <ErrorBanner message={error} onRetry={reload} /> : null}
+      {state === "loading" ? <div className="table-skeleton">Kulüpler yükleniyor...</div> : null}
+      {state === "success" && data ? (
+        <>
+          <div className="cards-grid">
+            {data.items.map((club) => (
+              <article className="venue-card" key={club.id}>
+                <div className="venue-image">{club.coverImageUrl ? <img src={resolveMediaUrl(club.coverImageUrl)} alt={club.name} /> : <span>{club.name.slice(0, 2).toUpperCase()}</span>}</div>
+                <div className="venue-body">
+                  <div className="card-title-row">
+                    <h3>{club.name}</h3>
+                    <StatusPill value={club.visibility} />
+                  </div>
+                  <p className="muted">{club.description || "Açıklama yok"}</p>
+                  <div className="venue-meta">
+                    <span>{club.followerCount} takipçi</span>
+                    <span>{club.memberCount} üye</span>
+                    <span>{club.chatRoomId ? "Chat var" : "Chat yok"}</span>
+                  </div>
+                  <small>Owner: {club.ownerUserId}</small>
+                  <button className="danger-button" disabled title="Backend admin kulüp kapatma endpointi gerekli">Kulübü kapat</button>
+                </div>
+              </article>
+            ))}
+          </div>
+          {data.items.length === 0 ? <EmptyState title="Kulüp yok" description="Gösterilecek kulüp bulunamadı." /> : null}
+          <Pagination page={page} totalPages={data.totalPages} totalCount={data.totalCount} onPageChange={setPage} />
+        </>
+      ) : null}
+    </Panel>
+  );
+}
+
+function CatalogPage() {
+  const [categories, setCategories] = useState<AdminCategory[]>([]);
+  const [state, setState] = useState<LoadState>("loading");
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [editing, setEditing] = useState<AdminCategory | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setState("loading");
+    setError("");
+    try {
+      const items = await api.categories();
+      setCategories(Array.isArray(items) ? items : []);
+      setState("success");
+    } catch (err) {
+      setError(getErrorMessage(err));
+      setState("error");
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function deactivateCategory(category: AdminCategory) {
+    const confirmed = window.confirm(`"${category.name}" kategorisi pasifleştirilsin mi? Mevcut etkinlikler etkilenmez, yeni etkinliklerde listelenmez.`);
+    if (!confirmed) {
+      return;
+    }
+
+    setBusyId(category.id);
+    setMessage("");
+    try {
+      await api.deactivateCategory(category.id);
+      setMessage(`${category.name} pasifleştirildi.`);
+      await load();
+    } catch (err) {
+      setMessage(getErrorMessage(err));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  return (
+    <Panel title="Katalog yönetimi" subtitle="Etkinlik kategorilerini ekleyin, düzenleyin, sıralayın ve aktif/pasif durumunu yönetin.">
+      <div className="toolbar catalog-toolbar">
+        <p className="muted">Mobil uygulama ve etkinlik oluşturma ekranı bu kategorileri kullanır.</p>
+        <button className="primary-button" onClick={() => { setCreating(true); setEditing(null); }}>
+          Yeni kategori
+        </button>
+      </div>
+      {message ? <div className="alert info">{message}</div> : null}
+      {state === "error" ? <ErrorBanner message={error} onRetry={load} /> : null}
+      {state === "loading" ? <div className="table-skeleton">Kategoriler yükleniyor...</div> : null}
+      {state === "success" ? (
+        <>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Sıra</th>
+                  <th>Kategori</th>
+                  <th>Tip</th>
+                  <th>Slug</th>
+                  <th>İkon</th>
+                  <th>Durum</th>
+                  <th>Aksiyon</th>
+                </tr>
+              </thead>
+              <tbody>
+                {categories.map((category) => (
+                  <tr key={category.id}>
+                    <td>{category.displayOrder}</td>
+                    <td>
+                      <div className="category-icon-cell">
+                        <CategoryIcon name={category.iconName} size={24} title={categoryIconLabel(category.iconName)} />
+                        <div>
+                          <strong>{category.name}</strong>
+                          <small>{category.id}</small>
+                        </div>
+                      </div>
+                    </td>
+                    <td>{categoryTypeLabel(category.type)}</td>
+                    <td><code>{category.slug}</code></td>
+                    <td>
+                      <div className="category-icon-cell">
+                        <CategoryIcon name={category.iconName} size={28} title={categoryIconLabel(category.iconName)} />
+                        <div>
+                          <strong>{categoryIconLabel(category.iconName)}</strong>
+                          <small><code>{category.iconName}</code></small>
+                        </div>
+                      </div>
+                    </td>
+                    <td><StatusPill value={category.isActive ? "Aktif" : "Pasif"} /></td>
+                    <td>
+                      <div className="inline-actions">
+                        <button onClick={() => { setEditing(category); setCreating(false); }}>Düzenle</button>
+                        <button
+                          className="danger-button"
+                          disabled={!category.isActive || busyId === category.id}
+                          onClick={() => deactivateCategory(category)}
+                        >
+                          {busyId === category.id ? "İşleniyor" : "Pasifleştir"}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {categories.length === 0 ? <EmptyState title="Kategori yok" description="Henüz kategori eklenmemiş. Yeni kategori oluşturarak başlayın." /> : null}
+        </>
+      ) : null}
+      {creating || editing ? (
+        <CategoryFormModal
+          category={editing}
+          busy={busyId === editing?.id}
+          onCancel={() => { setCreating(false); setEditing(null); }}
+          onSaved={async (savedMessage) => {
+            setMessage(savedMessage);
+            setCreating(false);
+            setEditing(null);
+            await load();
+          }}
+          onError={(errMessage) => setMessage(errMessage)}
+          setBusyId={setBusyId}
+        />
+      ) : null}
+    </Panel>
+  );
+}
+
+function CategoryFormModal({
+  category,
+  busy,
+  onCancel,
+  onSaved,
+  onError,
+  setBusyId
+}: {
+  category: AdminCategory | null;
+  busy: boolean;
+  onCancel: () => void;
+  onSaved: (message: string) => void | Promise<void>;
+  onError: (message: string) => void;
+  setBusyId: (id: string | null) => void;
+}) {
+  const isEdit = category != null;
+  const [name, setName] = useState(category?.name ?? "");
+  const [slug, setSlug] = useState(category?.slug ?? "");
+  const [slugTouched, setSlugTouched] = useState(isEdit);
+  const [type, setType] = useState(category?.type ?? "Sport");
+  const [iconName, setIconName] = useState(category?.iconName ?? "sports_soccer");
+  const [iconFilter, setIconFilter] = useState("");
+  const [displayOrder, setDisplayOrder] = useState(String(category?.displayOrder ?? ""));
+  const [isActive, setIsActive] = useState(category?.isActive ?? true);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!slugTouched && !isEdit) {
+      setSlug(slugify(name));
+    }
+  }, [name, slugTouched, isEdit]);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!name.trim() || !iconName.trim()) {
+      onError("Kategori adı ve ikon zorunludur.");
+      return;
+    }
+
+    setSubmitting(true);
+    if (category) {
+      setBusyId(category.id);
+    }
+
+    try {
+      const orderValue = displayOrder.trim() ? Number(displayOrder) : undefined;
+      if (isEdit && category) {
+        await api.updateCategory(category.id, {
+          name: name.trim(),
+          slug: slug.trim() || undefined,
+          type,
+          iconName: iconName.trim(),
+          displayOrder: orderValue,
+          isActive
+        });
+        await onSaved(`${name.trim()} güncellendi.`);
+      } else {
+        await api.createCategory({
+          name: name.trim(),
+          slug: slug.trim() || undefined,
+          type,
+          iconName: iconName.trim(),
+          displayOrder: orderValue,
+          isActive
+        });
+        await onSaved(`${name.trim()} oluşturuldu.`);
+      }
+    } catch (err) {
+      onError(getErrorMessage(err));
+    } finally {
+      setSubmitting(false);
+      setBusyId(null);
+    }
+  }
+
+  return (
+    <div className="modal-backdrop" role="presentation">
+      <form className="modal large-modal" onSubmit={submit}>
+        <h2>{isEdit ? "Kategoriyi düzenle" : "Yeni kategori"}</h2>
+        <p className="muted">Slug benzersiz olmalıdır. İkon adları Material Icons isimleriyle uyumludur.</p>
+        <div className="form-grid">
+          <label>
+            Kategori adı
+            <input value={name} onChange={(event) => setName(event.target.value)} required placeholder="Örn: Badminton" />
+          </label>
+          <label>
+            Slug
+            <input
+              value={slug}
+              onChange={(event) => {
+                setSlug(event.target.value);
+                setSlugTouched(true);
+              }}
+              placeholder="badminton"
+            />
+          </label>
+          <label>
+            Tip
+            <select value={type} onChange={(event) => setType(event.target.value)}>
+              {categoryTypeOptions.map((option) => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Sıra
+            <input value={displayOrder} onChange={(event) => setDisplayOrder(event.target.value)} type="number" min={0} placeholder="Otomatik" />
+          </label>
+          <label className="checkbox-row">
+            <input type="checkbox" checked={isActive} onChange={(event) => setIsActive(event.target.checked)} />
+            Aktif (mobilde görünsün)
+          </label>
+        </div>
+        <div className="icon-picker-section">
+          <div className="icon-picker-header">
+            <label>
+              İkon seçimi
+              <input
+                value={iconFilter}
+                onChange={(event) => setIconFilter(event.target.value)}
+                placeholder="İkon veya kategori ara..."
+              />
+            </label>
+            <div className="icon-picker-selected">
+              <CategoryIcon name={iconName} size={32} />
+              <div>
+                <strong>{categoryIconLabel(iconName)}</strong>
+                <small><code>{iconName}</code></small>
+              </div>
+            </div>
+          </div>
+          {groupCategoryIcons(iconFilter).map((section) => (
+            <div key={section.group} className="icon-picker-group">
+              <h3>{section.group}</h3>
+              <div className="icon-picker-grid">
+                {section.icons.map((icon) => (
+                  <button
+                    key={icon.id}
+                    type="button"
+                    className={`icon-picker-item${iconName === icon.id ? " selected" : ""}`}
+                    onClick={() => setIconName(icon.id)}
+                    title={`${icon.label} (${icon.id})`}
+                  >
+                    <CategoryIcon name={icon.id} size={26} />
+                    <span>{icon.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+          {!groupCategoryIcons(iconFilter).length ? (
+            <p className="muted">Aramanızla eşleşen ikon bulunamadı.</p>
+          ) : null}
+        </div>
+        <div className="modal-actions">
+          <button type="button" onClick={onCancel}>Vazgeç</button>
+          <button className="primary-button" disabled={submitting || busy}>
+            {submitting ? "Kaydediliyor..." : isEdit ? "Güncelle" : "Oluştur"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function ReviewsPage() {
+  const [targetType, setTargetType] = useState<"venue" | "user">("venue");
+  const [targetId, setTargetId] = useState("");
+  const [reviews, setReviews] = useState<Review[]>([]);
+  const [state, setState] = useState<LoadState>("idle");
+  const [error, setError] = useState("");
+
+  async function loadReviews(event: FormEvent) {
+    event.preventDefault();
+    if (!targetId.trim()) {
+      return;
+    }
+
+    setState("loading");
+    setError("");
+    try {
+      const result = targetType === "venue" ? await api.venueReviews(targetId.trim()) : await api.userReviews(targetId.trim());
+      setReviews(result);
+      setState("success");
+    } catch (err) {
+      setError(getErrorMessage(err));
+      setState("error");
+    }
+  }
+
+  return (
+    <Panel title="Yorumlar ve Değerlendirmeler" subtitle="Saha/mekan veya kullanıcı ID'si ile yorumları görüntüleyin.">
+      <div className="alert warning">
+        <span>Backend genel yorum listesi veya yorum silme endpointi sunmuyor. Bu nedenle ID bazlı görüntüleme yapılır; silme için backend admin endpointi gerekir.</span>
+      </div>
+      <form className="toolbar" onSubmit={loadReviews}>
+        <label>
+          Hedef
+          <select value={targetType} onChange={(event) => setTargetType(event.target.value as "venue" | "user")}>
+            <option value="venue">Saha/Mekan</option>
+            <option value="user">Kullanıcı</option>
+          </select>
+        </label>
+        <label className="grow">
+          {targetType === "venue" ? "Mekan ID" : "Kullanıcı ID"}
+          <input value={targetId} onChange={(event) => setTargetId(event.target.value)} placeholder="UUID girin" />
+        </label>
+        <button className="primary-button">Yorumları getir</button>
+      </form>
+      {state === "error" ? <ErrorBanner message={error} /> : null}
+      {state === "loading" ? <div className="table-skeleton">Yorumlar yükleniyor...</div> : null}
+      {state === "success" ? (
+        <div className="cards-grid">
+          {reviews.map((review) => (
+            <article className="detail-item review-card" key={review.id}>
+              <div className="card-title-row">
+                <strong>{review.reviewerName}</strong>
+                <StatusPill value={`${review.rating}/5`} />
+              </div>
+              <p>{review.comment}</p>
+              <small>{formatDate(review.createdAt)} · Reviewer: {review.reviewerUserId}</small>
+            </article>
+          ))}
+          {reviews.length === 0 ? <EmptyState title="Yorum yok" description="Bu hedef için yorum bulunamadı." /> : null}
+        </div>
+      ) : null}
+    </Panel>
+  );
+}
+
+function PremiumPage() {
+  const [subscriptions, setSubscriptions] = useState<PremiumSubscription[]>([]);
+  const [purchases, setPurchases] = useState<PremiumPurchase[]>([]);
+  const [plans, setPlans] = useState<Array<{ code: string; name: string; priceMonthly?: number; currency: string }>>([]);
+  const [userId, setUserId] = useState("");
+  const [clubId, setClubId] = useState("");
+  const [planCode, setPlanCode] = useState("organizer_pro");
+  const [overrideTargetType, setOverrideTargetType] = useState("User");
+  const [overrideTargetId, setOverrideTargetId] = useState("");
+  const [overrideFeatureCode, setOverrideFeatureCode] = useState("event.max_participants");
+  const [overrideLimitValue, setOverrideLimitValue] = useState("500");
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [subs, buys, planList] = await Promise.all([
+        api.premiumSubscriptions(),
+        api.premiumPurchases(1, 20),
+        api.premiumPlans()
+      ]);
+      setSubscriptions(subs);
+      setPurchases(buys);
+      setPlans(planList);
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function assignUser() {
+    if (!userId.trim()) return;
+    setMessage(null);
+    try {
+      await api.assignUserPremium(userId.trim(), planCode);
+      setMessage("Kullanıcı aboneliği atandı.");
+      await load();
+    } catch (err) {
+      setError(getErrorMessage(err));
+    }
+  }
+
+  async function assignClub() {
+    if (!clubId.trim()) return;
+    setMessage(null);
+    try {
+      await api.assignClubPremium(clubId.trim(), planCode);
+      setMessage("Kulüp aboneliği atandı.");
+      await load();
+    } catch (err) {
+      setError(getErrorMessage(err));
+    }
+  }
+
+  async function createOverride() {
+    if (!overrideTargetId.trim()) return;
+    setMessage(null);
+    try {
+      await api.createFeatureOverride({
+        targetType: overrideTargetType,
+        targetId: overrideTargetId.trim(),
+        featureCode: overrideFeatureCode.trim(),
+        limitValue: overrideLimitValue ? Number(overrideLimitValue) : undefined,
+        limitPeriod: "None",
+        reason: "Admin panel override"
+      });
+      setMessage("Feature override oluşturuldu.");
+    } catch (err) {
+      setError(getErrorMessage(err));
+    }
+  }
+
+  return (
+    <div className="stack">
+      {error ? <ErrorBanner message={error} onRetry={load} /> : null}
+      {message ? <div className="alert success">{message}</div> : null}
+      <Panel title="Plan ata" subtitle="Kullanıcı veya kulübe manuel premium plan atayın">
+        <div className="form-grid">
+          <label>
+            Plan
+            <select value={planCode} onChange={(e) => setPlanCode(e.target.value)}>
+              {plans.map((plan) => (
+                <option key={plan.code} value={plan.code}>
+                  {plan.name} {plan.priceMonthly ? `(${formatMoney(plan.priceMonthly)})` : ""}
+                </option>
+              ))}
+              <option value="organizer_pro">Organizer Pro</option>
+              <option value="club_pro">Club Pro</option>
+              <option value="plus">Plus</option>
+            </select>
+          </label>
+          <label>
+            Kullanıcı ID
+            <input value={userId} onChange={(e) => setUserId(e.target.value)} placeholder="uuid" />
+          </label>
+          <label>
+            Kulüp ID
+            <input value={clubId} onChange={(e) => setClubId(e.target.value)} placeholder="uuid" />
+          </label>
+        </div>
+        <div className="actions-row">
+          <button onClick={assignUser}>Kullanıcıya ata</button>
+          <button className="secondary" onClick={assignClub}>Kulübe ata</button>
+        </div>
+      </Panel>
+
+      <Panel title="Feature override" subtitle="Kullanıcı veya kulübe geçici özel hak verin">
+        <div className="form-grid">
+          <label>
+            Hedef tip
+            <select value={overrideTargetType} onChange={(e) => setOverrideTargetType(e.target.value)}>
+              <option value="User">User</option>
+              <option value="Club">Club</option>
+            </select>
+          </label>
+          <label>
+            Hedef ID
+            <input value={overrideTargetId} onChange={(e) => setOverrideTargetId(e.target.value)} placeholder="uuid" />
+          </label>
+          <label>
+            Feature code
+            <input value={overrideFeatureCode} onChange={(e) => setOverrideFeatureCode(e.target.value)} />
+          </label>
+          <label>
+            Limit value
+            <input value={overrideLimitValue} onChange={(e) => setOverrideLimitValue(e.target.value)} />
+          </label>
+        </div>
+        <div className="actions-row">
+          <button onClick={createOverride}>Override oluştur</button>
+        </div>
+      </Panel>
+
+      <Panel title="Aktif abonelikler" subtitle="Son premium atamaları">
+        {loading ? <p>Yükleniyor...</p> : subscriptions.length === 0 ? (
+          <EmptyState title="Abonelik yok" description="Henüz aktif premium abonelik kaydı yok." />
+        ) : (
+          <table className="data-table">
+            <thead>
+              <tr><th>Plan</th><th>Durum</th><th>Başlangıç</th><th>Bitiş</th></tr>
+            </thead>
+            <tbody>
+              {subscriptions.map((item, idx) => (
+                <tr key={`${item.code}-${idx}`}>
+                  <td>{item.name}</td>
+                  <td><StatusPill value={item.status} /></td>
+                  <td>{formatDate(item.startedAt)}</td>
+                  <td>{formatDate(item.endsAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Panel>
+
+      <Panel title="Satın almalar" subtitle="Event boost ve tek seferlik işlemler">
+        {loading ? <p>Yükleniyor...</p> : purchases.length === 0 ? (
+          <EmptyState title="Satın alma yok" description="Henüz premium satın alma kaydı yok." />
+        ) : (
+          <table className="data-table">
+            <thead>
+              <tr><th>Tip</th><th>Durum</th><th>Tutar</th><th>Bitiş</th></tr>
+            </thead>
+            <tbody>
+              {purchases.map((item) => (
+                <tr key={item.id}>
+                  <td>{item.purchaseType}</td>
+                  <td><StatusPill value={item.status} /></td>
+                  <td>{formatMoney(item.amount)}</td>
+                  <td>{formatDate(item.endsAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Panel>
+    </div>
+  );
+}
+
+function resolveMediaUrl(url: string) {
+  if (!url) {
+    return "";
+  }
+  if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("data:") || url.startsWith("blob:")) {
+    return url;
+  }
+  return `${api.baseUrl}${url.startsWith("/") ? url : `/${url}`}`;
 }
 
 function Panel({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {

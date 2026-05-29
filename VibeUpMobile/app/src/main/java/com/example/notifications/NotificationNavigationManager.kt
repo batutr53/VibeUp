@@ -1,6 +1,7 @@
 package com.example.notifications
 
 import android.content.Intent
+import android.net.Uri
 import com.example.presentation.navigation.Screen
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -27,6 +28,13 @@ object NotificationNavigationManager {
 
     fun handleIntent(intent: Intent?) {
         if (intent == null) return
+
+        intent.data?.let { uri ->
+            parseDeepLink(uri)?.let { target ->
+                _pendingTarget.value = target
+                return
+            }
+        }
 
         val extras = intent.extras ?: return
         val type = extras.getString(EXTRA_TYPE)
@@ -98,5 +106,28 @@ object NotificationNavigationManager {
 
     fun clear() {
         _pendingTarget.value = null
+    }
+
+    private fun parseDeepLink(uri: Uri): NotificationNavigationTarget? {
+        val segments = uri.pathSegments.filter { it.isNotBlank() }
+        return when {
+            uri.scheme.equals("vibeup", ignoreCase = true) && uri.host.equals("events", ignoreCase = true) -> {
+                val eventId = segments.firstOrNull() ?: return null
+                NotificationNavigationTarget(Screen.EventDetail.createRoute(eventId), "deep_link")
+            }
+            uri.scheme.equals("vibeup", ignoreCase = true) &&
+                (uri.host.equals("user", ignoreCase = true) || uri.host.equals("u", ignoreCase = true)) -> {
+                val username = segments.firstOrNull()?.trim().orEmpty()
+                if (username.isBlank()) null
+                else NotificationNavigationTarget(Screen.UserProfileByUsername.createRoute(username), "deep_link")
+            }
+            uri.scheme.equals("https", ignoreCase = true) &&
+                uri.host.equals("vibeup.app", ignoreCase = true) &&
+                segments.firstOrNull()?.equals("u", ignoreCase = true) == true &&
+                segments.size >= 2 -> {
+                NotificationNavigationTarget(Screen.UserProfileByUsername.createRoute(segments[1]), "deep_link")
+            }
+            else -> null
+        }
     }
 }

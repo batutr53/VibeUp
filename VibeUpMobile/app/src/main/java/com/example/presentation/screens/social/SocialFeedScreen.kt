@@ -100,6 +100,7 @@ fun SocialFeedScreen(
 ) {
     val context = LocalContext.current
     val stories by viewModel.stories.collectAsState()
+    val storyFeedGroups by viewModel.storyFeedGroups.collectAsState()
     var selectedScope by remember { mutableStateOf(feedScopes.first()) }
     var posts by remember(selectedScope.key) { mutableStateOf<List<SocialPost>>(emptyList()) }
     var page by remember(selectedScope.key) { mutableIntStateOf(1) }
@@ -199,9 +200,14 @@ fun SocialFeedScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item {
-                    StoryRail(
-                        stories = stories,
-                        onStoryClick = onStoryClick,
+                    GroupedStoryBar(
+                        groups = storyFeedGroups,
+                        isLoading = isLoading && storyFeedGroups.isEmpty(),
+                        onCreateStory = onCreateStory,
+                        onGroupClick = { group ->
+                            viewModel.setActiveStoryGroup(group)
+                            group.stories.firstOrNull()?.id?.let(onStoryClick)
+                        },
                         modifier = Modifier.padding(top = 8.dp)
                     )
                 }

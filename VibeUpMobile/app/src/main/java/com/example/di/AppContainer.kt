@@ -7,6 +7,7 @@ import com.example.data.api.*
 import com.example.data.preference.SessionManager
 import com.example.data.repository.AppRepositoryImpl
 import com.example.domain.usecase.*
+import com.example.data.api.FlexibleEntitlementsAdapterFactory
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.runBlocking
@@ -29,6 +30,7 @@ class AppContainer(private val context: Context) {
 
     private val moshi: Moshi by lazy {
         Moshi.Builder()
+            .add(FlexibleEntitlementsAdapterFactory)
             .addLast(KotlinJsonAdapterFactory())
             .build()
     }
@@ -189,9 +191,13 @@ class AppContainer(private val context: Context) {
     val leaveEventWaitlistUseCase by lazy { LeaveEventWaitlistUseCase(appRepository) }
     val searchUsersUseCase by lazy { SearchUsersUseCase(appRepository) }
     val getMyInvitationsUseCase by lazy { GetMyInvitationsUseCase(appRepository) }
+    val getOutgoingInvitationsUseCase by lazy { GetOutgoingInvitationsUseCase(appRepository) }
     val inviteToEventUseCase by lazy { InviteToEventUseCase(appRepository) }
+    val inviteUsersToEventUseCase by lazy { InviteUsersToEventUseCase(appRepository) }
+    val createEventShareLinkUseCase by lazy { CreateEventShareLinkUseCase(appRepository) }
     val acceptInvitationUseCase by lazy { AcceptInvitationUseCase(appRepository) }
     val declineInvitationUseCase by lazy { DeclineInvitationUseCase(appRepository) }
+    val cancelInvitationUseCase by lazy { CancelInvitationUseCase(appRepository) }
 
     val getTeamsUseCase by lazy { GetTeamsUseCase(appRepository) }
     val getTeamByIdUseCase by lazy { GetTeamByIdUseCase(appRepository) }

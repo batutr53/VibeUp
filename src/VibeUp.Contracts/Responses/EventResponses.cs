@@ -27,6 +27,13 @@ public sealed class EventListItemResponse
     public int WaitlistCount { get; set; }
     public bool IsInWaitlistByCurrentUser { get; set; }
     public decimal? DistanceKm { get; set; }
+    public EventFriendGoingResponse FriendsGoing { get; set; } = new();
+    public bool CanInviteFriends { get; set; }
+    public bool CanShare { get; set; }
+    public string? MyInviteStatus { get; set; }
+    public EventInviteStatsResponse? InviteStats { get; set; }
+    public bool IsBoosted { get; set; }
+    public DateTime? BoostEndsAt { get; set; }
 }
 
 public sealed class EventDetailResponse
@@ -55,6 +62,13 @@ public sealed class EventDetailResponse
     public int WaitlistCount { get; set; }
     public bool IsInWaitlistByCurrentUser { get; set; }
     public decimal? DistanceKm { get; set; }
+    public EventFriendGoingResponse FriendsGoing { get; set; } = new();
+    public bool CanInviteFriends { get; set; }
+    public bool CanShare { get; set; }
+    public string? MyInviteStatus { get; set; }
+    public EventInviteStatsResponse? InviteStats { get; set; }
+    public bool IsBoosted { get; set; }
+    public DateTime? BoostEndsAt { get; set; }
 }
 
 public sealed class SportDetailsResponse

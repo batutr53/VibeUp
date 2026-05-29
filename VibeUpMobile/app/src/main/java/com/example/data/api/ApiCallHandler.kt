@@ -1,5 +1,6 @@
 package com.example.data.api
 
+import com.squareup.moshi.JsonDataException
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import retrofit2.HttpException
@@ -77,8 +78,16 @@ object ApiCallHandler {
                     }
                 }
             }
+            is JsonDataException -> {
+                "Sunucudan gelen veri okunamadı. Uygulamayı güncelleyip tekrar deneyin."
+            }
             else -> {
-                throwable.message ?: "İşlem sırasında beklenmeyen bir hata oluştu. (${throwable.javaClass.simpleName})"
+                val raw = throwable.message.orEmpty()
+                if (raw.contains("Expected ", ignoreCase = true) && raw.contains(" at path ", ignoreCase = true)) {
+                    "Sunucudan gelen veri okunamadı. Uygulamayı güncelleyip tekrar deneyin."
+                } else {
+                    raw.ifBlank { "İşlem sırasında beklenmeyen bir hata oluştu. (${throwable.javaClass.simpleName})" }
+                }
             }
         }
     }

@@ -26,8 +26,11 @@ class AppViewModel(
     private val searchUsersUseCase: SearchUsersUseCase,
     private val getMyInvitationsUseCase: GetMyInvitationsUseCase,
     private val inviteToEventUseCase: InviteToEventUseCase,
+    private val inviteUsersToEventUseCase: InviteUsersToEventUseCase,
+    private val createEventShareLinkUseCase: CreateEventShareLinkUseCase,
     private val acceptInvitationUseCase: AcceptInvitationUseCase,
     private val declineInvitationUseCase: DeclineInvitationUseCase,
+    private val cancelInvitationUseCase: CancelInvitationUseCase,
     private val getTeamsUseCase: GetTeamsUseCase,
     private val getTeamByIdUseCase: GetTeamByIdUseCase,
     private val createTeamUseCase: CreateTeamUseCase,
@@ -60,11 +63,14 @@ class AppViewModel(
     val events = getEventsUseCase().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val teams = getTeamsUseCase().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val venues = getVenuesUseCase().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val categories = appRepository.categoriesState.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val reservations = getReservationsUseCase().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val socialFeed = appRepository.socialFeedState.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val socialFeedLoading = appRepository.socialFeedLoadingState.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val socialFeedHasNextPage = appRepository.socialFeedHasNextPageState.stateIn(viewModelScope, SharingStarted.Eagerly, true)
     val stories = appRepository.storiesState.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val storyFeedGroups = appRepository.storyFeedGroupsState.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val activeStoryGroup = appRepository.activeStoryGroupState.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val clubs = appRepository.clubsState.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val notifications = appRepository.notificationsState.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
@@ -112,6 +118,15 @@ class AppViewModel(
 
     private val _notificationsEnabled = MutableStateFlow(true)
     val notificationsEnabled: StateFlow<Boolean> = _notificationsEnabled.asStateFlow()
+
+    private val _badges = MutableStateFlow<List<Badge>>(emptyList())
+    val badges: StateFlow<List<Badge>> = _badges.asStateFlow()
+
+    private val _gamificationSummary = MutableStateFlow<GamificationSummary?>(null)
+    val gamificationSummary: StateFlow<GamificationSummary?> = _gamificationSummary.asStateFlow()
+
+    private val _gamificationLoading = MutableStateFlow(false)
+    val gamificationLoading: StateFlow<Boolean> = _gamificationLoading.asStateFlow()
 
     private val _profileFeedback = MutableStateFlow<String?>(null)
     val profileFeedback: StateFlow<String?> = _profileFeedback.asStateFlow()
@@ -210,6 +225,14 @@ class AppViewModel(
         }
     }
 
+    fun uploadCover(byteArray: ByteArray, fileName: String, onResult: (Result<User>) -> Unit) {
+        viewModelScope.launch {
+            val result = appRepository.updateCover(byteArray, fileName)
+            result.onFailure { _profileFeedback.value = it.message ?: "Kapak fotoğrafı yüklenemedi." }
+            onResult(result)
+        }
+    }
+
     fun updateOnboardingInterests(interests: List<String>, onResult: (Result<User>) -> Unit) {
         viewModelScope.launch {
             onResult(appRepository.updateOnboardingInterests(interests, interests))
@@ -293,9 +316,43 @@ class AppViewModel(
     }
 
     // 3. Events Flow
+    private val _lastPaywall = MutableStateFlow<PaywallInfo?>(null)
+    val lastPaywall: StateFlow<PaywallInfo?> = _lastPaywall.asStateFlow()
+
+    fun clearPaywall() {
+        _lastPaywall.value = null
+    }
+
+    suspend fun getPremiumSummary(): Result<PremiumSummary> = appRepository.getPremiumSummary()
+
+    fun loadPremiumSummary(onResult: (Result<PremiumSummary>) -> Unit) {
+        viewModelScope.launch {
+            onResult(getPremiumSummary())
+        }
+    }
+
+    fun mockSubscribe(planCode: String, onResult: (Result<Unit>) -> Unit) {
+        viewModelScope.launch {
+            appRepository.mockSubscribe(planCode).fold(
+                onSuccess = {
+                    clearPaywall()
+                    onResult(Result.success(Unit))
+                },
+                onFailure = { onResult(Result.failure(it)) }
+            )
+        }
+    }
+
+    fun loadEventOrganizerPremium(eventId: String, onResult: (Result<EventOrganizerPremiumCapabilities>) -> Unit) {
+        viewModelScope.launch {
+            onResult(appRepository.getEventOrganizerPremium(eventId))
+        }
+    }
+
     fun createNewEvent(event: Event, onResult: (Result<Event>) -> Unit) {
         viewModelScope.launch {
             val result = createEventUseCase(event)
+            _lastPaywall.value = appRepository.lastPaywall
             onResult(result)
         }
     }
@@ -380,12 +437,44 @@ class AppViewModel(
             inviteToEventUseCase(eventId, invitedUserId, message?.takeIf { it.isNotBlank() }).fold(
                 onSuccess = { invitation ->
                     _isSendingInvite.value = false
-                    _inviteFeedback.value = "${invitation.invitedUserName} için davet gönderildi."
+                    _inviteFeedback.value = "${invitation.invitedUserName ?: "Kullanıcı"} için davet gönderildi."
                     onSuccess()
                 },
                 onFailure = {
                     _isSendingInvite.value = false
                     _inviteFeedback.value = it.message ?: "Davet gönderilemedi."
+                }
+            )
+        }
+    }
+
+    fun sendEventInvitations(eventId: String, userIds: List<String>, message: String?, onSuccess: () -> Unit = {}) {
+        viewModelScope.launch {
+            _isSendingInvite.value = true
+            inviteUsersToEventUseCase(eventId, userIds, message?.takeIf { it.isNotBlank() }).fold(
+                onSuccess = { invitations ->
+                    _isSendingInvite.value = false
+                    _inviteFeedback.value = "${invitations.size} davet gönderildi."
+                    onSuccess()
+                },
+                onFailure = {
+                    _isSendingInvite.value = false
+                    _inviteFeedback.value = it.message ?: "Davetler gönderilemedi."
+                }
+            )
+        }
+    }
+
+    fun createEventShareLink(eventId: String, onResult: (Result<String>) -> Unit) {
+        viewModelScope.launch {
+            createEventShareLinkUseCase(eventId).fold(
+                onSuccess = { link ->
+                    _inviteFeedback.value = "Paylaşım linki hazır."
+                    onResult(Result.success(link.shareText))
+                },
+                onFailure = {
+                    onResult(Result.failure(it))
+                    _inviteFeedback.value = it.message ?: "Paylaşım linki oluşturulamadı."
                 }
             )
         }
@@ -604,6 +693,43 @@ class AppViewModel(
         }
     }
 
+    fun setActiveStoryGroup(group: StoryFeedGroup?) {
+        appRepository.setActiveStoryGroup(group)
+    }
+
+    fun deleteStory(storyId: String, onResult: (Result<Unit>) -> Unit = {}) {
+        viewModelScope.launch {
+            onResult(appRepository.deleteStory(storyId))
+        }
+    }
+
+    fun getStoryViewers(storyId: String, onResult: (Result<List<StoryViewerItem>>) -> Unit = {}) {
+        viewModelScope.launch {
+            onResult(appRepository.getStoryViewers(storyId))
+        }
+    }
+
+    suspend fun getUserStories(userId: String): Result<List<Story>> = appRepository.getUserStories(userId)
+
+    suspend fun openUserStories(userId: String): Result<String?> {
+        return getUserStories(userId).map { stories ->
+            if (stories.isEmpty()) return@map null
+            val first = stories.first()
+            setActiveStoryGroup(
+                StoryFeedGroup(
+                    userId = userId,
+                    username = first.authorUsername.orEmpty(),
+                    fullName = first.authorFullName,
+                    profileImageUrl = first.authorAvatarUrl,
+                    hasUnviewedStory = stories.any { !it.isViewedByCurrentUser },
+                    storyCount = stories.size,
+                    stories = stories
+                )
+            )
+            first.id
+        }
+    }
+
     suspend fun getFollowRequests(): Result<List<FollowRequest>> = appRepository.getFollowRequests()
 
     fun acceptFollowRequest(requestId: String, onResult: (Result<Unit>) -> Unit = {}) {
@@ -634,6 +760,32 @@ class AppViewModel(
 
     suspend fun getUserProfile(userId: String): Result<User> = appRepository.getUserById(userId)
 
+    suspend fun getProfileDetail(userId: String): Result<ProfileDetail> = appRepository.getProfileDetail(userId)
+
+    suspend fun getProfileDetailByUsername(username: String): Result<ProfileDetail> = appRepository.getProfileDetailByUsername(username)
+
+    suspend fun getMyProfileDetail(): Result<ProfileDetail> = appRepository.getMyProfileDetail()
+
+    suspend fun getProfileEvents(userId: String): Result<ProfileEventsSection> = appRepository.getProfileEvents(userId)
+
+    suspend fun getProfileClubs(userId: String): Result<List<Club>> = appRepository.getProfileClubs(userId)
+
+    suspend fun getProfileBadges(userId: String): Result<List<Badge>> = appRepository.getProfileBadges(userId)
+
+    suspend fun getProfileCompletion(): Result<ProfileCompletionInfo> = appRepository.getProfileCompletion()
+
+    fun deleteAvatar(onResult: (Result<User>) -> Unit = {}) {
+        viewModelScope.launch {
+            onResult(appRepository.deleteAvatar())
+        }
+    }
+
+    fun deleteCover(onResult: (Result<User>) -> Unit = {}) {
+        viewModelScope.launch {
+            onResult(appRepository.deleteCover())
+        }
+    }
+
     fun followUser(userId: String, onResult: (Result<Unit>) -> Unit = {}) {
         viewModelScope.launch {
             onResult(appRepository.followUser(userId))
@@ -643,6 +795,12 @@ class AppViewModel(
     fun unfollowUser(userId: String, onResult: (Result<Unit>) -> Unit = {}) {
         viewModelScope.launch {
             onResult(appRepository.unfollowUser(userId))
+        }
+    }
+
+    fun cancelFollowRequest(userId: String, onResult: (Result<Unit>) -> Unit = {}) {
+        viewModelScope.launch {
+            onResult(appRepository.cancelFollowRequest(userId))
         }
     }
 
@@ -662,6 +820,33 @@ class AppViewModel(
         viewModelScope.launch {
             loadInvitations()
             loadVenueOwnerDashboard()
+            refreshGamification()
+        }
+    }
+
+    fun refreshGamification() {
+        viewModelScope.launch {
+            _gamificationLoading.value = true
+            appRepository.getMyGamificationSummary().fold(
+                onSuccess = { _gamificationSummary.value = it },
+                onFailure = { android.util.Log.w("Profile", "Gamification summary failed", it) }
+            )
+            appRepository.getMyBadges().fold(
+                onSuccess = { _badges.value = it },
+                onFailure = { android.util.Log.w("Profile", "Badges load failed", it) }
+            )
+            _gamificationLoading.value = false
+        }
+    }
+
+    fun markBadgeSeen(badgeId: String) {
+        viewModelScope.launch {
+            appRepository.markBadgeSeen(badgeId).onSuccess {
+                _badges.update { badges -> badges.map { if (it.id == badgeId) it.copy(isSeen = true) else it } }
+                _gamificationSummary.update { summary ->
+                    summary?.copy(unseenBadgeCount = (summary.unseenBadgeCount - 1).coerceAtLeast(0))
+                }
+            }
         }
     }
 
@@ -669,8 +854,14 @@ class AppViewModel(
         viewModelScope.launch {
             getMyInvitationsUseCase().fold(
                 onSuccess = { _eventInvitations.value = it },
-                onFailure = { _profileFeedback.value = it.message ?: "Davetler alınamadı." }
+                onFailure = { android.util.Log.w("Profile", "Invitations load failed", it) }
             )
+        }
+    }
+
+    fun loadClubPremiumSummary(clubId: String, onResult: (Result<com.example.domain.model.ClubPremiumSummary>) -> Unit) {
+        viewModelScope.launch {
+            onResult(appRepository.getClubPremiumSummary(clubId))
         }
     }
 
@@ -695,6 +886,18 @@ class AppViewModel(
                     _profileFeedback.value = "Davet reddedildi."
                 },
                 onFailure = { _profileFeedback.value = it.message ?: "Davet reddedilemedi." }
+            )
+        }
+    }
+
+    fun cancelInvitation(invitationId: String) {
+        viewModelScope.launch {
+            cancelInvitationUseCase(invitationId).fold(
+                onSuccess = { cancelled ->
+                    _eventInvitations.update { list -> list.map { if (it.id == cancelled.id) cancelled else it } }
+                    _profileFeedback.value = "Davet iptal edildi."
+                },
+                onFailure = { _profileFeedback.value = it.message ?: "Davet iptal edilemedi." }
             )
         }
     }
@@ -954,8 +1157,11 @@ class AppViewModel(
                         searchUsersUseCase = container.searchUsersUseCase,
                         getMyInvitationsUseCase = container.getMyInvitationsUseCase,
                         inviteToEventUseCase = container.inviteToEventUseCase,
+                        inviteUsersToEventUseCase = container.inviteUsersToEventUseCase,
+                        createEventShareLinkUseCase = container.createEventShareLinkUseCase,
                         acceptInvitationUseCase = container.acceptInvitationUseCase,
                         declineInvitationUseCase = container.declineInvitationUseCase,
+                        cancelInvitationUseCase = container.cancelInvitationUseCase,
                         getTeamsUseCase = container.getTeamsUseCase,
                         getTeamByIdUseCase = container.getTeamByIdUseCase,
                         createTeamUseCase = container.createTeamUseCase,

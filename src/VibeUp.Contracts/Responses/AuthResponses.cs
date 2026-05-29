@@ -45,6 +45,25 @@ public sealed class UserResponse
     public bool CanMessage { get; set; } = false;
     public bool IsBlockedByCurrentUser { get; set; }
     public bool HasBlockedCurrentUser { get; set; }
+    public int? MutualFriendsCount { get; set; }
+    public int? MutualEventsCount { get; set; }
+    public bool CanViewProfile { get; set; } = true;
+    public bool CanViewPosts { get; set; } = true;
+    public bool CanViewStories { get; set; } = true;
+    public bool CanViewJoinedEvents { get; set; } = true;
+    public bool CanViewCreatedEvents { get; set; } = true;
+    public bool CanSendMessage { get; set; }
+    public bool IsPrivate { get; set; }
+    public bool IsBlocked { get; set; }
+    public string DefaultPostVisibility { get; set; } = "Public";
+    public string DefaultStoryVisibility { get; set; } = "Public";
+    public bool ShowMutualEvents { get; set; } = true;
+    public bool ShowOnlineStatus { get; set; } = true;
+    public bool ShowReadReceipts { get; set; } = true;
+    public bool HasActiveStory { get; set; }
+    public bool HasUnviewedStory { get; set; }
+    public int ActiveStoryCount { get; set; }
+    public GamificationSummaryResponse? Gamification { get; set; }
 }
 
 public sealed class AuthResponse

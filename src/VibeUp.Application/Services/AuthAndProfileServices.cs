@@ -5,6 +5,7 @@ using VibeUp.Application.Extensions;
 using VibeUp.Contracts.Requests;
 using VibeUp.Contracts.Responses;
 using VibeUp.Domain.Entities;
+using VibeUp.Domain.Enums;
 using FluentValidation;
 using Mapster;
 using Microsoft.EntityFrameworkCore;
@@ -23,6 +24,8 @@ public sealed class AuthService : ServiceBase, IAuthService
     private readonly IJwtTokenService _jwtTokenService;
     private readonly IDateTimeProvider _dateTimeProvider;
     private readonly ICurrentUserService _currentUserService;
+    private readonly IXpService _xpService;
+    private readonly IGamificationEventHandler _gamificationEventHandler;
     private readonly IValidator<RegisterRequest> _registerValidator;
     private readonly IValidator<LoginRequest> _loginValidator;
     private readonly IValidator<RefreshTokenRequest> _refreshValidator;
@@ -36,6 +39,8 @@ public sealed class AuthService : ServiceBase, IAuthService
         IJwtTokenService jwtTokenService,
         IDateTimeProvider dateTimeProvider,
         ICurrentUserService currentUserService,
+        IXpService xpService,
+        IGamificationEventHandler gamificationEventHandler,
         IValidator<RegisterRequest> registerValidator,
         IValidator<LoginRequest> loginValidator,
         IValidator<RefreshTokenRequest> refreshValidator)
@@ -48,6 +53,8 @@ public sealed class AuthService : ServiceBase, IAuthService
         _jwtTokenService = jwtTokenService;
         _dateTimeProvider = dateTimeProvider;
         _currentUserService = currentUserService;
+        _xpService = xpService;
+        _gamificationEventHandler = gamificationEventHandler;
         _registerValidator = registerValidator;
         _loginValidator = loginValidator;
         _refreshValidator = refreshValidator;
@@ -89,9 +96,14 @@ public sealed class AuthService : ServiceBase, IAuthService
             KvkkAcceptedAt = _dateTimeProvider.UtcNow
         };
 
+        if (string.IsNullOrWhiteSpace(email))
+        {
+            throw new BusinessException("Kayit icin e-posta zorunludur.");
+        }
+
         await _users.AddAsync(user, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
-        var channel = !string.IsNullOrWhiteSpace(phone) ? "Phone" : "Email";
+        const string channel = "Email";
         await CreateVerificationCodeAsync(user, channel, cancellationToken);
 
         var response = await CreateAuthResponseAsync(user, cancellationToken);
@@ -150,6 +162,14 @@ public sealed class AuthService : ServiceBase, IAuthService
         _verificationCodes.Update(code);
         _users.Update(user);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        if (code.Channel == "Phone")
+        {
+            await _gamificationEventHandler.OnPhoneVerifiedAsync(user.Id, cancellationToken);
+        }
+        else
+        {
+            await _gamificationEventHandler.OnEmailVerifiedAsync(user.Id, cancellationToken);
+        }
         return await CreateAuthResponseAsync(user, cancellationToken);
     }
 
@@ -160,7 +180,12 @@ public sealed class AuthService : ServiceBase, IAuthService
         var user = await _users.Query().FirstOrDefaultAsync(x => x.Email.ToLower() == normalized || x.Phone == phone, cancellationToken)
             ?? throw new NotFoundException("Kullanici bulunamadi.");
 
-        var channel = !string.IsNullOrWhiteSpace(user.Phone) && user.Phone == phone ? "Phone" : "Email";
+        if (string.IsNullOrWhiteSpace(user.Email))
+        {
+            throw new BusinessException("E-posta dogrulama icin kayitli e-posta bulunamadi.");
+        }
+
+        const string channel = "Email";
         var last = await _verificationCodes.Query()
             .Where(x => x.UserId == user.Id && x.Channel == channel && x.ConsumedAt == null)
             .OrderByDescending(x => x.CreatedAt)
@@ -237,7 +262,9 @@ public sealed class AuthService : ServiceBase, IAuthService
         var user = await _users.Query().AsNoTracking().FirstOrDefaultAsync(x => x.Id == userId, cancellationToken)
             ?? throw new NotFoundException("Kullanici bulunamadi.");
 
-        return SocialMapping.ToUserResponse(user);
+        var response = SocialMapping.ToUserResponse(user);
+        response.Gamification = await _xpService.GetUserXpSummaryAsync(user.Id, cancellationToken);
+        return response;
     }
 
     private async Task<AuthResponse> CreateAuthResponseAsync(User user, CancellationToken cancellationToken)
@@ -254,13 +281,15 @@ public sealed class AuthService : ServiceBase, IAuthService
         await _refreshTokens.AddAsync(refreshToken, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return new AuthResponse
+        var response = new AuthResponse
         {
             AccessToken = tokenPair.AccessToken,
             RefreshToken = refreshToken.Token,
             ExpiresAt = tokenPair.ExpiresAt,
             User = SocialMapping.ToUserResponse(user)
         };
+        response.User.Gamification = await _xpService.GetUserXpSummaryAsync(user.Id, cancellationToken);
+        return response;
     }
 
     private async Task CreateVerificationCodeAsync(User user, string channel, CancellationToken cancellationToken, int resendCount = 0)
@@ -284,12 +313,8 @@ public sealed class AuthService : ServiceBase, IAuthService
 
     private static string GenerateCode()
     {
-        if (Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") == "Development")
-        {
-            return "123456";
-        }
-
-        return RandomNumberGenerator.GetInt32(100000, 999999).ToString();
+        // SMS/e-posta gonderimi entegre edilene kadar sabit test kodu.
+        return "123456";
     }
 
     private static string HashCodeForUser(Guid userId, string code)
@@ -315,7 +340,14 @@ public sealed class ProfileService : ServiceBase, IProfileService
     private readonly ICurrentUserService _currentUserService;
     private readonly IFileStorageService _fileStorageService;
     private readonly ISocialGraphService _socialGraphService;
+    private readonly IPrivacyService _privacyService;
     private readonly IDateTimeProvider _dateTimeProvider;
+    private readonly IXpService _xpService;
+    private readonly IGamificationEventHandler _gamificationEventHandler;
+    private readonly ProfileDetailQueryService _profileDetailQuery;
+    private readonly ISocialService _socialService;
+    private readonly IBadgeService _badgeService;
+    private readonly IStoryService _storyService;
     private readonly IValidator<UpdateProfileRequest> _validator;
     private readonly IValidator<UpdateBasicProfileRequest> _basicProfileValidator;
 
@@ -329,7 +361,14 @@ public sealed class ProfileService : ServiceBase, IProfileService
         ICurrentUserService currentUserService,
         IFileStorageService fileStorageService,
         ISocialGraphService socialGraphService,
+        IPrivacyService privacyService,
         IDateTimeProvider dateTimeProvider,
+        IXpService xpService,
+        IGamificationEventHandler gamificationEventHandler,
+        ProfileDetailQueryService profileDetailQuery,
+        ISocialService socialService,
+        IBadgeService badgeService,
+        IStoryService storyService,
         IValidator<UpdateProfileRequest> validator,
         IValidator<UpdateBasicProfileRequest> basicProfileValidator)
     {
@@ -342,7 +381,14 @@ public sealed class ProfileService : ServiceBase, IProfileService
         _currentUserService = currentUserService;
         _fileStorageService = fileStorageService;
         _socialGraphService = socialGraphService;
+        _privacyService = privacyService;
         _dateTimeProvider = dateTimeProvider;
+        _xpService = xpService;
+        _gamificationEventHandler = gamificationEventHandler;
+        _profileDetailQuery = profileDetailQuery;
+        _socialService = socialService;
+        _badgeService = badgeService;
+        _storyService = storyService;
         _validator = validator;
         _basicProfileValidator = basicProfileValidator;
     }
@@ -428,8 +474,13 @@ public sealed class ProfileService : ServiceBase, IProfileService
         user.ProfileVisibility = EnumParser.ParseOrDefault(request.ProfileVisibility, Domain.Enums.SocialVisibility.Public);
         user.JoinedEventsVisibility = EnumParser.ParseOrDefault(request.JoinedEventsVisibility, Domain.Enums.SocialVisibility.Public);
         user.CreatedEventsVisibility = EnumParser.ParseOrDefault(request.CreatedEventsVisibility, Domain.Enums.SocialVisibility.Public);
+        user.DefaultPostVisibility = EnumParser.ParseOrDefault(request.DefaultPostVisibility, Domain.Enums.SocialVisibility.Public);
+        user.DefaultStoryVisibility = EnumParser.ParseOrDefault(request.DefaultStoryVisibility, Domain.Enums.SocialVisibility.Public);
         user.ShowPastEvents = request.ShowPastEvents;
         user.ShowActiveEvents = request.ShowActiveEvents;
+        user.ShowMutualEvents = request.ShowMutualEvents;
+        user.ShowOnlineStatus = request.ShowOnlineStatus;
+        user.ShowReadReceipts = request.ShowReadReceipts;
         user.MessagePermission = EnumParser.ParseOrDefault(request.MessagePermission, Domain.Enums.MessagePermission.Everyone);
         _users.Update(user);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
@@ -458,6 +509,7 @@ public sealed class ProfileService : ServiceBase, IProfileService
         {
             usersQuery = usersQuery.Where(x =>
                 x.FullName.ToLower().Contains(normalizedQuery) ||
+                (x.Username != null && x.Username.ToLower().Contains(normalizedQuery)) ||
                 x.Email.ToLower().Contains(normalizedQuery) ||
                 x.Phone.Contains(query!.Trim()));
         }
@@ -474,6 +526,18 @@ public sealed class ProfileService : ServiceBase, IProfileService
             items.Add(await BuildUserResponseAsync(user, currentUserId, cancellationToken));
         }
 
+        if (currentUserId.HasValue && items.Count > 0)
+        {
+            var mutualCounts = await _profileDetailQuery.CountMutualFriendsAsync(
+                currentUserId.Value,
+                items.Select(x => x.Id).ToList(),
+                cancellationToken);
+            foreach (var item in items)
+            {
+                item.MutualFriendsCount = mutualCounts.GetValueOrDefault(item.Id);
+            }
+        }
+
         return new PagedResult<UserResponse>
         {
             Items = items,
@@ -486,13 +550,15 @@ public sealed class ProfileService : ServiceBase, IProfileService
     public async Task<CheckUsernameResponse> CheckUsernameAsync(string username, CancellationToken cancellationToken = default)
     {
         var normalized = NormalizeUsername(username);
-        if (!IsValidUsername(normalized))
+        if (!IsValidUsername(normalized) || ProfileDetailQueryService.IsReservedUsername(normalized))
         {
             return new CheckUsernameResponse
             {
                 Username = normalized,
                 IsAvailable = false,
-                Message = "Kullanici adi 3-20 karakter olmali; sadece harf, rakam, nokta ve alt cizgi icerebilir."
+                Message = ProfileDetailQueryService.IsReservedUsername(normalized)
+                    ? "Bu kullanici adi rezerve edilmistir."
+                    : "Kullanici adi 3-20 karakter olmali; sadece harf, rakam, nokta ve alt cizgi icerebilir."
             };
         }
 
@@ -525,6 +591,10 @@ public sealed class ProfileService : ServiceBase, IProfileService
         {
             throw new BusinessException("Bu kullanici adi alinmis.");
         }
+        if (ProfileDetailQueryService.IsReservedUsername(username))
+        {
+            throw new BusinessException("Bu kullanici adi kullanilamaz.");
+        }
 
         user.Username = username;
         user.BirthDate = request.BirthDate;
@@ -542,6 +612,7 @@ public sealed class ProfileService : ServiceBase, IProfileService
         }
         _users.Update(user);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _gamificationEventHandler.OnProfileUpdatedAsync(userId, cancellationToken);
         return await BuildUserResponseAsync(user, userId, cancellationToken);
     }
 
@@ -553,6 +624,7 @@ public sealed class ProfileService : ServiceBase, IProfileService
         user.ActivityPreferences = SocialMapping.JoinInterests(request.ActivityPreferences);
         _users.Update(user);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _gamificationEventHandler.OnProfileUpdatedAsync(userId, cancellationToken);
         return await BuildUserResponseAsync(user, userId, cancellationToken);
     }
 
@@ -564,6 +636,7 @@ public sealed class ProfileService : ServiceBase, IProfileService
         user.SocialLinks = SocialMapping.JoinSocialLinks(request.SocialLinks);
         _users.Update(user);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _gamificationEventHandler.OnProfileUpdatedAsync(userId, cancellationToken);
         return await BuildUserResponseAsync(user, userId, cancellationToken);
     }
 
@@ -575,25 +648,17 @@ public sealed class ProfileService : ServiceBase, IProfileService
         user.OnboardingCompletedAt = request.Completed ? _dateTimeProvider.UtcNow : null;
         _users.Update(user);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _gamificationEventHandler.OnProfileUpdatedAsync(userId, cancellationToken);
         return BuildOnboardingStatus(user);
     }
 
     private async Task<UserResponse> BuildUserResponseAsync(User user, Guid? viewerUserId, CancellationToken cancellationToken)
     {
         var isOwnProfile = viewerUserId == user.Id;
-        var isBlockedByCurrentUser = viewerUserId.HasValue && await _blocks.Query()
-            .AsNoTracking()
-            .AnyAsync(x => x.BlockerUserId == viewerUserId.Value && x.BlockedUserId == user.Id, cancellationToken);
-        var hasBlockedCurrentUser = viewerUserId.HasValue && await _blocks.Query()
-            .AsNoTracking()
-            .AnyAsync(x => x.BlockerUserId == user.Id && x.BlockedUserId == viewerUserId.Value, cancellationToken);
+        var permissions = await _privacyService.GetProfilePermissionsAsync(viewerUserId, user, cancellationToken);
         var relationship = viewerUserId.HasValue && !isOwnProfile
             ? await _socialGraphService.GetRelationshipStatusAsync(viewerUserId.Value, user.Id, cancellationToken)
             : "Self";
-        var canView = isOwnProfile || (!isBlockedByCurrentUser && !hasBlockedCurrentUser &&
-            await _socialGraphService.CanViewAsync(viewerUserId, user.Id, user.ProfileVisibility.ToString(), cancellationToken));
-        var canMessage = viewerUserId.HasValue && !isOwnProfile &&
-            await _socialGraphService.CanMessageAsync(viewerUserId.Value, user.Id, cancellationToken);
 
         var followerCount = await _follows.Query().AsNoTracking().CountAsync(x => x.FollowingUserId == user.Id && x.Status == Domain.Enums.FollowStatus.Accepted, cancellationToken);
         var followingCount = await _follows.Query().AsNoTracking().CountAsync(x => x.FollowerUserId == user.Id && x.Status == Domain.Enums.FollowStatus.Accepted, cancellationToken);
@@ -604,7 +669,27 @@ public sealed class ProfileService : ServiceBase, IProfileService
         var postCount = await _posts.Query().AsNoTracking().CountAsync(x => x.AuthorUserId == user.Id, cancellationToken);
         var storyCount = await _stories.Query().AsNoTracking().CountAsync(x => x.AuthorUserId == user.Id && x.ExpiresAt > _dateTimeProvider.UtcNow, cancellationToken);
 
-        return SocialMapping.ToUserResponse(user, followerCount, followingCount, friendCount, postCount, storyCount, relationship, canView, canMessage, isBlockedByCurrentUser, hasBlockedCurrentUser);
+        var response = SocialMapping.ToUserResponse(
+            user,
+            followerCount,
+            followingCount,
+            friendCount,
+            postCount,
+            storyCount,
+            relationship,
+            permissions: permissions);
+
+        if (permissions.CanViewProfile || isOwnProfile)
+        {
+            response.Gamification = await _xpService.GetUserXpSummaryAsync(user.Id, cancellationToken);
+        }
+
+        var storySummary = await _storyService.GetStorySummaryForViewerAsync(viewerUserId, user.Id, cancellationToken);
+        response.HasActiveStory = storySummary.HasActiveStory;
+        response.HasUnviewedStory = storySummary.HasUnviewedStory;
+        response.ActiveStoryCount = storySummary.ActiveStoryCount;
+
+        return response;
     }
 
     private static string NormalizeUsername(string username) => username.Trim().ToLowerInvariant();
@@ -622,14 +707,122 @@ public sealed class ProfileService : ServiceBase, IProfileService
             MissingFields = SocialMapping.GetMissingProfileFields(user),
             User = SocialMapping.ToUserResponse(user)
         };
+
+    public async Task<ProfileDetailResponse> GetMyProfileDetailAsync(CancellationToken cancellationToken = default)
+    {
+        var userId = RequireUserId(_currentUserService);
+        var user = await _users.Query().AsNoTracking().FirstOrDefaultAsync(x => x.Id == userId, cancellationToken)
+            ?? throw new NotFoundException("Kullanici bulunamadi.");
+        return await _profileDetailQuery.BuildAsync(user, userId, cancellationToken);
+    }
+
+    public async Task<ProfileDetailResponse> GetProfileDetailAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        var user = await _users.Query().AsNoTracking().FirstOrDefaultAsync(x => x.Id == userId && x.IsActive, cancellationToken)
+            ?? throw new NotFoundException("Kullanici bulunamadi.");
+        return await _profileDetailQuery.BuildAsync(user, _currentUserService.UserId, cancellationToken);
+    }
+
+    public async Task<ProfileDetailResponse> GetProfileDetailByUsernameAsync(string username, CancellationToken cancellationToken = default)
+    {
+        var normalized = NormalizeUsername(username);
+        var user = await _users.Query().AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Username != null && x.Username.ToLower() == normalized && x.IsActive, cancellationToken)
+            ?? throw new NotFoundException("Kullanici bulunamadi.");
+        return await _profileDetailQuery.BuildAsync(user, _currentUserService.UserId, cancellationToken);
+    }
+
+    public async Task<ProfileMutualSummaryResponse> GetProfileMutualAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        var viewerUserId = RequireUserId(_currentUserService);
+        _ = await _users.Query().AsNoTracking().AnyAsync(x => x.Id == userId && x.IsActive, cancellationToken)
+            ? true : throw new NotFoundException("Kullanici bulunamadi.");
+        return await _profileDetailQuery.BuildMutualAsync(viewerUserId, userId, cancellationToken);
+    }
+
+    public async Task<PagedResult<PostResponse>> GetProfilePostsAsync(Guid userId, int page, int pageSize, CancellationToken cancellationToken = default)
+        => await _socialService.GetUserPostsAsync(userId, page, pageSize, cancellationToken);
+
+    public async Task<ProfileEventsSectionResponse> GetProfileEventsAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        var user = await _users.Query().AsNoTracking().FirstOrDefaultAsync(x => x.Id == userId && x.IsActive, cancellationToken)
+            ?? throw new NotFoundException("Kullanici bulunamadi.");
+        return await _profileDetailQuery.BuildEventsSectionAsync(user, _currentUserService.UserId, cancellationToken);
+    }
+
+    public async Task<PagedResult<ClubResponse>> GetProfileClubsAsync(Guid userId, int page, int pageSize, CancellationToken cancellationToken = default)
+    {
+        var user = await _users.Query().AsNoTracking().FirstOrDefaultAsync(x => x.Id == userId && x.IsActive, cancellationToken)
+            ?? throw new NotFoundException("Kullanici bulunamadi.");
+        return await _profileDetailQuery.BuildClubsAsync(user, _currentUserService.UserId, page, pageSize, cancellationToken);
+    }
+
+    public async Task<IReadOnlyCollection<BadgeResponse>> GetProfileBadgesAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        var user = await _users.Query().AsNoTracking().FirstOrDefaultAsync(x => x.Id == userId && x.IsActive, cancellationToken)
+            ?? throw new NotFoundException("Kullanici bulunamadi.");
+        var detail = await _profileDetailQuery.BuildAsync(user, _currentUserService.UserId, cancellationToken);
+        if (!detail.Permissions.CanViewBadges && detail.RelationshipStatus != "Self")
+        {
+            throw new ForbiddenException("Bu profilin rozetlerini goremezsiniz.");
+        }
+        return await _badgeService.GetUserBadgesAsync(userId, includeUnearned: detail.RelationshipStatus == "Self", cancellationToken);
+    }
+
+    public Task<ProfileCompletionResponse> GetProfileCompletionAsync(CancellationToken cancellationToken = default)
+    {
+        var userId = RequireUserId(_currentUserService);
+        return GetProfileCompletionForUserAsync(userId, cancellationToken);
+    }
+
+    public async Task<UserResponse> RemoveAvatarAsync(CancellationToken cancellationToken = default)
+    {
+        var userId = RequireUserId(_currentUserService);
+        var user = await _users.GetByIdAsync(userId, cancellationToken) ?? throw new NotFoundException("Kullanici bulunamadi.");
+        user.AvatarUrl = null;
+        _users.Update(user);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return await BuildUserResponseAsync(user, userId, cancellationToken);
+    }
+
+    public async Task<UserResponse> RemoveCoverAsync(CancellationToken cancellationToken = default)
+    {
+        var userId = RequireUserId(_currentUserService);
+        var user = await _users.GetByIdAsync(userId, cancellationToken) ?? throw new NotFoundException("Kullanici bulunamadi.");
+        user.CoverImageUrl = null;
+        _users.Update(user);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return await BuildUserResponseAsync(user, userId, cancellationToken);
+    }
+
+    private async Task<ProfileCompletionResponse> GetProfileCompletionForUserAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        var user = await _users.Query().AsNoTracking().FirstOrDefaultAsync(x => x.Id == userId, cancellationToken)
+            ?? throw new NotFoundException("Kullanici bulunamadi.");
+        return SocialMapping.BuildProfileCompletionResponse(user);
+    }
 }
 
-public sealed class CategoryService : ICategoryService
+public sealed class CategoryService : ServiceBase, ICategoryService
 {
     private readonly IRepository<Category> _categories;
-    public CategoryService(IRepository<Category> categories)
+    private readonly IUnitOfWork _unitOfWork;
+    private readonly IDateTimeProvider _dateTimeProvider;
+    private readonly IValidator<CreateCategoryRequest> _createValidator;
+    private readonly IValidator<UpdateCategoryRequest> _updateValidator;
+
+    public CategoryService(
+        IRepository<Category> categories,
+        IUnitOfWork unitOfWork,
+        IDateTimeProvider dateTimeProvider,
+        IValidator<CreateCategoryRequest> createValidator,
+        IValidator<UpdateCategoryRequest> updateValidator)
     {
         _categories = categories;
+        _unitOfWork = unitOfWork;
+        _dateTimeProvider = dateTimeProvider;
+        _createValidator = createValidator;
+        _updateValidator = updateValidator;
     }
 
     public async Task<IReadOnlyCollection<CategoryResponse>> GetAllAsync(CancellationToken cancellationToken = default)
@@ -641,5 +834,139 @@ public sealed class CategoryService : ICategoryService
             .ToListAsync(cancellationToken);
 
         return items.Adapt<IReadOnlyCollection<CategoryResponse>>();
+    }
+
+    public async Task<IReadOnlyCollection<AdminCategoryResponse>> GetAllForAdminAsync(CancellationToken cancellationToken = default)
+    {
+        var items = await _categories.Query()
+            .AsNoTracking()
+            .OrderBy(x => x.DisplayOrder)
+            .ThenBy(x => x.Name)
+            .ToListAsync(cancellationToken);
+
+        return items.Adapt<IReadOnlyCollection<AdminCategoryResponse>>();
+    }
+
+    public async Task<AdminCategoryResponse> CreateAsync(CreateCategoryRequest request, CancellationToken cancellationToken = default)
+    {
+        await ValidateAsync(_createValidator, request, cancellationToken);
+
+        var type = ParseCategoryType(request.Type);
+        var slug = NormalizeSlug(string.IsNullOrWhiteSpace(request.Slug) ? request.Name : request.Slug);
+        await EnsureSlugAvailableAsync(slug, null, cancellationToken);
+
+        var maxOrder = await _categories.Query().MaxAsync(x => (int?)x.DisplayOrder, cancellationToken) ?? 0;
+        var category = new Category
+        {
+            Name = request.Name.Trim(),
+            Slug = slug,
+            Type = type,
+            IconName = request.IconName.Trim(),
+            DisplayOrder = request.DisplayOrder ?? maxOrder + 1,
+            IsActive = request.IsActive,
+            CreatedAt = _dateTimeProvider.UtcNow
+        };
+
+        await _categories.AddAsync(category, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return category.Adapt<AdminCategoryResponse>();
+    }
+
+    public async Task<AdminCategoryResponse> UpdateAsync(Guid id, UpdateCategoryRequest request, CancellationToken cancellationToken = default)
+    {
+        await ValidateAsync(_updateValidator, request, cancellationToken);
+
+        var category = await _categories.GetByIdAsync(id, cancellationToken)
+            ?? throw new NotFoundException("Kategori bulunamadi.");
+
+        if (!string.IsNullOrWhiteSpace(request.Name))
+        {
+            category.Name = request.Name.Trim();
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.Slug))
+        {
+            var slug = NormalizeSlug(request.Slug);
+            await EnsureSlugAvailableAsync(slug, id, cancellationToken);
+            category.Slug = slug;
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.Type))
+        {
+            category.Type = ParseCategoryType(request.Type);
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.IconName))
+        {
+            category.IconName = request.IconName.Trim();
+        }
+
+        if (request.DisplayOrder.HasValue)
+        {
+            category.DisplayOrder = request.DisplayOrder.Value;
+        }
+
+        if (request.IsActive.HasValue)
+        {
+            category.IsActive = request.IsActive.Value;
+        }
+
+        category.UpdatedAt = _dateTimeProvider.UtcNow;
+        _categories.Update(category);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return category.Adapt<AdminCategoryResponse>();
+    }
+
+    public async Task DeactivateAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var category = await _categories.GetByIdAsync(id, cancellationToken)
+            ?? throw new NotFoundException("Kategori bulunamadi.");
+
+        category.IsActive = false;
+        category.UpdatedAt = _dateTimeProvider.UtcNow;
+        _categories.Update(category);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+    }
+
+    private async Task EnsureSlugAvailableAsync(string slug, Guid? excludeId, CancellationToken cancellationToken)
+    {
+        var exists = await _categories.Query()
+            .AnyAsync(x => x.Slug == slug && (!excludeId.HasValue || x.Id != excludeId.Value), cancellationToken);
+        if (exists)
+        {
+            throw new BusinessException("Bu slug zaten kullaniliyor.");
+        }
+    }
+
+    private static CategoryType ParseCategoryType(string value)
+    {
+        if (!Enum.TryParse<CategoryType>(value, true, out var type))
+        {
+            throw new Common.Exceptions.ValidationException(["Gecersiz kategori tipi."]);
+        }
+
+        return type;
+    }
+
+    private static string NormalizeSlug(string value)
+    {
+        var normalized = value.Trim().ToLowerInvariant()
+            .Replace('ı', 'i')
+            .Replace('ğ', 'g')
+            .Replace('ü', 'u')
+            .Replace('ş', 's')
+            .Replace('ö', 'o')
+            .Replace('ç', 'c');
+
+        var chars = normalized.Select(ch => char.IsLetterOrDigit(ch) ? ch : '-').ToArray();
+        var slug = new string(chars).Trim('-');
+        while (slug.Contains("--", StringComparison.Ordinal))
+        {
+            slug = slug.Replace("--", "-", StringComparison.Ordinal);
+        }
+
+        return string.IsNullOrWhiteSpace(slug)
+            ? throw new Common.Exceptions.ValidationException(["Gecerli bir slug olusturulamadi."])
+            : slug;
     }
 }

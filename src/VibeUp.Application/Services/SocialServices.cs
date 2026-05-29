@@ -1,4 +1,5 @@
 using VibeUp.Application.Abstractions;
+using VibeUp.Application.Common;
 using VibeUp.Application.Common.Exceptions;
 using VibeUp.Application.Common.Models;
 using VibeUp.Application.Extensions;
@@ -81,31 +82,45 @@ public sealed class SocialGraphService : ISocialGraphService
     {
         if (await _blocks.Query().AsNoTracking().AnyAsync(x => x.BlockerUserId == currentUserId && x.BlockedUserId == targetUserId, cancellationToken))
         {
-            return "Blocked";
+            return "BlockedByMe";
         }
 
         if (await _blocks.Query().AsNoTracking().AnyAsync(x => x.BlockerUserId == targetUserId && x.BlockedUserId == currentUserId, cancellationToken))
         {
-            return "BlockedByUser";
+            return "BlockedMe";
         }
 
         var outgoing = await _follows.Query().AsNoTracking()
             .FirstOrDefaultAsync(x => x.FollowerUserId == currentUserId && x.FollowingUserId == targetUserId, cancellationToken);
-        var incomingAccepted = await IsFollowingAsync(targetUserId, currentUserId, cancellationToken);
+        var incoming = await _follows.Query().AsNoTracking()
+            .FirstOrDefaultAsync(x => x.FollowerUserId == targetUserId && x.FollowingUserId == currentUserId, cancellationToken);
 
         if (outgoing?.Status == FollowStatus.Pending)
         {
-            return "Requested";
+            return "RequestedByMe";
         }
 
-        if (outgoing?.Status == FollowStatus.Accepted && incomingAccepted)
+        if (incoming?.Status == FollowStatus.Pending)
         {
-            return "Friend";
+            return "RequestedMe";
         }
 
-        if (outgoing?.Status == FollowStatus.Accepted)
+        var outgoingAccepted = outgoing?.Status == FollowStatus.Accepted;
+        var incomingAccepted = incoming?.Status == FollowStatus.Accepted;
+
+        if (outgoingAccepted && incomingAccepted)
+        {
+            return "Friends";
+        }
+
+        if (outgoingAccepted)
         {
             return "Following";
+        }
+
+        if (incomingAccepted)
+        {
+            return "FollowedBy";
         }
 
         return "None";
@@ -137,8 +152,12 @@ public sealed class SocialService : ServiceBase, ISocialService
     private readonly ICurrentUserService _currentUserService;
     private readonly IDateTimeProvider _dateTimeProvider;
     private readonly ISocialGraphService _socialGraph;
+    private readonly IPrivacyService _privacyService;
     private readonly IChatService _chatService;
     private readonly INotificationSender _notificationSender;
+    private readonly IGamificationEventHandler _gamificationEventHandler;
+    private readonly IStoryService _storyService;
+    private readonly IEntitlementService _entitlementService;
 
     public SocialService(
         IRepository<User> users,
@@ -164,8 +183,12 @@ public sealed class SocialService : ServiceBase, ISocialService
         ICurrentUserService currentUserService,
         IDateTimeProvider dateTimeProvider,
         ISocialGraphService socialGraph,
+        IPrivacyService privacyService,
         IChatService chatService,
-        INotificationSender notificationSender)
+        INotificationSender notificationSender,
+        IGamificationEventHandler gamificationEventHandler,
+        IStoryService storyService,
+        IEntitlementService entitlementService)
     {
         _users = users;
         _follows = follows;
@@ -190,8 +213,12 @@ public sealed class SocialService : ServiceBase, ISocialService
         _currentUserService = currentUserService;
         _dateTimeProvider = dateTimeProvider;
         _socialGraph = socialGraph;
+        _privacyService = privacyService;
         _chatService = chatService;
         _notificationSender = notificationSender;
+        _gamificationEventHandler = gamificationEventHandler;
+        _storyService = storyService;
+        _entitlementService = entitlementService;
     }
 
     public async Task<RelationshipResponse> FollowAsync(Guid userId, CancellationToken cancellationToken = default)
@@ -240,6 +267,10 @@ public sealed class SocialService : ServiceBase, ISocialService
             },
             cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        if (status == FollowStatus.Accepted)
+        {
+            await _gamificationEventHandler.OnUserFollowedAsync(userId, currentUserId, cancellationToken);
+        }
         return await BuildRelationshipAsync(currentUserId, userId, cancellationToken);
     }
 
@@ -282,6 +313,7 @@ public sealed class SocialService : ServiceBase, ISocialService
             new Dictionary<string, string> { ["userId"] = currentUserId.ToString() },
             cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _gamificationEventHandler.OnUserFollowedAsync(currentUserId, request.FollowerUserId, cancellationToken);
         return await BuildRelationshipAsync(currentUserId, request.FollowerUserId, cancellationToken);
     }
 
@@ -301,6 +333,7 @@ public sealed class SocialService : ServiceBase, ISocialService
         var currentUserId = RequireUserId(_currentUserService);
         return await _follows.Query().AsNoTracking()
             .Include(x => x.FollowerUser)
+            .Include(x => x.FollowingUser)
             .Where(x => x.FollowingUserId == currentUserId && x.Status == FollowStatus.Pending)
             .OrderByDescending(x => x.RequestedAt)
             .Select(x => new FollowRequestResponse
@@ -310,10 +343,99 @@ public sealed class SocialService : ServiceBase, ISocialService
                 FollowerFullName = x.FollowerUser.FullName,
                 FollowerAvatarUrl = x.FollowerUser.AvatarUrl,
                 FollowingUserId = x.FollowingUserId,
+                FollowingFullName = x.FollowingUser.FullName,
+                FollowingAvatarUrl = x.FollowingUser.AvatarUrl,
                 Status = x.Status.ToString(),
                 RequestedAt = x.RequestedAt
             })
             .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyCollection<FollowRequestResponse>> GetSentFollowRequestsAsync(CancellationToken cancellationToken = default)
+    {
+        var currentUserId = RequireUserId(_currentUserService);
+        return await _follows.Query().AsNoTracking()
+            .Include(x => x.FollowerUser)
+            .Include(x => x.FollowingUser)
+            .Where(x => x.FollowerUserId == currentUserId && x.Status == FollowStatus.Pending)
+            .OrderByDescending(x => x.RequestedAt)
+            .Select(x => new FollowRequestResponse
+            {
+                Id = x.Id,
+                FollowerUserId = x.FollowerUserId,
+                FollowerFullName = x.FollowerUser.FullName,
+                FollowerAvatarUrl = x.FollowerUser.AvatarUrl,
+                FollowingUserId = x.FollowingUserId,
+                FollowingFullName = x.FollowingUser.FullName,
+                FollowingAvatarUrl = x.FollowingUser.AvatarUrl,
+                Status = x.Status.ToString(),
+                RequestedAt = x.RequestedAt
+            })
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<RelationshipResponse> CancelFollowRequestAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        var currentUserId = RequireUserId(_currentUserService);
+        var pending = await _follows.Query()
+            .FirstOrDefaultAsync(x => x.FollowerUserId == currentUserId && x.FollowingUserId == userId && x.Status == FollowStatus.Pending, cancellationToken)
+            ?? throw new NotFoundException("Bekleyen takip istegi bulunamadi.");
+
+        _follows.Delete(pending);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return await BuildRelationshipAsync(currentUserId, userId, cancellationToken);
+    }
+
+    public async Task<PagedResult<SocialConnectionResponse>> GetFollowersAsync(Guid userId, int page, int pageSize, CancellationToken cancellationToken = default)
+    {
+        var currentUserId = _currentUserService.UserId;
+        var owner = await GetActiveUserAsync(userId, cancellationToken);
+        var permissions = await _privacyService.GetProfilePermissionsAsync(currentUserId, owner, cancellationToken);
+        if (!permissions.CanViewProfile && currentUserId != userId)
+        {
+            throw new ForbiddenException("Bu profilin takipcilerine erisiminiz yok.");
+        }
+
+        var query = _follows.Query().AsNoTracking()
+            .Include(x => x.FollowerUser)
+            .Where(x => x.FollowingUserId == userId && x.Status == FollowStatus.Accepted)
+            .OrderByDescending(x => x.RespondedAt ?? x.RequestedAt);
+
+        var totalCount = await query.CountAsync(cancellationToken);
+        var follows = await query.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken);
+        return new PagedResult<SocialConnectionResponse>
+        {
+            Items = await MapConnectionsAsync(follows.Select(x => (x.FollowerUserId, x.FollowerUser)).ToList(), currentUserId, cancellationToken),
+            Page = page,
+            PageSize = pageSize,
+            TotalCount = totalCount
+        };
+    }
+
+    public async Task<PagedResult<SocialConnectionResponse>> GetFollowingAsync(Guid userId, int page, int pageSize, CancellationToken cancellationToken = default)
+    {
+        var currentUserId = _currentUserService.UserId;
+        var owner = await GetActiveUserAsync(userId, cancellationToken);
+        var permissions = await _privacyService.GetProfilePermissionsAsync(currentUserId, owner, cancellationToken);
+        if (!permissions.CanViewProfile && currentUserId != userId)
+        {
+            throw new ForbiddenException("Bu profilin takip ettiklerine erisiminiz yok.");
+        }
+
+        var query = _follows.Query().AsNoTracking()
+            .Include(x => x.FollowingUser)
+            .Where(x => x.FollowerUserId == userId && x.Status == FollowStatus.Accepted)
+            .OrderByDescending(x => x.RespondedAt ?? x.RequestedAt);
+
+        var totalCount = await query.CountAsync(cancellationToken);
+        var follows = await query.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken);
+        return new PagedResult<SocialConnectionResponse>
+        {
+            Items = await MapConnectionsAsync(follows.Select(x => (x.FollowingUserId, x.FollowingUser)).ToList(), currentUserId, cancellationToken),
+            Page = page,
+            PageSize = pageSize,
+            TotalCount = totalCount
+        };
     }
 
     public async Task<RelationshipResponse> BlockAsync(Guid userId, BlockUserRequest request, CancellationToken cancellationToken = default)
@@ -362,7 +484,11 @@ public sealed class SocialService : ServiceBase, ISocialService
             .Where(x => x.BlockerUserId == currentUserId)
             .Select(x => x.BlockedUser)
             .ToListAsync(cancellationToken);
-        return users.Select(x => SocialMapping.ToUserResponse(x, relationshipStatus: "Blocked", isBlockedByCurrentUser: true)).ToList();
+        return users.Select(x => SocialMapping.ToUserResponse(
+            x,
+            relationshipStatus: "BlockedByMe",
+            isBlockedByCurrentUser: true,
+            permissions: ProfilePermissionsSnapshot.Blocked(blockedByMe: true, blockedMe: false))).ToList();
     }
 
     public async Task<PagedResult<PostResponse>> GetFeedAsync(int page, int pageSize, string scope = "network", CancellationToken cancellationToken = default)
@@ -418,10 +544,11 @@ public sealed class SocialService : ServiceBase, ISocialService
     public async Task<PagedResult<PostResponse>> GetUserPostsAsync(Guid userId, int page, int pageSize, CancellationToken cancellationToken = default)
     {
         var currentUserId = _currentUserService.UserId;
-        await GetActiveUserAsync(userId, cancellationToken);
-        if (currentUserId.HasValue && await _socialGraph.IsBlockedEitherWayAsync(currentUserId.Value, userId, cancellationToken))
+        var owner = await GetActiveUserAsync(userId, cancellationToken);
+        var permissions = await _privacyService.GetProfilePermissionsAsync(currentUserId, owner, cancellationToken);
+        if (!permissions.CanViewPosts && currentUserId != userId)
         {
-            throw new ForbiddenException("Bu profile erisemezsiniz.");
+            throw new ForbiddenException("Bu kullanicinin gonderilerine erisiminiz yok.");
         }
 
         var query = _posts.Query().AsNoTracking()
@@ -512,6 +639,7 @@ public sealed class SocialService : ServiceBase, ISocialService
     public async Task<PostResponse> CreatePostAsync(CreatePostRequest request, CancellationToken cancellationToken = default)
     {
         var currentUserId = RequireUserId(_currentUserService);
+        await _entitlementService.EnsureUsageAvailableAsync(currentUserId, PremiumFeatureCodes.PostMonthlyLimit, 1, null, cancellationToken);
         if (string.IsNullOrWhiteSpace(request.Text) && request.Media.Count == 0 && request.EventId is null)
         {
             throw new BusinessException("Gonderi icin metin, medya veya etkinlik baglantisi gereklidir.");
@@ -539,6 +667,8 @@ public sealed class SocialService : ServiceBase, ISocialService
             }, cancellationToken);
         }
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _entitlementService.ConsumeUsageAsync(currentUserId, PremiumFeatureCodes.PostMonthlyLimit, 1, null, cancellationToken);
+        await _gamificationEventHandler.OnPostCreatedAsync(currentUserId, post.Id, cancellationToken);
         return await MapPostAsync(await LoadPostAsync(post.Id, cancellationToken), currentUserId, cancellationToken);
     }
 
@@ -589,116 +719,23 @@ public sealed class SocialService : ServiceBase, ISocialService
         return await MapPostAsync(post, currentUserId, cancellationToken);
     }
 
-    public async Task<IReadOnlyCollection<StoryResponse>> GetStoriesAsync(CancellationToken cancellationToken = default)
-    {
-        var currentUserId = RequireUserId(_currentUserService);
-        var blockedIds = BlockedIds(currentUserId);
-        var stories = await _stories.Query().AsNoTracking()
-            .Include(x => x.AuthorUser)
-            .Where(x => x.ExpiresAt > _dateTimeProvider.UtcNow && !blockedIds.Contains(x.AuthorUserId))
-            .OrderByDescending(x => x.CreatedAt)
-            .Take(100)
-            .ToListAsync(cancellationToken);
+    public Task<IReadOnlyCollection<StoryResponse>> GetStoriesAsync(CancellationToken cancellationToken = default)
+        => _storyService.GetStoriesAsync(cancellationToken);
 
-        var response = new List<StoryResponse>();
-        foreach (var story in stories)
-        {
-            if (await _socialGraph.CanViewAsync(currentUserId, story.AuthorUserId, story.Visibility.ToString(), cancellationToken))
-            {
-                response.Add(await MapStoryAsync(story, currentUserId, cancellationToken));
-            }
-        }
-        return response;
-    }
+    public Task<StoryResponse> GetStoryByIdAsync(Guid storyId, CancellationToken cancellationToken = default)
+        => _storyService.GetStoryByIdAsync(storyId, cancellationToken);
 
-    public async Task<StoryResponse> GetStoryByIdAsync(Guid storyId, CancellationToken cancellationToken = default)
-    {
-        var currentUserId = RequireUserId(_currentUserService);
-        var story = await LoadStoryAsync(storyId, cancellationToken);
-        await EnsureCanViewStoryAsync(currentUserId, story, cancellationToken);
-        return await MapStoryAsync(story, currentUserId, cancellationToken);
-    }
+    public Task<StoryResponse> CreateStoryAsync(CreateStoryRequest request, CancellationToken cancellationToken = default)
+        => _storyService.CreateStoryAsync(request, cancellationToken);
 
-    public async Task<StoryResponse> CreateStoryAsync(CreateStoryRequest request, CancellationToken cancellationToken = default)
-    {
-        var currentUserId = RequireUserId(_currentUserService);
-        var type = EnumParser.ParseOrDefault(request.Type, SocialMediaType.Text);
-        if (type != SocialMediaType.Text && string.IsNullOrWhiteSpace(request.MediaUrl))
-        {
-            throw new BusinessException("Medya hikayesi icin medya url gereklidir.");
-        }
+    public Task<StoryResponse> ViewStoryAsync(Guid storyId, CancellationToken cancellationToken = default)
+        => _storyService.MarkStoryViewedAsync(storyId, cancellationToken);
 
-        var story = new Story
-        {
-            AuthorUserId = currentUserId,
-            Type = type,
-            Text = request.Text.Trim(),
-            MediaUrl = request.MediaUrl,
-            ThumbnailUrl = request.ThumbnailUrl,
-            Visibility = EnumParser.ParseOrDefault(request.Visibility, SocialVisibility.Public),
-            ExpiresAt = _dateTimeProvider.UtcNow.AddHours(24)
-        };
-        await _stories.AddAsync(story, cancellationToken);
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
-        return await MapStoryAsync(await LoadStoryAsync(story.Id, cancellationToken), currentUserId, cancellationToken);
-    }
+    public Task<StoryResponse> ReactStoryAsync(Guid storyId, ReactStoryRequest request, CancellationToken cancellationToken = default)
+        => _storyService.ReactToStoryAsync(storyId, request, cancellationToken);
 
-    public async Task<StoryResponse> ViewStoryAsync(Guid storyId, CancellationToken cancellationToken = default)
-    {
-        var currentUserId = RequireUserId(_currentUserService);
-        var story = await LoadStoryAsync(storyId, cancellationToken);
-        await EnsureCanViewStoryAsync(currentUserId, story, cancellationToken);
-        if (!await _storyViews.Query().AnyAsync(x => x.StoryId == storyId && x.ViewerUserId == currentUserId, cancellationToken))
-        {
-            await _storyViews.AddAsync(new StoryView { StoryId = storyId, ViewerUserId = currentUserId, ViewedAt = _dateTimeProvider.UtcNow }, cancellationToken);
-            await _unitOfWork.SaveChangesAsync(cancellationToken);
-        }
-        return await MapStoryAsync(story, currentUserId, cancellationToken);
-    }
-
-    public async Task<StoryResponse> ReactStoryAsync(Guid storyId, ReactStoryRequest request, CancellationToken cancellationToken = default)
-    {
-        var currentUserId = RequireUserId(_currentUserService);
-        var story = await LoadStoryAsync(storyId, cancellationToken);
-        await EnsureCanViewStoryAsync(currentUserId, story, cancellationToken);
-        var type = EnumParser.ParseOrDefault(request.Type, StoryReactionType.Like);
-        var reaction = await _storyReactions.Query().FirstOrDefaultAsync(x => x.StoryId == storyId && x.UserId == currentUserId, cancellationToken);
-        if (reaction is null)
-        {
-            await _storyReactions.AddAsync(new StoryReaction { StoryId = storyId, UserId = currentUserId, Type = type }, cancellationToken);
-        }
-        else
-        {
-            reaction.Type = type;
-        }
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
-        return await MapStoryAsync(story, currentUserId, cancellationToken);
-    }
-
-    public async Task<ChatRoomDetailResponse> ReplyStoryAsync(Guid storyId, ReplyStoryRequest request, CancellationToken cancellationToken = default)
-    {
-        var currentUserId = RequireUserId(_currentUserService);
-        var story = await LoadStoryAsync(storyId, cancellationToken);
-        await EnsureCanViewStoryAsync(currentUserId, story, cancellationToken);
-        var room = await _chatService.GetOrCreateDirectChatAsync(story.AuthorUserId, cancellationToken);
-        if (room.Data is null)
-        {
-            throw new BusinessException("Ozel sohbet acilamadi.");
-        }
-        await _chatService.SendStoryReplyAsync(room.Data.Id, storyId, request.Text.Trim(), cancellationToken);
-        await NotifyAsync(
-            story.AuthorUserId,
-            "Hikayene cevap geldi",
-            request.Text.Trim(),
-            "StoryReply",
-            new Dictionary<string, string>
-            {
-                ["storyId"] = storyId.ToString(),
-                ["chatRoomId"] = room.Data.Id.ToString()
-            },
-            cancellationToken);
-        return room.Data;
-    }
+    public Task<ChatRoomDetailResponse> ReplyStoryAsync(Guid storyId, ReplyStoryRequest request, CancellationToken cancellationToken = default)
+        => _storyService.ReplyStoryAsync(storyId, request, cancellationToken);
 
     public async Task<PagedResult<ClubResponse>> GetClubsAsync(int page, int pageSize, CancellationToken cancellationToken = default)
     {
@@ -716,6 +753,7 @@ public sealed class SocialService : ServiceBase, ISocialService
     public async Task<ClubResponse> CreateClubAsync(CreateClubRequest request, CancellationToken cancellationToken = default)
     {
         var currentUserId = RequireUserId(_currentUserService);
+        await _entitlementService.EnsureCanUseFeatureAsync(currentUserId, PremiumFeatureCodes.ClubCreate, cancellationToken);
         if (string.IsNullOrWhiteSpace(request.Name))
         {
             throw new BusinessException("Kulup adi zorunludur.");
@@ -753,6 +791,7 @@ public sealed class SocialService : ServiceBase, ISocialService
             club.ChatRoomId = room.Id;
         }
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _gamificationEventHandler.OnClubCreatedAsync(currentUserId, club.Id, cancellationToken);
         return await MapClubAsync(club, currentUserId, cancellationToken);
     }
 
@@ -787,8 +826,10 @@ public sealed class SocialService : ServiceBase, ISocialService
     {
         var currentUserId = RequireUserId(_currentUserService);
         var club = await GetClubAsync(clubId, cancellationToken);
+        var joinedNow = false;
         if (club.Visibility == ClubVisibility.Public)
         {
+            joinedNow = !await _clubMembers.Query().AnyAsync(x => x.ClubId == club.Id && x.UserId == currentUserId, cancellationToken);
             await AddClubMemberAsync(club, currentUserId, cancellationToken);
         }
         else if (!await _clubJoinRequests.Query().AnyAsync(x => x.ClubId == clubId && x.UserId == currentUserId && x.Status == ClubJoinRequestStatus.Pending, cancellationToken))
@@ -803,6 +844,10 @@ public sealed class SocialService : ServiceBase, ISocialService
                 cancellationToken);
         }
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        if (joinedNow)
+        {
+            await _gamificationEventHandler.OnClubJoinedAsync(currentUserId, club.Id, cancellationToken);
+        }
         return await MapClubAsync(club, currentUserId, cancellationToken);
     }
 
@@ -812,6 +857,14 @@ public sealed class SocialService : ServiceBase, ISocialService
         {
             return;
         }
+
+        var maxMembers = await _entitlementService.GetClubFeatureLimitAsync(club.Id, PremiumFeatureCodes.ClubMaxMembers, cancellationToken) ?? 50;
+        if (club.MemberCount >= maxMembers)
+        {
+            var paywall = await _entitlementService.GetPaywallInfoAsync(club.OwnerUserId, PremiumFeatureCodes.ClubMaxMembers, cancellationToken);
+            throw new PremiumException(PremiumErrorCodes.UsageLimitExceeded, paywall.Title, paywall);
+        }
+
         await _clubMembers.AddAsync(new ClubMember { ClubId = club.Id, UserId = userId, Role = ClubMemberRole.Member, JoinedAt = _dateTimeProvider.UtcNow }, cancellationToken);
         club.MemberCount++;
         if (club.ChatRoomId.HasValue)
@@ -877,10 +930,6 @@ public sealed class SocialService : ServiceBase, ISocialService
                .FirstOrDefaultAsync(x => x.Id == postId, cancellationToken)
            ?? throw new NotFoundException("Gonderi bulunamadi.");
 
-    private async Task<Story> LoadStoryAsync(Guid storyId, CancellationToken cancellationToken)
-        => await _stories.Query().Include(x => x.AuthorUser).FirstOrDefaultAsync(x => x.Id == storyId, cancellationToken)
-           ?? throw new NotFoundException("Hikaye bulunamadi.");
-
     private async Task<Club> GetClubAsync(Guid clubId, CancellationToken cancellationToken)
         => await _clubs.Query().FirstOrDefaultAsync(x => x.Id == clubId, cancellationToken)
            ?? throw new NotFoundException("Kulup bulunamadi.");
@@ -898,28 +947,33 @@ public sealed class SocialService : ServiceBase, ISocialService
     }
 
     private async Task<bool> CanViewPostAsync(Guid? viewerUserId, Post post, CancellationToken cancellationToken)
+        => await _privacyService.CanViewPostAsync(viewerUserId, post.AuthorUserId, post.Visibility, cancellationToken);
+
+    private async Task<IReadOnlyCollection<SocialConnectionResponse>> MapConnectionsAsync(
+        IReadOnlyList<(Guid UserId, User User)> users,
+        Guid? currentUserId,
+        CancellationToken cancellationToken)
     {
-        if (viewerUserId == post.AuthorUserId)
+        var results = new List<SocialConnectionResponse>(users.Count);
+        foreach (var (userId, user) in users)
         {
-            return true;
+            var relationship = currentUserId.HasValue
+                ? await _socialGraph.GetRelationshipStatusAsync(currentUserId.Value, userId, cancellationToken)
+                : "None";
+            var canMessage = currentUserId.HasValue &&
+                await _socialGraph.CanMessageAsync(currentUserId.Value, userId, cancellationToken);
+            results.Add(new SocialConnectionResponse
+            {
+                UserId = userId,
+                FullName = user.FullName,
+                Username = user.Username,
+                AvatarUrl = user.AvatarUrl,
+                RelationshipStatus = relationship,
+                CanMessage = canMessage
+            });
         }
 
-        if (viewerUserId.HasValue && await _socialGraph.IsBlockedEitherWayAsync(viewerUserId.Value, post.AuthorUserId, cancellationToken))
-        {
-            return false;
-        }
-
-        return await _socialGraph.CanViewAsync(viewerUserId, post.AuthorUserId, post.Visibility.ToString(), cancellationToken);
-    }
-
-    private async Task EnsureCanViewStoryAsync(Guid viewerUserId, Story story, CancellationToken cancellationToken)
-    {
-        if (story.ExpiresAt <= _dateTimeProvider.UtcNow ||
-            await _socialGraph.IsBlockedEitherWayAsync(viewerUserId, story.AuthorUserId, cancellationToken) ||
-            !await _socialGraph.CanViewAsync(viewerUserId, story.AuthorUserId, story.Visibility.ToString(), cancellationToken))
-        {
-            throw new ForbiddenException("Bu hikayeye erisiminiz yok.");
-        }
+        return results;
     }
 
     private async Task<RelationshipResponse> BuildRelationshipAsync(Guid currentUserId, Guid targetUserId, CancellationToken cancellationToken)
@@ -970,25 +1024,6 @@ public sealed class SocialService : ServiceBase, ISocialService
             CreatedAt = comment.CreatedAt
         };
     }
-
-    private async Task<StoryResponse> MapStoryAsync(Story story, Guid? currentUserId, CancellationToken cancellationToken)
-        => new()
-        {
-            Id = story.Id,
-            AuthorUserId = story.AuthorUserId,
-            AuthorFullName = story.AuthorUser.FullName,
-            AuthorAvatarUrl = story.AuthorUser.AvatarUrl,
-            Type = story.Type.ToString(),
-            Text = story.Text,
-            MediaUrl = story.MediaUrl,
-            ThumbnailUrl = story.ThumbnailUrl,
-            Visibility = story.Visibility.ToString(),
-            ViewCount = await _storyViews.Query().CountAsync(x => x.StoryId == story.Id, cancellationToken),
-            ReactionCount = await _storyReactions.Query().CountAsync(x => x.StoryId == story.Id, cancellationToken),
-            IsViewedByCurrentUser = currentUserId.HasValue && await _storyViews.Query().AnyAsync(x => x.StoryId == story.Id && x.ViewerUserId == currentUserId.Value, cancellationToken),
-            CreatedAt = story.CreatedAt,
-            ExpiresAt = story.ExpiresAt
-        };
 
     private async Task<ClubResponse> MapClubAsync(Club club, Guid? currentUserId, CancellationToken cancellationToken)
         => new()

@@ -1,0 +1,147 @@
+package com.example.presentation.components
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.Event
+import androidx.compose.ui.graphics.vector.ImageVector
+
+private val categoryIconByKey: Map<String, ImageVector> = mapOf(
+    // Spor
+    "sports_soccer" to Icons.Default.SportsSoccer,
+    "sports_volleyball" to Icons.Default.SportsVolleyball,
+    "sports_basketball" to Icons.Default.SportsBasketball,
+    "sports_tennis" to Icons.Default.SportsTennis,
+    "sports_handball" to Icons.Default.SportsHandball,
+    "sports_martial_arts" to Icons.Default.SportsMartialArts,
+    "sports_mma" to Icons.Default.SportsMma,
+    "sports_golf" to Icons.Default.SportsGolf,
+    "sports_cricket" to Icons.Default.SportsCricket,
+    "sports_hockey" to Icons.Default.SportsHockey,
+    "sports_football" to Icons.Default.SportsFootball,
+    "sports_baseball" to Icons.Default.SportsBaseball,
+    "sports_rugby" to Icons.Default.SportsRugby,
+    "sports_gymnastics" to Icons.Default.SportsGymnastics,
+    "sports_kabaddi" to Icons.Default.SportsKabaddi,
+    "table_restaurant" to Icons.Default.TableRestaurant,
+    "sports_esports" to Icons.Default.SportsEsports,
+    "sports_motorsports" to Icons.Default.SportsMotorsports,
+    "casino" to Icons.Default.Casino,
+
+    // Fitness & açık hava
+    "fitness_center" to Icons.Default.FitnessCenter,
+    "pool" to Icons.Default.Pool,
+    "directions_run" to Icons.Default.DirectionsRun,
+    "directions_walk" to Icons.Default.DirectionsWalk,
+    "directions_bike" to Icons.Default.DirectionsBike,
+    "hiking" to Icons.Default.Hiking,
+    "skating" to Icons.Default.DownhillSkiing,
+    "snowboarding" to Icons.Default.Snowboarding,
+    "surfing" to Icons.Default.Surfing,
+    "kayaking" to Icons.Default.Kayaking,
+    "scuba_diving" to Icons.Default.ScubaDiving,
+    "self_improvement" to Icons.Default.SelfImprovement,
+
+    // Sosyal
+    "favorite" to Icons.Default.Favorite,
+    "groups" to Icons.Default.Groups,
+    "diversity_3" to Icons.Default.Diversity3,
+    "celebration" to Icons.Default.Celebration,
+    "cake" to Icons.Default.Cake,
+    "local_florist" to Icons.Default.LocalFlorist,
+    "volunteer_activism" to Icons.Default.VolunteerActivism,
+    "wc" to Icons.Default.Wc,
+
+    // Yeme-içme
+    "local_cafe" to Icons.Default.LocalCafe,
+    "restaurant" to Icons.Default.Restaurant,
+    "local_bar" to Icons.Default.LocalBar,
+    "nightlife" to Icons.Default.Nightlife,
+    "wine_bar" to Icons.Default.WineBar,
+    "bakery_dining" to Icons.Default.BakeryDining,
+    "ramen_dining" to Icons.Default.RamenDining,
+    "icecream" to Icons.Default.Icecream,
+    "brunch_dining" to Icons.Default.BrunchDining,
+
+    // Eğlence
+    "movie" to Icons.Default.Movie,
+    "theater_comedy" to Icons.Default.TheaterComedy,
+    "music_note" to Icons.Default.MusicNote,
+    "festival" to Icons.Default.Festival,
+    "museum" to Icons.Default.Museum,
+    "palette" to Icons.Default.Palette,
+    "camera_alt" to Icons.Default.CameraAlt,
+    "photo_camera" to Icons.Default.PhotoCamera,
+    "mic" to Icons.Default.Mic,
+    "queue_music" to Icons.Default.QueueMusic,
+    "piano" to Icons.Default.Piano,
+    "auto_awesome" to Icons.Default.AutoAwesome,
+
+    // Doğa & gezi
+    "park" to Icons.Default.Park,
+    "forest" to Icons.Default.Forest,
+    "terrain" to Icons.Default.Terrain,
+    "landscape" to Icons.Default.Landscape,
+    "beach_access" to Icons.Default.BeachAccess,
+    "pets" to Icons.Default.Pets,
+    "travel_explore" to Icons.Default.TravelExplore,
+    "flight" to Icons.Default.Flight,
+    "train" to Icons.Default.Train,
+    "directions_car" to Icons.Default.DirectionsCar,
+    "sailing" to Icons.Default.Sailing,
+    "anchor" to Icons.Default.Anchor,
+
+    // Eğitim & iş
+    "school" to Icons.Default.School,
+    "menu_book" to Icons.Default.MenuBook,
+    "science" to Icons.Default.Science,
+    "psychology" to Icons.Default.Psychology,
+    "lightbulb" to Icons.Default.Lightbulb,
+    "work" to Icons.Default.Work,
+    "business_center" to Icons.Default.BusinessCenter,
+
+    // Alışveriş
+    "shopping_bag" to Icons.Default.ShoppingBag,
+    "store" to Icons.Default.Store,
+    "storefront" to Icons.Default.Storefront,
+    "local_mall" to Icons.Default.LocalMall,
+
+    // Sağlık
+    "health_and_safety" to Icons.Default.HealthAndSafety,
+    "spa" to Icons.Default.Spa,
+    "medical_services" to Icons.Default.MedicalServices,
+    "healing" to Icons.Default.Healing,
+
+    // Genel
+    "event" to Icons.Outlined.Event,
+    "stars" to Icons.Default.Star
+)
+
+private val legacyCategoryNameToIconKey: Map<String, String> = mapOf(
+    "futbol" to "sports_soccer",
+    "voleybol" to "sports_volleyball",
+    "basketbol" to "sports_basketball",
+    "tenis" to "sports_tennis",
+    "masa tenisi" to "sports_kabaddi",
+    "sinema" to "movie",
+    "kahve" to "local_cafe",
+    "date" to "favorite",
+    "yürüyüş" to "directions_walk",
+    "yuruyus" to "directions_walk"
+)
+
+fun resolveCategoryIcon(iconName: String?, categoryName: String? = null): ImageVector {
+    val normalizedIcon = iconName?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
+    if (normalizedIcon != null) {
+        categoryIconByKey[normalizedIcon]?.let { return it }
+    }
+
+    val normalizedName = categoryName?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
+    if (normalizedName != null) {
+        legacyCategoryNameToIconKey[normalizedName]?.let { key ->
+            categoryIconByKey[key]?.let { return it }
+        }
+        categoryIconByKey[normalizedName.replace(' ', '_')]?.let { return it }
+    }
+
+    return Icons.Outlined.Event
+}

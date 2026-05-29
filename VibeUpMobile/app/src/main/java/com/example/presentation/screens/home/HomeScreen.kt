@@ -29,9 +29,11 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.domain.model.Club
 import com.example.domain.model.Event
+import com.example.domain.model.EventCategory
 import com.example.domain.model.User
 import com.example.domain.model.Venue
 import com.example.presentation.components.*
+import com.example.presentation.screens.social.GroupedStoryBar
 import com.example.presentation.viewmodel.AppViewModel
 import com.example.ui.theme.isCompactWidth
 import com.example.ui.theme.responsiveHorizontalPadding
@@ -53,15 +55,19 @@ fun HomeScreen(
     onUserClick: (String) -> Unit = {},
     onPostClick: (String) -> Unit = {},
     onStoryClick: (String) -> Unit = {},
+    onCreateStory: () -> Unit = {},
     onClubClick: (String) -> Unit = {},
     onClubsClick: () -> Unit = {},
-    onCompleteProfileClick: () -> Unit = {}
+    onCompleteProfileClick: () -> Unit = {},
+    onOpenPremium: () -> Unit = {}
 ) {
     val currentUser by viewModel.currentUser.collectAsState()
     val events by viewModel.events.collectAsState()
     val venues by viewModel.venues.collectAsState()
     val teams by viewModel.teams.collectAsState()
     val clubs by viewModel.clubs.collectAsState()
+    val storyFeedGroups by viewModel.storyFeedGroups.collectAsState()
+    val apiCategories by viewModel.categories.collectAsState()
 
     var isRefreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -89,20 +95,27 @@ fun HomeScreen(
         else -> "İyi Geceler"
     }
 
-    val categories = listOf(
-        Pair("Futbol", Icons.Default.SportsSoccer),
-        Pair("Voleybol", Icons.Default.SportsVolleyball),
-        Pair("Basketbol", Icons.Default.SportsBasketball),
-        Pair("Tenis", Icons.Default.SportsTennis),
-        Pair("Masa Tenisi", Icons.Default.SportsKabaddi),
-        Pair("Sinema", Icons.Default.Movie),
-        Pair("Kahve", Icons.Default.Coffee),
-        Pair("Date", Icons.Default.Favorite),
-        Pair("Yürüyüş", Icons.Default.DirectionsWalk)
-    )
+    val categories = remember(apiCategories) {
+        if (apiCategories.isNotEmpty()) {
+            apiCategories
+        } else {
+            listOf(
+                EventCategory("", "Futbol", "futbol", "Sport", "sports_soccer"),
+                EventCategory("", "Voleybol", "voleybol", "Sport", "sports_volleyball"),
+                EventCategory("", "Basketbol", "basketbol", "Sport", "sports_basketball"),
+                EventCategory("", "Tenis", "tenis", "Sport", "sports_tennis"),
+                EventCategory("", "Masa Tenisi", "masa-tenisi", "Sport", "sports_kabaddi"),
+                EventCategory("", "Sinema", "sinema", "Entertainment", "movie"),
+                EventCategory("", "Kahve", "kahve", "Social", "local_cafe"),
+                EventCategory("", "Date", "date", "Dating", "favorite"),
+                EventCategory("", "Yürüyüş", "yuruyus", "Sport", "directions_walk")
+            )
+        }
+    }
 
     LaunchedEffect(Unit) {
         viewModel.refreshClubs()
+        viewModel.refreshSocial()
     }
 
     PullToRefreshBox(
@@ -206,6 +219,8 @@ fun HomeScreen(
                         Spacer(modifier = Modifier.height(18.dp))
                     }
                 }
+                PremiumHomeBanner(onClick = onOpenPremium)
+                Spacer(modifier = Modifier.height(18.dp))
 
                 Text(
                     text = "Bugün ne yapmak istersiniz?",
@@ -235,6 +250,19 @@ fun HomeScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
+            GroupedStoryBar(
+                groups = storyFeedGroups,
+                isLoading = isRefreshing && storyFeedGroups.isEmpty(),
+                onCreateStory = onCreateStory,
+                onGroupClick = { group ->
+                    viewModel.setActiveStoryGroup(group)
+                    group.stories.firstOrNull()?.id?.let(onStoryClick)
+                },
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
             if (clubs.isNotEmpty()) {
                 Column {
                     com.example.presentation.components.SectionHeader(
@@ -263,13 +291,13 @@ fun HomeScreen(
                     contentPadding = PaddingValues(horizontal = horizontalPadding),
                     horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 16.dp)
                 ) {
-                    items(categories) { category ->
-                        val bgColor = getCategoryColor(category.first)
-                        val onColor = getCategoryOnColor(category.first)
+                    items(categories, key = { "${it.id}-${it.slug}-${it.name}" }) { category ->
+                        val bgColor = getCategoryColor(category.name)
+                        val onColor = getCategoryOnColor(category.name)
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier
-                                .clickable { onCategoryClick(category.first) }
+                                .clickable { onCategoryClick(category.name) }
                                 .width(if (compact) 72.dp else 82.dp)
                                 .padding(vertical = 4.dp)
                         ) {
@@ -280,16 +308,16 @@ fun HomeScreen(
                                     .padding(if (compact) 12.dp else 14.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(
-                                    imageVector = category.second,
-                                    contentDescription = category.first,
+                                CategoryIcon(
+                                    category = category.name,
+                                    iconName = category.iconName,
                                     tint = onColor,
                                     modifier = Modifier.size(24.dp)
                                 )
                             }
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = category.first,
+                                text = category.name,
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onBackground
@@ -417,6 +445,33 @@ fun HomeScreen(
         }
     }
 }
+}
+
+@Composable
+private fun PremiumHomeBanner(onClick: () -> Unit) {
+    ElevatedCard(
+        onClick = onClick,
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Default.Star, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Premium planlar", fontWeight = FontWeight.ExtraBold)
+                Text(
+                    "Daha fazla katılımcı, boost ve organizatör araçları",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.78f)
+                )
+            }
+            Icon(Icons.Default.ChevronRight, contentDescription = null)
+        }
+    }
 }
 
 @Composable

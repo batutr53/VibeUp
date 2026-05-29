@@ -1,4 +1,5 @@
 using VibeUp.Application.Abstractions;
+using VibeUp.Application.Common;
 using VibeUp.Application.Common.Exceptions;
 using VibeUp.Application.Common.Models;
 using VibeUp.Application.Extensions;
@@ -9,6 +10,7 @@ using VibeUp.Domain.Enums;
 using FluentValidation;
 using Mapster;
 using Microsoft.EntityFrameworkCore;
+using System.Security.Cryptography;
 
 namespace VibeUp.Application.Services;
 
@@ -24,19 +26,26 @@ public sealed class EventService : ServiceBase, IEventService
     private readonly IRepository<Venue> _venues;
     private readonly IRepository<User> _users;
     private readonly IRepository<UserBlock> _blocks;
+    private readonly IRepository<UserFollow> _follows;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUserService _currentUserService;
     private readonly IDateTimeProvider _dateTimeProvider;
     private readonly IChatAutomationService _chatAutomationService;
     private readonly INotificationSender _notificationSender;
     private readonly IFileStorageService _fileStorageService;
+    private readonly IGamificationEventHandler _gamificationEventHandler;
+    private readonly IEntitlementService _entitlementService;
+    private readonly IEventBoostService _eventBoostService;
+    private readonly IRepository<PremiumPurchase> _premiumPurchases;
     private readonly IValidator<CreateEventRequest> _createValidator;
     private readonly IValidator<UpdateEventRequest> _updateValidator;
 
     public EventService(IRepository<Event> events, IRepository<Category> categories, IRepository<EventParticipant> participants, IRepository<EventWaitlistEntry> waitlistEntries, IRepository<EventInvitation> invitations,
         IRepository<EventSportDetail> sportDetails, IRepository<Notification> notifications, IRepository<Venue> venues,
-        IRepository<User> users, IRepository<UserBlock> blocks, IUnitOfWork unitOfWork, ICurrentUserService currentUserService, IDateTimeProvider dateTimeProvider,
+        IRepository<User> users, IRepository<UserBlock> blocks, IRepository<UserFollow> follows, IUnitOfWork unitOfWork, ICurrentUserService currentUserService, IDateTimeProvider dateTimeProvider,
         IChatAutomationService chatAutomationService, INotificationSender notificationSender, IFileStorageService fileStorageService,
+        IGamificationEventHandler gamificationEventHandler, IEntitlementService entitlementService, IEventBoostService eventBoostService,
+        IRepository<PremiumPurchase> premiumPurchases,
         IValidator<CreateEventRequest> createValidator, IValidator<UpdateEventRequest> updateValidator)
     {
         _events = events;
@@ -49,12 +58,17 @@ public sealed class EventService : ServiceBase, IEventService
         _venues = venues;
         _users = users;
         _blocks = blocks;
+        _follows = follows;
         _unitOfWork = unitOfWork;
         _currentUserService = currentUserService;
         _dateTimeProvider = dateTimeProvider;
         _chatAutomationService = chatAutomationService;
         _notificationSender = notificationSender;
         _fileStorageService = fileStorageService;
+        _gamificationEventHandler = gamificationEventHandler;
+        _entitlementService = entitlementService;
+        _eventBoostService = eventBoostService;
+        _premiumPurchases = premiumPurchases;
         _createValidator = createValidator;
         _updateValidator = updateValidator;
     }
@@ -183,6 +197,9 @@ public sealed class EventService : ServiceBase, IEventService
                 .ToListAsync(cancellationToken);
         }
 
+        await ApplyEventBoostMetadataAsync(items, cancellationToken);
+        items = items.OrderByDescending(x => x.IsBoosted).ThenBy(x => x.StartDate).ToList();
+
         return new PagedResult<EventListItemResponse> { Items = items, Page = request.Page, PageSize = request.PageSize, TotalCount = totalCount };
     }
 
@@ -195,13 +212,27 @@ public sealed class EventService : ServiceBase, IEventService
         {
             throw new NotFoundException("Etkinlik bulunamadi.");
         }
-        return MapEventDetail(evt);
+        var response = MapEventDetail(evt);
+        response.IsBoosted = await _eventBoostService.IsEventBoostedAsync(id, cancellationToken);
+        response.BoostEndsAt = await _eventBoostService.GetEventBoostEndsAtAsync(id, cancellationToken);
+        await EnrichInviteContextAsync(evt, response, cancellationToken);
+        return response;
     }
 
     public async Task<EventDetailResponse> CreateAsync(CreateEventRequest request, CancellationToken cancellationToken = default)
     {
         await ValidateAsync(_createValidator, request, cancellationToken);
         var userId = RequireUserId(_currentUserService);
+
+        await _entitlementService.EnsureCanUseFeatureAsync(userId, PremiumFeatureCodes.EventCreate, cancellationToken);
+        await _entitlementService.EnsureUsageAvailableAsync(userId, PremiumFeatureCodes.EventCreateMonthlyLimit, 1, null, cancellationToken);
+
+        var maxParticipantsLimit = await _entitlementService.GetFeatureLimitAsync(userId, PremiumFeatureCodes.EventMaxParticipants, cancellationToken) ?? 20;
+        if (request.MaxParticipants > maxParticipantsLimit)
+        {
+            var paywall = await _entitlementService.GetPaywallInfoAsync(userId, PremiumFeatureCodes.EventMaxParticipants, cancellationToken);
+            throw new PremiumException(PremiumErrorCodes.FeatureRequiresPremium, paywall.Title, paywall);
+        }
 
         if (!await _categories.Query().AnyAsync(x => x.Id == request.CategoryId && x.IsActive, cancellationToken))
         {
@@ -252,7 +283,9 @@ public sealed class EventService : ServiceBase, IEventService
         _users.Update(organizer);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _entitlementService.ConsumeUsageAsync(userId, PremiumFeatureCodes.EventCreateMonthlyLimit, 1, null, cancellationToken);
         await _chatAutomationService.CreateEventChatRoomAsync(evt.Id, userId, evt.Title, cancellationToken);
+        await _gamificationEventHandler.OnEventCreatedAsync(userId, evt.Id, cancellationToken);
         return await GetByIdAsync(evt.Id, cancellationToken);
     }
 
@@ -264,6 +297,13 @@ public sealed class EventService : ServiceBase, IEventService
         if (evt.OrganizerUserId != userId && !string.Equals(_currentUserService.Role, nameof(UserRole.Admin), StringComparison.OrdinalIgnoreCase))
         {
             throw new ForbiddenException("Bu etkinligi guncelleyemezsiniz.");
+        }
+
+        var maxParticipantsLimit = await _entitlementService.GetFeatureLimitAsync(userId, PremiumFeatureCodes.EventMaxParticipants, cancellationToken) ?? 20;
+        if (request.MaxParticipants > maxParticipantsLimit)
+        {
+            var paywall = await _entitlementService.GetPaywallInfoAsync(userId, PremiumFeatureCodes.EventMaxParticipants, cancellationToken);
+            throw new PremiumException(PremiumErrorCodes.FeatureRequiresPremium, paywall.Title, paywall);
         }
 
         evt.Title = request.Title;
@@ -381,6 +421,7 @@ public sealed class EventService : ServiceBase, IEventService
         if (status == EventParticipantStatus.Approved)
         {
             await _chatAutomationService.AddUserToEventChatAsync(id, userId, cancellationToken);
+            await _gamificationEventHandler.OnEventJoinedAsync(userId, id, cancellationToken);
         }
 
         var refreshed = await _participants.Query().AsNoTracking().Include(x => x.User).FirstAsync(x => x.Id == participant.Id, cancellationToken);
@@ -461,66 +502,93 @@ public sealed class EventService : ServiceBase, IEventService
 
     public async Task<EventInvitationResponse> InviteAsync(Guid id, CreateEventInvitationRequest request, CancellationToken cancellationToken = default)
     {
-        var userId = RequireUserId(_currentUserService);
-        var evt = await _events.GetByIdAsync(id, cancellationToken) ?? throw new NotFoundException("Etkinlik bulunamadi.");
-        if (evt.OrganizerUserId != userId && !string.Equals(_currentUserService.Role, nameof(UserRole.Admin), StringComparison.OrdinalIgnoreCase))
+        var result = await InviteUsersAsync(id, new CreateEventInvitesRequest
         {
-            throw new ForbiddenException("Bu etkinlik icin davet gonderemezsiniz.");
-        }
-
-        if (evt.OrganizerUserId == request.InvitedUserId)
-        {
-            throw new BusinessException("Organizator kendini davet edemez.");
-        }
-
-        if (await _participants.Query().AnyAsync(x => x.EventId == id && x.UserId == request.InvitedUserId && x.Status != EventParticipantStatus.Cancelled && x.Status != EventParticipantStatus.Rejected, cancellationToken))
-        {
-            throw new BusinessException("Kullanici zaten etkinlikle iliskili.");
-        }
-
-        if (await _invitations.Query().AnyAsync(x => x.EventId == id && x.InvitedUserId == request.InvitedUserId && x.Status == EventInvitationStatus.Pending, cancellationToken))
-        {
-            throw new BusinessException("Bekleyen davet zaten var.");
-        }
-
-        var invitedUser = await _users.GetByIdAsync(request.InvitedUserId, cancellationToken) ?? throw new NotFoundException("Kullanici bulunamadi.");
-        var inviter = await _users.GetByIdAsync(userId, cancellationToken) ?? throw new NotFoundException("Kullanici bulunamadi.");
-
-        var invitation = new EventInvitation
-        {
-            EventId = id,
-            InvitedUserId = request.InvitedUserId,
-            InvitedByUserId = userId,
-            Message = request.Message,
-            Status = EventInvitationStatus.Pending
-        };
-
-        await _invitations.AddAsync(invitation, cancellationToken);
-        await _notifications.AddAsync(new Notification
-        {
-            UserId = invitedUser.Id,
-            Title = "Etkinlik daveti",
-            Body = $"{inviter.FullName} sizi {evt.Title} etkinligine davet etti.",
-            Type = "EventInvitation"
+            UserIds = new[] { request.InvitedUserId },
+            Message = request.Message
         }, cancellationToken);
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
-        await _notificationSender.SendAsync(
-            invitedUser.Id,
-            "Etkinlik daveti",
-            $"{inviter.FullName} sizi {evt.Title} etkinligine davet etti.",
-            "EventInvitation",
-            new Dictionary<string, string>
-            {
-                ["eventId"] = evt.Id.ToString()
-            },
-            cancellationToken);
+        return result.Items.FirstOrDefault() ?? throw new BusinessException("Davet gonderilemedi.");
+    }
 
-        return await GetInvitationResponseAsync(invitation.Id, cancellationToken);
+    public async Task<EventInviteBulkResponse> InviteUsersAsync(Guid id, CreateEventInvitesRequest request, CancellationToken cancellationToken = default)
+    {
+        var userId = RequireUserId(_currentUserService);
+        var evt = await _events.Query().AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
+            ?? throw new NotFoundException("Etkinlik bulunamadi.");
+        await EnsureCanInviteOrShareAsync(evt, userId, cancellationToken);
+        await EnsureInviteRateLimitAsync(userId, request.UserIds.Count, cancellationToken);
+
+        var inviter = await _users.GetByIdAsync(userId, cancellationToken) ?? throw new NotFoundException("Kullanici bulunamadi.");
+        var invitedUserIds = request.UserIds.Where(x => x != Guid.Empty).Distinct().Take(50).ToList();
+        if (invitedUserIds.Count == 0)
+        {
+            throw new BusinessException("Davet edilecek kullanici secin.");
+        }
+
+        if (invitedUserIds.Count > 1)
+        {
+            await _entitlementService.EnsureCanUseFeatureAsync(userId, PremiumFeatureCodes.EventBulkInvite, cancellationToken);
+        }
+
+        await _entitlementService.EnsureUsageAvailableAsync(userId, PremiumFeatureCodes.EventBulkInviteMonthlyLimit, invitedUserIds.Count, null, cancellationToken);
+
+        var created = new List<EventInvitationResponse>();
+        var skipped = new List<string>();
+        foreach (var invitedUserId in invitedUserIds)
+        {
+            if (invitedUserId == userId || await IsBlockedEitherWayAsync(userId, invitedUserId, cancellationToken))
+            {
+                skipped.Add(invitedUserId.ToString());
+                continue;
+            }
+
+            if (!await _users.Query().AnyAsync(x => x.Id == invitedUserId && x.IsActive, cancellationToken) ||
+                await _participants.Query().AnyAsync(x => x.EventId == id && x.UserId == invitedUserId && x.Status != EventParticipantStatus.Cancelled && x.Status != EventParticipantStatus.Rejected, cancellationToken) ||
+                await _invitations.Query().AnyAsync(x => x.EventId == id && x.InvitedByUserId == userId && x.InvitedUserId == invitedUserId && x.Status != EventInvitationStatus.Cancelled, cancellationToken))
+            {
+                skipped.Add(invitedUserId.ToString());
+                continue;
+            }
+
+            var invitation = new EventInvitation
+            {
+                EventId = id,
+                InvitedUserId = invitedUserId,
+                InvitedByUserId = userId,
+                InviteType = invitedUserIds.Count > 1 ? EventInviteType.GroupInvite : EventInviteType.InAppUserInvite,
+                Message = request.Message,
+                Status = EventInvitationStatus.Pending,
+                ExpiresAt = _dateTimeProvider.UtcNow.AddDays(7)
+            };
+
+            await _invitations.AddAsync(invitation, cancellationToken);
+            await _notifications.AddAsync(new Notification
+            {
+                UserId = invitedUserId,
+                Title = "Etkinlik daveti aldin",
+                Body = $"{inviter.FullName} seni \"{evt.Title}\" etkinligine davet etti.",
+                Type = "EventInviteReceived"
+            }, cancellationToken);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            await _notificationSender.SendAsync(
+                invitedUserId,
+                "Etkinlik daveti aldin",
+                $"{inviter.FullName} seni \"{evt.Title}\" etkinligine davet etti.",
+                "EventInviteReceived",
+                new Dictionary<string, string> { ["eventId"] = evt.Id.ToString(), ["inviteId"] = invitation.Id.ToString() },
+                cancellationToken);
+
+            created.Add(await GetInvitationResponseAsync(invitation.Id, cancellationToken));
+        }
+
+        await _entitlementService.ConsumeUsageAsync(userId, PremiumFeatureCodes.EventBulkInviteMonthlyLimit, created.Count, null, cancellationToken);
+        return new EventInviteBulkResponse { Items = created, SkippedUserIds = skipped };
     }
 
     public async Task<PagedResult<EventInvitationResponse>> GetMyInvitationsAsync(int page, int pageSize, CancellationToken cancellationToken = default)
     {
         var userId = RequireUserId(_currentUserService);
+        await MarkExpiredInvitesAsync(cancellationToken);
         var query = _invitations.Query()
             .AsNoTracking()
             .Include(x => x.Event)
@@ -537,11 +605,136 @@ public sealed class EventService : ServiceBase, IEventService
         return new PagedResult<EventInvitationResponse> { Items = items, Page = page, PageSize = pageSize, TotalCount = total };
     }
 
+    public async Task<PagedResult<EventInvitationResponse>> GetOutgoingInvitationsAsync(int page, int pageSize, CancellationToken cancellationToken = default)
+    {
+        var userId = RequireUserId(_currentUserService);
+        await MarkExpiredInvitesAsync(cancellationToken);
+        var query = _invitations.Query()
+            .AsNoTracking()
+            .Include(x => x.Event)
+            .Include(x => x.InvitedUser)
+            .Include(x => x.InvitedByUser)
+            .Where(x => x.InvitedByUserId == userId)
+            .OrderByDescending(x => x.CreatedAt);
+
+        var total = await query.CountAsync(cancellationToken);
+        var items = await query.Skip((page - 1) * pageSize).Take(pageSize).Select(MapInvitation()).ToListAsync(cancellationToken);
+        return new PagedResult<EventInvitationResponse> { Items = items, Page = page, PageSize = pageSize, TotalCount = total };
+    }
+
+    public async Task<PagedResult<EventInvitationResponse>> GetEventInvitationsAsync(Guid id, int page, int pageSize, CancellationToken cancellationToken = default)
+    {
+        var userId = RequireUserId(_currentUserService);
+        var evt = await _events.Query().AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
+            ?? throw new NotFoundException("Etkinlik bulunamadi.");
+        if (evt.OrganizerUserId != userId && !string.Equals(_currentUserService.Role, nameof(UserRole.Admin), StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ForbiddenException("Bu etkinligin davetlerini goruntuleyemezsiniz.");
+        }
+        await MarkExpiredInvitesAsync(cancellationToken);
+        var query = _invitations.Query()
+            .AsNoTracking()
+            .Include(x => x.Event)
+            .Include(x => x.InvitedUser)
+            .Include(x => x.InvitedByUser)
+            .Where(x => x.EventId == id)
+            .OrderByDescending(x => x.CreatedAt);
+        var total = await query.CountAsync(cancellationToken);
+        var items = await query.Skip((page - 1) * pageSize).Take(pageSize).Select(MapInvitation()).ToListAsync(cancellationToken);
+        return new PagedResult<EventInvitationResponse> { Items = items, Page = page, PageSize = pageSize, TotalCount = total };
+    }
+
     public async Task<EventInvitationResponse> AcceptInvitationAsync(Guid invitationId, CancellationToken cancellationToken = default)
         => await RespondInvitationAsync(invitationId, true, cancellationToken);
 
     public async Task<EventInvitationResponse> DeclineInvitationAsync(Guid invitationId, CancellationToken cancellationToken = default)
         => await RespondInvitationAsync(invitationId, false, cancellationToken);
+
+    public async Task<EventInvitationResponse> CancelInvitationAsync(Guid invitationId, CancellationToken cancellationToken = default)
+    {
+        var userId = RequireUserId(_currentUserService);
+        var invitation = await _invitations.Query()
+            .Include(x => x.Event)
+            .Include(x => x.InvitedUser)
+            .Include(x => x.InvitedByUser)
+            .FirstOrDefaultAsync(x => x.Id == invitationId && x.InvitedByUserId == userId, cancellationToken)
+            ?? throw new NotFoundException("Davet bulunamadi.");
+        if (invitation.Status != EventInvitationStatus.Pending)
+        {
+            throw new BusinessException("Sadece bekleyen davet iptal edilebilir.");
+        }
+        invitation.Status = EventInvitationStatus.Cancelled;
+        invitation.CancelledAt = _dateTimeProvider.UtcNow;
+        _invitations.Update(invitation);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        if (invitation.InvitedUserId.HasValue)
+        {
+            await NotifyInviteAsync(invitation.InvitedUserId.Value, "Davet iptal edildi", $"{invitation.Event.Title} daveti iptal edildi.", "EventInviteCancelled", invitation, cancellationToken);
+        }
+        return await GetInvitationResponseAsync(invitation.Id, cancellationToken);
+    }
+
+    public async Task<EventShareLinkResponse> CreateShareLinkAsync(Guid id, CreateEventShareLinkRequest request, CancellationToken cancellationToken = default)
+    {
+        var userId = RequireUserId(_currentUserService);
+        var evt = await _events.Query().AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
+            ?? throw new NotFoundException("Etkinlik bulunamadi.");
+        await EnsureCanInviteOrShareAsync(evt, userId, cancellationToken);
+        var oneMinuteAgo = _dateTimeProvider.UtcNow.AddMinutes(-1);
+        if (await _invitations.Query().CountAsync(x => x.InvitedByUserId == userId && x.InviteType == EventInviteType.ExternalShareLink && x.CreatedAt >= oneMinuteAgo, cancellationToken) >= 10)
+        {
+            throw new BusinessException("Cok fazla paylasim linki olusturdunuz. Lutfen biraz bekleyin.");
+        }
+
+        var token = GenerateShareToken();
+        var shareUrl = GeneratePublicEventUrl(evt, token);
+        var invitation = new EventInvitation
+        {
+            EventId = id,
+            InvitedByUserId = userId,
+            InviteType = EventInviteType.ExternalShareLink,
+            Status = EventInvitationStatus.Pending,
+            Message = request.Message,
+            ShareToken = token,
+            ShareUrl = shareUrl,
+            ExpiresAt = _dateTimeProvider.UtcNow.AddDays(14)
+        };
+        await _invitations.AddAsync(invitation, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return new EventShareLinkResponse
+        {
+            EventId = id,
+            ShareToken = token,
+            ShareUrl = shareUrl,
+            DeepLink = $"vibeup://events/{id}?invite={Uri.EscapeDataString(token)}",
+            ShareText = $"VibeUp'ta {evt.Title} etkinligine goz at! {shareUrl}"
+        };
+    }
+
+    public async Task<EventDetailResponse> ResolveShareTokenAsync(string token, CancellationToken cancellationToken = default)
+    {
+        var invite = await _invitations.Query()
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.ShareToken == token, cancellationToken)
+            ?? throw new NotFoundException("Paylasim linki bulunamadi.");
+        if (invite.ExpiresAt.HasValue && invite.ExpiresAt.Value < _dateTimeProvider.UtcNow)
+        {
+            throw new BusinessException("Paylasim linkinin suresi doldu.");
+        }
+        return await GetByIdAsync(invite.EventId, cancellationToken);
+    }
+
+    public async Task<EventFriendGoingResponse> GetFriendsGoingToEventAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var userId = RequireUserId(_currentUserService);
+        var friends = await GetFriendsGoingUsersAsync(id, userId, cancellationToken);
+        return new EventFriendGoingResponse
+        {
+            FriendsCount = friends.Count,
+            Friends = friends
+        };
+    }
 
     public async Task LeaveWaitlistAsync(Guid id, CancellationToken cancellationToken = default)
     {
@@ -772,36 +965,89 @@ public sealed class EventService : ServiceBase, IEventService
         {
             throw new BusinessException("Bu davet zaten yanitlandi.");
         }
+        if (invitation.ExpiresAt.HasValue && invitation.ExpiresAt.Value < _dateTimeProvider.UtcNow)
+        {
+            invitation.Status = EventInvitationStatus.Expired;
+            _invitations.Update(invitation);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            throw new BusinessException("Davetin suresi doldu.");
+        }
+        if (invitation.Event.Status is EventStatus.Cancelled or EventStatus.Completed || invitation.Event.StartDate <= _dateTimeProvider.UtcNow)
+        {
+            throw new BusinessException("Bu etkinlik icin davet yanitlanamaz.");
+        }
+        if (await IsBlockedEitherWayAsync(userId, invitation.InvitedByUserId, cancellationToken))
+        {
+            throw new ForbiddenException("Bu davet icin islem yapamazsiniz.");
+        }
 
         if (accept)
         {
-            await JoinAsync(invitation.EventId, cancellationToken);
+            var existingParticipant = await _participants.Query().FirstOrDefaultAsync(x =>
+                x.EventId == invitation.EventId &&
+                x.UserId == userId &&
+                x.Status != EventParticipantStatus.Cancelled &&
+                x.Status != EventParticipantStatus.Rejected,
+                cancellationToken);
+            if (existingParticipant is null)
+            {
+                if (invitation.Event.CurrentParticipants >= invitation.Event.MaxParticipants)
+                {
+                    if (!await _waitlistEntries.Query().AnyAsync(x => x.EventId == invitation.EventId && x.UserId == userId && x.IsActive, cancellationToken))
+                    {
+                        await _waitlistEntries.AddAsync(new EventWaitlistEntry
+                        {
+                            EventId = invitation.EventId,
+                            UserId = userId,
+                            Position = await GetNextWaitlistPositionAsync(invitation.EventId, cancellationToken),
+                            IsActive = true,
+                            JoinedAt = _dateTimeProvider.UtcNow
+                        }, cancellationToken);
+                    }
+                }
+                else
+                {
+                    var status = invitation.Event.RequiresApproval ? EventParticipantStatus.Pending : EventParticipantStatus.Approved;
+                    await _participants.AddAsync(new EventParticipant
+                    {
+                        EventId = invitation.EventId,
+                        UserId = userId,
+                        Status = status,
+                        JoinedAt = _dateTimeProvider.UtcNow,
+                        ApprovedAt = status == EventParticipantStatus.Approved ? _dateTimeProvider.UtcNow : null
+                    }, cancellationToken);
+                    if (status == EventParticipantStatus.Approved)
+                    {
+                        invitation.Event.CurrentParticipants += 1;
+                        _events.Update(invitation.Event);
+                        var user = await _users.GetByIdAsync(userId, cancellationToken) ?? throw new NotFoundException("Kullanici bulunamadi.");
+                        user.JoinedEventCount += 1;
+                        _users.Update(user);
+                    }
+                }
+            }
         }
 
         invitation.Status = accept ? EventInvitationStatus.Accepted : EventInvitationStatus.Declined;
         invitation.RespondedAt = _dateTimeProvider.UtcNow;
+        invitation.AcceptedAt = accept ? _dateTimeProvider.UtcNow : invitation.AcceptedAt;
+        invitation.DeclinedAt = accept ? invitation.DeclinedAt : _dateTimeProvider.UtcNow;
         _invitations.Update(invitation);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
-        await _notifications.AddAsync(new Notification
-        {
-            UserId = invitation.InvitedByUserId,
-            Title = "Davet yanitlandi",
-            Body = $"{invitation.InvitedUser.FullName}, {invitation.Event.Title} davetine {(accept ? "katildi" : "katilmayacak")}.",
-            Type = "EventInvitation"
-        }, cancellationToken);
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
-        await _notificationSender.SendAsync(
+        await NotifyInviteAsync(
             invitation.InvitedByUserId,
-            "Davet yanitlandi",
-            $"{invitation.InvitedUser.FullName}, {invitation.Event.Title} davetine {(accept ? "katildi" : "katilmayacak")}.",
-            "EventInvitation",
-            new Dictionary<string, string>
-            {
-                ["eventId"] = invitation.EventId.ToString()
-            },
+            accept ? "Davetin kabul edildi" : "Davetin reddedildi",
+            $"{invitation.InvitedUser?.FullName ?? "Kullanici"} \"{invitation.Event.Title}\" etkinlik davetini {(accept ? "kabul etti" : "reddetti")}.",
+            accept ? "EventInviteAccepted" : "EventInviteDeclined",
+            invitation,
             cancellationToken);
+        if (accept)
+        {
+            await _chatAutomationService.AddUserToEventChatAsync(invitation.EventId, userId, cancellationToken);
+            await _gamificationEventHandler.OnEventJoinedAsync(userId, invitation.EventId, cancellationToken);
+        }
 
-        return invitation.Adapt<EventInvitationResponse>();
+        return await GetInvitationResponseAsync(invitation.Id, cancellationToken);
     }
 
     private async Task<EventInvitationResponse> GetInvitationResponseAsync(Guid invitationId, CancellationToken cancellationToken)
@@ -814,18 +1060,161 @@ public sealed class EventService : ServiceBase, IEventService
             .Select(MapInvitation())
             .FirstAsync(cancellationToken);
 
+    private async Task EnrichInviteContextAsync(Event evt, EventDetailResponse response, CancellationToken cancellationToken)
+    {
+        if (!_currentUserService.UserId.HasValue)
+        {
+            response.CanShare = evt.Status == EventStatus.Published && evt.StartDate > _dateTimeProvider.UtcNow;
+            return;
+        }
+
+        var userId = _currentUserService.UserId.Value;
+        response.FriendsGoing = new EventFriendGoingResponse
+        {
+            Friends = await GetFriendsGoingUsersAsync(evt.Id, userId, cancellationToken)
+        };
+        response.FriendsGoing.FriendsCount = response.FriendsGoing.Friends.Count;
+        response.CanShare = evt.Status == EventStatus.Published && evt.StartDate > _dateTimeProvider.UtcNow && !await IsBlockedEitherWayAsync(userId, evt.OrganizerUserId, cancellationToken);
+        response.CanInviteFriends = response.CanShare;
+        response.MyInviteStatus = await _invitations.Query()
+            .AsNoTracking()
+            .Where(x => x.EventId == evt.Id && x.InvitedUserId == userId)
+            .OrderByDescending(x => x.CreatedAt)
+            .Select(x => x.Status.ToString())
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (evt.OrganizerUserId == userId || string.Equals(_currentUserService.Role, nameof(UserRole.Admin), StringComparison.OrdinalIgnoreCase))
+        {
+            response.InviteStats = new EventInviteStatsResponse
+            {
+                PendingCount = await _invitations.Query().CountAsync(x => x.EventId == evt.Id && x.Status == EventInvitationStatus.Pending, cancellationToken),
+                AcceptedCount = await _invitations.Query().CountAsync(x => x.EventId == evt.Id && x.Status == EventInvitationStatus.Accepted, cancellationToken)
+            };
+        }
+    }
+
+    private async Task<List<UserMiniResponse>> GetFriendsGoingUsersAsync(Guid eventId, Guid userId, CancellationToken cancellationToken)
+    {
+        var followingIds = _follows.Query()
+            .Where(x => x.FollowerUserId == userId && x.Status == FollowStatus.Accepted)
+            .Select(x => x.FollowingUserId);
+        var followerIds = _follows.Query()
+            .Where(x => x.FollowingUserId == userId && x.Status == FollowStatus.Accepted)
+            .Select(x => x.FollowerUserId);
+
+        return await _participants.Query()
+            .AsNoTracking()
+            .Include(x => x.User)
+            .Where(x => x.EventId == eventId &&
+                        x.Status == EventParticipantStatus.Approved &&
+                        followingIds.Contains(x.UserId) &&
+                        followerIds.Contains(x.UserId))
+            .OrderBy(x => x.User.FullName)
+            .Take(12)
+            .Select(x => new UserMiniResponse
+            {
+                Id = x.UserId,
+                Username = x.User.Username,
+                FullName = x.User.FullName,
+                ProfileImageUrl = x.User.AvatarUrl
+            })
+            .ToListAsync(cancellationToken);
+    }
+
+    private async Task EnsureCanInviteOrShareAsync(Event evt, Guid userId, CancellationToken cancellationToken)
+    {
+        if (evt.Status is EventStatus.Cancelled or EventStatus.Completed || evt.StartDate <= _dateTimeProvider.UtcNow)
+        {
+            throw new BusinessException("Kapali veya gecmis etkinlik icin davet gonderilemez.");
+        }
+        if (await IsBlockedEitherWayAsync(userId, evt.OrganizerUserId, cancellationToken))
+        {
+            throw new ForbiddenException("Bu etkinlikle etkilesime izin verilmiyor.");
+        }
+    }
+
+    private async Task EnsureInviteRateLimitAsync(Guid userId, int requestedCount, CancellationToken cancellationToken)
+    {
+        var oneMinuteAgo = _dateTimeProvider.UtcNow.AddMinutes(-1);
+        var oneHourAgo = _dateTimeProvider.UtcNow.AddHours(-1);
+        var minuteCount = await _invitations.Query().CountAsync(x => x.InvitedByUserId == userId && x.InvitedUserId != null && x.CreatedAt >= oneMinuteAgo, cancellationToken);
+        var hourCount = await _invitations.Query().CountAsync(x => x.InvitedByUserId == userId && x.InvitedUserId != null && x.CreatedAt >= oneHourAgo, cancellationToken);
+        if (minuteCount + requestedCount > 20 || hourCount + requestedCount > 100)
+        {
+            throw new BusinessException("Cok fazla davet gonderdiniz. Lutfen biraz bekleyin.");
+        }
+    }
+
+    private async Task MarkExpiredInvitesAsync(CancellationToken cancellationToken)
+    {
+        var now = _dateTimeProvider.UtcNow;
+        var expired = await _invitations.Query()
+            .Where(x => x.Status == EventInvitationStatus.Pending && x.ExpiresAt != null && x.ExpiresAt < now)
+            .ToListAsync(cancellationToken);
+        if (expired.Count == 0)
+        {
+            return;
+        }
+        foreach (var invite in expired)
+        {
+            invite.Status = EventInvitationStatus.Expired;
+            _invitations.Update(invite);
+        }
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+    }
+
+    private async Task NotifyInviteAsync(Guid userId, string title, string body, string type, EventInvitation invitation, CancellationToken cancellationToken)
+    {
+        await _notifications.AddAsync(new Notification { UserId = userId, Title = title, Body = body, Type = type }, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _notificationSender.SendAsync(userId, title, body, type, new Dictionary<string, string>
+        {
+            ["eventId"] = invitation.EventId.ToString(),
+            ["inviteId"] = invitation.Id.ToString()
+        }, cancellationToken);
+    }
+
+    private static string GenerateShareToken()
+    {
+        var bytes = RandomNumberGenerator.GetBytes(32);
+        return Convert.ToBase64String(bytes).Replace("+", "-").Replace("/", "_").TrimEnd('=');
+    }
+
+    private static string GeneratePublicEventUrl(Event evt, string token)
+    {
+        var slug = $"{evt.City}-{evt.Title}".ToLowerInvariant()
+            .Replace(" ", "-")
+            .Replace("ı", "i")
+            .Replace("ğ", "g")
+            .Replace("ü", "u")
+            .Replace("ş", "s")
+            .Replace("ö", "o")
+            .Replace("ç", "c");
+        return $"https://vibeup.app/events/{Uri.EscapeDataString(slug)}?eventId={evt.Id}&invite={Uri.EscapeDataString(token)}";
+    }
+
     private static System.Linq.Expressions.Expression<Func<EventInvitation, EventInvitationResponse>> MapInvitation() => x => new EventInvitationResponse
     {
         Id = x.Id,
         EventId = x.EventId,
         EventTitle = x.Event.Title,
+        EventCoverImageUrl = x.Event.CoverImageUrl,
+        EventStartsAt = x.Event.StartDate,
+        EventCity = x.Event.City,
+        EventDistrict = x.Event.District,
         InvitedUserId = x.InvitedUserId,
-        InvitedUserName = x.InvitedUser.FullName,
+        InvitedUserName = x.InvitedUser == null ? null : x.InvitedUser.FullName,
+        InvitedUserAvatarUrl = x.InvitedUser == null ? null : x.InvitedUser.AvatarUrl,
         InvitedByUserId = x.InvitedByUserId,
         InvitedByUserName = x.InvitedByUser.FullName,
+        InvitedByUsername = x.InvitedByUser.Username,
+        InvitedByAvatarUrl = x.InvitedByUser.AvatarUrl,
+        InviteType = x.InviteType.ToString(),
         Message = x.Message,
         Status = x.Status.ToString(),
-        CreatedAt = x.CreatedAt
+        ShareUrl = x.ShareUrl,
+        CreatedAt = x.CreatedAt,
+        ExpiresAt = x.ExpiresAt
     };
 
     private static decimal CalculateDistanceKm(decimal originLatitude, decimal originLongitude, decimal targetLatitude, decimal targetLongitude)
@@ -852,6 +1241,35 @@ public sealed class EventService : ServiceBase, IEventService
             (x.BlockerUserId == otherUserId && x.BlockedUserId == userId), cancellationToken);
 
     private static double ToRadians(double angle) => angle * Math.PI / 180d;
+
+    private async Task ApplyEventBoostMetadataAsync(IReadOnlyCollection<EventListItemResponse> items, CancellationToken cancellationToken)
+    {
+        if (items.Count == 0) return;
+
+        var now = _dateTimeProvider.UtcNow;
+        var ids = items.Select(x => x.Id).ToList();
+        var boosts = await _premiumPurchases.Query().AsNoTracking()
+            .Where(x => x.TargetType == PremiumPurchaseTargetType.Event &&
+                        x.TargetId != null &&
+                        ids.Contains(x.TargetId.Value) &&
+                        x.PurchaseType == PremiumPurchaseType.EventBoost &&
+                        x.Status == PremiumPurchaseStatus.Paid &&
+                        x.StartsAt <= now &&
+                        (x.EndsAt == null || x.EndsAt > now))
+            .Select(x => new { EventId = x.TargetId!.Value, x.EndsAt })
+            .ToListAsync(cancellationToken);
+
+        var boostMap = boosts
+            .GroupBy(x => x.EventId)
+            .ToDictionary(g => g.Key, g => g.Max(x => x.EndsAt));
+
+        foreach (var item in items)
+        {
+            if (!boostMap.TryGetValue(item.Id, out var endsAt)) continue;
+            item.IsBoosted = true;
+            item.BoostEndsAt = endsAt;
+        }
+    }
 }
 
 public sealed class TeamService : ServiceBase, ITeamService

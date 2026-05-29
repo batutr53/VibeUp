@@ -71,9 +71,23 @@ class GetMyInvitationsUseCase(private val repository: AppRepository) {
     suspend operator fun invoke(): Result<List<EventInvitation>> = repository.getMyInvitations()
 }
 
+class GetOutgoingInvitationsUseCase(private val repository: AppRepository) {
+    suspend operator fun invoke(): Result<List<EventInvitation>> = repository.getOutgoingInvitations()
+}
+
 class InviteToEventUseCase(private val repository: AppRepository) {
     suspend operator fun invoke(eventId: String, invitedUserId: String, message: String?): Result<EventInvitation> =
         repository.inviteToEvent(eventId, invitedUserId, message)
+}
+
+class InviteUsersToEventUseCase(private val repository: AppRepository) {
+    suspend operator fun invoke(eventId: String, userIds: List<String>, message: String?): Result<List<EventInvitation>> =
+        repository.inviteUsersToEvent(eventId, userIds, message)
+}
+
+class CreateEventShareLinkUseCase(private val repository: AppRepository) {
+    suspend operator fun invoke(eventId: String, message: String? = null): Result<EventShareLink> =
+        repository.createEventShareLink(eventId, message)
 }
 
 class AcceptInvitationUseCase(private val repository: AppRepository) {
@@ -82,6 +96,10 @@ class AcceptInvitationUseCase(private val repository: AppRepository) {
 
 class DeclineInvitationUseCase(private val repository: AppRepository) {
     suspend operator fun invoke(invitationId: String): Result<EventInvitation> = repository.declineInvitation(invitationId)
+}
+
+class CancelInvitationUseCase(private val repository: AppRepository) {
+    suspend operator fun invoke(invitationId: String): Result<EventInvitation> = repository.cancelInvitation(invitationId)
 }
 
 class GetTeamsUseCase(private val repository: AppRepository) {

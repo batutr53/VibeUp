@@ -71,3 +71,23 @@ fun responsiveTitleSizeSp() = when (rememberWindowWidthSizeClass()) {
     WindowWidthSizeClass.Medium -> 22.sp
     WindowWidthSizeClass.Expanded -> 24.sp
 }
+
+@Composable
+fun responsiveMaxFormWidth(): Dp = when (rememberWindowWidthSizeClass()) {
+    WindowWidthSizeClass.Compact -> Dp.Unspecified
+    WindowWidthSizeClass.Medium -> 560.dp
+    WindowWidthSizeClass.Expanded -> 640.dp
+}
+
+@Composable
+fun responsiveFieldSpacing(): Dp = when (rememberWindowWidthSizeClass()) {
+    WindowWidthSizeClass.Compact -> 12.dp
+    WindowWidthSizeClass.Medium -> 14.dp
+    WindowWidthSizeClass.Expanded -> 16.dp
+}
+
+@Composable
+fun responsiveButtonHeight(): Dp = when (rememberWindowWidthSizeClass()) {
+    WindowWidthSizeClass.Compact -> 52.dp
+    else -> 56.dp
+}

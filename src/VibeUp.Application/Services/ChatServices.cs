@@ -1,4 +1,5 @@
 using VibeUp.Application.Abstractions;
+using VibeUp.Application.Common;
 using VibeUp.Application.Common.Exceptions;
 using VibeUp.Application.Common.Models;
 using VibeUp.Contracts.Common;
@@ -37,6 +38,7 @@ public sealed class ChatService : ServiceBase, IChatService
     private readonly IValidator<CreateChatReportRequest> _reportValidator;
     private readonly IValidator<MarkChatAsReadRequest> _readValidator;
     private readonly IValidator<ChatMessagesQuery> _messagesQueryValidator;
+    private readonly IEntitlementService _entitlementService;
 
     public ChatService(
         IRepository<ChatRoom> chatRooms,
@@ -62,7 +64,8 @@ public sealed class ChatService : ServiceBase, IChatService
         IValidator<ModerateChatMemberRequest> moderationValidator,
         IValidator<CreateChatReportRequest> reportValidator,
         IValidator<MarkChatAsReadRequest> readValidator,
-        IValidator<ChatMessagesQuery> messagesQueryValidator)
+        IValidator<ChatMessagesQuery> messagesQueryValidator,
+        IEntitlementService entitlementService)
     {
         _chatRooms = chatRooms;
         _chatMembers = chatMembers;
@@ -88,6 +91,7 @@ public sealed class ChatService : ServiceBase, IChatService
         _reportValidator = reportValidator;
         _readValidator = readValidator;
         _messagesQueryValidator = messagesQueryValidator;
+        _entitlementService = entitlementService;
     }
 
     public async Task<ApiResponse<IReadOnlyCollection<ChatRoomListItemResponse>>> GetMyChatsAsync(CancellationToken cancellationToken = default)
@@ -317,6 +321,8 @@ public sealed class ChatService : ServiceBase, IChatService
             throw new BusinessException("Kapali sohbette duyuru paylasilamaz.");
         }
 
+        await EnsureAnnouncementEntitlementAsync(room, userId, cancellationToken);
+
         var created = await CreateAndLoadMessageAsync(
             room,
             userId,
@@ -337,6 +343,7 @@ public sealed class ChatService : ServiceBase, IChatService
 
         await NotifyMembersForUserMessageAsync(room, user, created.Type, created.Text, cancellationToken);
         await _chatRealtimeNotifier.PublishMessageAsync(chatRoomId, response, cancellationToken);
+        await ConsumeAnnouncementUsageAsync(room, userId, cancellationToken);
         return ApiResponse<ChatMessageResponse>.Ok(response, "Duyuru paylasildi");
     }
 
@@ -1368,6 +1375,36 @@ public sealed class ChatService : ServiceBase, IChatService
             (m.Type == ChatMessageType.Text || m.Type == ChatMessageType.Announcement || m.Type == ChatMessageType.Image || m.Type == ChatMessageType.Video || m.Type == ChatMessageType.PostShare || m.Type == ChatMessageType.EventShare || m.Type == ChatMessageType.StoryReply || (member.LastReadMessageId == null && m.Type == ChatMessageType.System)) &&
             m.CreatedAt >= member.JoinedAt &&
             (lastReadCreatedAt == null || m.CreatedAt > lastReadCreatedAt.Value), cancellationToken);
+    }
+
+    private async Task EnsureAnnouncementEntitlementAsync(ChatRoom room, Guid userId, CancellationToken cancellationToken)
+    {
+        if (room.EventId.HasValue)
+        {
+            await _entitlementService.EnsureCanUseFeatureAsync(userId, PremiumFeatureCodes.EventBulkAnnouncement, cancellationToken);
+            await _entitlementService.EnsureUsageAvailableAsync(userId, PremiumFeatureCodes.EventBulkAnnouncementMonthlyLimit, 1, null, cancellationToken);
+            return;
+        }
+
+        if (room.ClubId.HasValue)
+        {
+            await _entitlementService.EnsureCanUseClubFeatureAsync(room.ClubId.Value, PremiumFeatureCodes.ClubBulkAnnouncement, cancellationToken);
+            await _entitlementService.EnsureUsageAvailableAsync(userId, PremiumFeatureCodes.ClubBulkAnnouncement, 1, room.ClubId, cancellationToken);
+        }
+    }
+
+    private async Task ConsumeAnnouncementUsageAsync(ChatRoom room, Guid userId, CancellationToken cancellationToken)
+    {
+        if (room.EventId.HasValue)
+        {
+            await _entitlementService.ConsumeUsageAsync(userId, PremiumFeatureCodes.EventBulkAnnouncementMonthlyLimit, 1, null, cancellationToken);
+            return;
+        }
+
+        if (room.ClubId.HasValue)
+        {
+            await _entitlementService.ConsumeUsageAsync(userId, PremiumFeatureCodes.ClubBulkAnnouncement, 1, room.ClubId, cancellationToken);
+        }
     }
 }
 

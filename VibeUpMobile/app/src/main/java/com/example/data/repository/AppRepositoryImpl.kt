@@ -7,12 +7,16 @@ import com.example.data.api.CategoryResponseDto
 import com.example.data.api.CreateClubJoinRequestDto
 import com.example.data.api.CreateClubRequestDto
 import com.example.data.api.CreateComplaintRequestDto
+import com.example.data.api.CreateEventInvitesRequestDto
+import com.example.data.api.CreateEventShareLinkRequestDto
 import com.example.data.api.CreatePostCommentRequestDto
 import com.example.data.api.CreatePostRequestDto
 import com.example.data.api.CreateStoryRequestDto
+import com.example.data.api.toDomain
 import com.example.data.api.CreateReviewRequestDto
 import com.example.data.api.CreateTeamJoinRequestDto
 import com.example.data.api.LoginRequestDto
+import com.example.data.api.MockSubscribeRequestDto
 import com.example.data.api.OnboardingCompleteRequestDto
 import com.example.data.api.RefreshTokenRequestDto
 import com.example.data.api.ReactStoryRequestDto
@@ -35,13 +39,26 @@ import com.example.data.api.toUpdateProfileRequest
 import com.example.data.mapper.toDomain as toChatRoomDetailDomain
 import com.example.data.mapper.toDomain as toReviewDomain
 import com.example.data.preference.SessionManager
-import com.example.domain.model.Event
+import com.example.domain.model.EventOrganizerPremiumCapabilities
+import com.example.domain.model.PremiumSummary
+import com.example.domain.model.PaywallInfo
 import com.example.domain.model.EventInvitation
+import com.example.domain.model.EventShareLink
+import com.example.domain.model.Badge
+import com.example.domain.model.Club
+import com.example.domain.model.Event
+import com.example.domain.model.EventCategory
+import com.example.domain.model.GamificationSummary
+import com.example.domain.model.ProfileCompletionInfo
+import com.example.domain.model.ProfileDetail
+import com.example.domain.model.ProfileEventsSection
 import com.example.domain.model.Reservation
 import com.example.domain.model.Review
 import com.example.domain.model.SocialMediaUpload
 import com.example.domain.model.SocialPost
 import com.example.domain.model.Story
+import com.example.domain.model.StoryFeedGroup
+import com.example.domain.model.StoryViewerItem
 import com.example.domain.model.Team
 import com.example.domain.model.User
 import com.example.domain.model.Venue
@@ -78,6 +95,7 @@ class AppRepositoryImpl(
     private var nearbyRadiusKm: Double = 20.0
     private var socialFeedPage = 1
     private val socialFeedPageSize = 10
+    override var lastPaywall: PaywallInfo? = null
 
     init {
         sessionManager?.let { sm ->
@@ -100,6 +118,9 @@ class AppRepositoryImpl(
     private val _eventsState = MutableStateFlow<List<Event>>(emptyList())
     override val eventsState: StateFlow<List<Event>> = _eventsState.asStateFlow()
 
+    private val _categoriesState = MutableStateFlow<List<EventCategory>>(emptyList())
+    override val categoriesState: StateFlow<List<EventCategory>> = _categoriesState.asStateFlow()
+
     private val _teamsState = MutableStateFlow<List<Team>>(emptyList())
     override val teamsState: StateFlow<List<Team>> = _teamsState.asStateFlow()
 
@@ -120,6 +141,10 @@ class AppRepositoryImpl(
 
     private val _storiesState = MutableStateFlow<List<Story>>(emptyList())
     override val storiesState: StateFlow<List<Story>> = _storiesState.asStateFlow()
+    private val _storyFeedGroupsState = MutableStateFlow<List<StoryFeedGroup>>(emptyList())
+    override val storyFeedGroupsState: StateFlow<List<StoryFeedGroup>> = _storyFeedGroupsState.asStateFlow()
+    private val _activeStoryGroupState = MutableStateFlow<StoryFeedGroup?>(null)
+    override val activeStoryGroupState: StateFlow<StoryFeedGroup?> = _activeStoryGroupState.asStateFlow()
 
     private val _clubsState = MutableStateFlow<List<com.example.domain.model.Club>>(emptyList())
     override val clubsState: StateFlow<List<com.example.domain.model.Club>> = _clubsState.asStateFlow()
@@ -132,6 +157,7 @@ class AppRepositoryImpl(
             val categoriesRes = apiService?.getCategories()
             if (categoriesRes?.success == true && categoriesRes.data != null) {
                 cachedCategories = categoriesRes.data
+                _categoriesState.value = categoriesRes.data.map { it.toDomain() }
             }
         } catch (e: Exception) {
             android.util.Log.e("VibeUpApi", "Failed to load categories", e)
@@ -218,7 +244,12 @@ class AppRepositoryImpl(
         if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
 
         return try {
-            val response = apiService.login(LoginRequestDto(emailOrPhone, password))
+            val loginId = if (emailOrPhone.contains('@')) {
+                emailOrPhone.trim()
+            } else {
+                com.example.domain.validation.PhoneValidator.normalize(emailOrPhone)
+            }
+            val response = apiService.login(LoginRequestDto(loginId, password))
             if (response.success && response.data != null) {
                 val data = response.data
                 val domainUser = data.user.toDomain()
@@ -435,6 +466,31 @@ class AppRepositoryImpl(
         }
     }
 
+    override suspend fun updateCover(byteArray: ByteArray, fileName: String): Result<User> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+
+        return try {
+            val requestFile = byteArray.toRequestBody("image/*".toMediaType())
+            val body = MultipartBody.Part.createFormData("file", fileName, requestFile)
+            val response = apiService.uploadCover(body)
+
+            if (response.success && response.data != null) {
+                val updatedUser = response.data.toDomain()
+                sessionManager?.saveSession(
+                    updatedUser,
+                    sessionManager?.getAccessToken().orEmpty(),
+                    sessionManager?.getRefreshToken().orEmpty()
+                )
+                _currentUserState.value = updatedUser
+                Result.success(updatedUser)
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Kapak fotoğrafı güncellenemedi.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
     override suspend fun updatePrivacy(user: User): Result<User> {
         if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
 
@@ -446,7 +502,12 @@ class AppRepositoryImpl(
                     createdEventsVisibility = user.createdEventsVisibility,
                     showPastEvents = user.showPastEvents,
                     showActiveEvents = user.showActiveEvents,
-                    messagePermission = user.messagePermission
+                    messagePermission = user.messagePermission,
+                    defaultPostVisibility = user.defaultPostVisibility,
+                    defaultStoryVisibility = user.defaultStoryVisibility,
+                    showMutualEvents = user.showMutualEvents,
+                    showOnlineStatus = user.showOnlineStatus,
+                    showReadReceipts = user.showReadReceipts
                 )
             )
             if (response.success && response.data != null) {
@@ -479,9 +540,16 @@ class AppRepositoryImpl(
             } else {
                 _socialFeedHasNextPageState.value = false
             }
-            val storiesResponse = apiService.getStories()
+            val storiesResponse = apiService.getStoryFeed()
             if (storiesResponse.success && storiesResponse.data != null) {
-                _storiesState.value = storiesResponse.data.map { it.toDomain() }
+                val groups = storiesResponse.data.items.map { it.toDomain() }
+                _storyFeedGroupsState.value = groups
+                _storiesState.value = groups.flatMap { it.stories }
+            } else {
+                val legacyStories = apiService.getStories()
+                if (legacyStories.success && legacyStories.data != null) {
+                    _storiesState.value = legacyStories.data.map { it.toDomain() }
+                }
             }
             _socialFeedLoadingState.value = false
             Result.success(Unit)
@@ -662,18 +730,31 @@ class AppRepositoryImpl(
         if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
 
         return try {
-            val response = apiService.createStory(
+            val normalizedVisibility = when (visibility) {
+                "Public" -> "Everyone"
+                "Private" -> "OnlyMe"
+                else -> visibility
+            }
+            val mediaType = when {
+                media?.type.equals("Video", ignoreCase = true) -> "Video"
+                media != null -> "Image"
+                else -> "Text"
+            }
+            val response = apiService.createStoryV2(
                 CreateStoryRequestDto(
-                    type = media?.type ?: "Text",
+                    type = mediaType,
                     text = text,
+                    textContent = text,
                     mediaUrl = media?.url,
                     thumbnailUrl = media?.thumbnailUrl,
-                    visibility = visibility
+                    backgroundColor = if (mediaType == "Text") "#111827" else null,
+                    textColor = if (mediaType == "Text") "#FFFFFF" else null,
+                    visibility = normalizedVisibility
                 )
             )
             if (response.success && response.data != null) {
                 val story = response.data.toDomain()
-                _storiesState.update { listOf(story) + it }
+                refreshSocial()
                 Result.success(story)
             } else {
                 Result.failure(Exception(getApiErrorMessage(response, "Hikaye oluşturulamadı.")))
@@ -686,9 +767,13 @@ class AppRepositoryImpl(
     override suspend fun getStoryById(storyId: String): Result<Story> {
         if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
         return try {
-            val response = apiService.getStoryById(storyId)
+            val response = apiService.getStoryByIdV2(storyId)
             if (response.success && response.data != null) Result.success(response.data.toDomain())
-            else Result.failure(Exception(getApiErrorMessage(response, "Hikaye alınamadı.")))
+            else {
+                val legacy = apiService.getStoryById(storyId)
+                if (legacy.success && legacy.data != null) Result.success(legacy.data.toDomain())
+                else Result.failure(Exception(getApiErrorMessage(response, "Hikaye alınamadı.")))
+            }
         } catch (e: Exception) {
             Result.failure(Exception(ApiCallHandler.parseException(e)))
         }
@@ -697,13 +782,18 @@ class AppRepositoryImpl(
     override suspend fun viewStory(storyId: String): Result<Story> {
         if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
         return try {
-            val response = apiService.viewStory(storyId)
+            val response = apiService.viewStoryV2(storyId)
             if (response.success && response.data != null) {
                 val story = response.data.toDomain()
-                _storiesState.update { current -> current.map { if (it.id == story.id) story else it } }
+                updateStoryInState(story)
                 Result.success(story)
             } else {
-                Result.failure(Exception(getApiErrorMessage(response, "Hikaye görüntülenemedi.")))
+                val legacy = apiService.viewStory(storyId)
+                if (legacy.success && legacy.data != null) {
+                    val story = legacy.data.toDomain()
+                    updateStoryInState(story)
+                    Result.success(story)
+                } else Result.failure(Exception(getApiErrorMessage(response, "Hikaye görüntülenemedi.")))
             }
         } catch (e: Exception) {
             Result.failure(Exception(ApiCallHandler.parseException(e)))
@@ -713,21 +803,98 @@ class AppRepositoryImpl(
     override suspend fun reactStory(storyId: String, type: String): Result<Story> {
         if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
         return try {
-            val response = apiService.reactStory(storyId, ReactStoryRequestDto(type))
+            val response = apiService.reactStoryV2(storyId, ReactStoryRequestDto(type = type, reactionType = type))
             if (response.success && response.data != null) {
                 val story = response.data.toDomain()
-                _storiesState.update { current -> current.map { if (it.id == story.id) story else it } }
+                updateStoryInState(story)
                 Result.success(story)
             } else {
-                Result.failure(Exception(getApiErrorMessage(response, "Tepki gönderilemedi.")))
+                val legacy = apiService.reactStory(storyId, ReactStoryRequestDto(type))
+                if (legacy.success && legacy.data != null) {
+                    val story = legacy.data.toDomain()
+                    updateStoryInState(story)
+                    Result.success(story)
+                } else Result.failure(Exception(getApiErrorMessage(response, "Tepki gönderilemedi.")))
             }
         } catch (e: Exception) {
             Result.failure(Exception(ApiCallHandler.parseException(e)))
         }
     }
 
-    override suspend fun replyStory(storyId: String, text: String): Result<Unit> = runSocialUnitCall("Hikaye cevabı gönderilemedi.") {
-        apiService?.replyStory(storyId, ReplyStoryRequestDto(text))
+    override suspend fun replyStory(storyId: String, text: String): Result<Unit> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+        return try {
+            val response = apiService.replyStoryV2(storyId, ReplyStoryRequestDto(text))
+            if (response.success) {
+                Result.success(Unit)
+            } else {
+                runSocialUnitCall("Hikaye cevabı gönderilemedi.") {
+                    apiService.replyStory(storyId, ReplyStoryRequestDto(text))
+                }
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun deleteStory(storyId: String): Result<Unit> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+        return try {
+            val response = apiService.deleteStory(storyId)
+            if (response.success) {
+                refreshSocial()
+                Result.success(Unit)
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Hikaye silinemedi.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun getStoryViewers(storyId: String): Result<List<StoryViewerItem>> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+        return try {
+            val response = apiService.getStoryViewers(storyId)
+            if (response.success && response.data != null) {
+                Result.success(response.data.items.map { it.toDomain() })
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Görüntüleyenler alınamadı.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun getUserStories(userId: String): Result<List<Story>> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+        return try {
+            val response = apiService.getUserStories(userId)
+            if (response.success && response.data != null) {
+                Result.success(response.data.map { it.toDomain() })
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Kullanıcı hikayeleri alınamadı.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override fun setActiveStoryGroup(group: StoryFeedGroup?) {
+        _activeStoryGroupState.value = group
+    }
+
+    private fun updateStoryInState(story: Story) {
+        _storiesState.update { current -> current.map { if (it.id == story.id) story else it } }
+        _storyFeedGroupsState.update { groups ->
+            groups.map { group ->
+                val updatedStories = group.stories.map { if (it.id == story.id) story else it }
+                group.copy(
+                    stories = updatedStories,
+                    hasUnviewedStory = updatedStories.any { !it.isViewedByCurrentUser }
+                )
+            }
+        }
     }
 
     override suspend fun getFollowRequests(): Result<List<com.example.domain.model.FollowRequest>> {
@@ -923,6 +1090,10 @@ class AppRepositoryImpl(
         apiService?.unfollowUser(userId)
     }
 
+    override suspend fun cancelFollowRequest(userId: String): Result<Unit> = runSocialUnitCall("Takip isteği iptal edilemedi.") {
+        apiService?.cancelFollowRequest(userId)
+    }
+
     override suspend fun blockUser(userId: String, reason: String?): Result<Unit> = runSocialUnitCall("Kullanıcı engellenemedi.") {
         apiService?.blockUser(userId, BlockUserRequestDto(reason))
     }
@@ -1019,6 +1190,7 @@ class AppRepositoryImpl(
                 fetchProfileMe()
                 Result.success(createdEvent)
             } else {
+                lastPaywall = response.paywall?.toDomain()
                 Result.failure(Exception(getApiErrorMessage(response, "Etkinlik oluşturulamadı.")))
             }
         } catch (e: Exception) {
@@ -1148,6 +1320,188 @@ class AppRepositoryImpl(
         }
     }
 
+    override suspend fun getMyProfileDetail(): Result<ProfileDetail> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+        return try {
+            val response = apiService.getMyProfileDetail()
+            if (response.success && response.data != null) {
+                Result.success(response.data.toDomain())
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Profil detayı alınamadı.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun getProfileDetail(userId: String): Result<ProfileDetail> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+        return try {
+            val response = apiService.getProfileDetailById(userId)
+            if (response.success && response.data != null) {
+                Result.success(response.data.toDomain())
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Profil detayı alınamadı.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun getProfileDetailByUsername(username: String): Result<ProfileDetail> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+        return try {
+            val response = apiService.getProfileDetailByUsername(username)
+            if (response.success && response.data != null) {
+                Result.success(response.data.toDomain())
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Profil bulunamadı.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun getProfileEvents(userId: String): Result<ProfileEventsSection> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+        return try {
+            val response = apiService.getProfileEvents(userId)
+            if (response.success && response.data != null) {
+                Result.success(response.data.toDomain())
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Profil etkinlikleri alınamadı.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun getProfileClubs(userId: String, page: Int, pageSize: Int): Result<List<Club>> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+        return try {
+            val response = apiService.getProfileClubs(userId, page, pageSize)
+            if (response.success && response.data != null) {
+                Result.success(response.data.items.map { it.toDomain() })
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Profil kulüpleri alınamadı.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun getProfileBadges(userId: String): Result<List<Badge>> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+        return try {
+            val response = apiService.getProfileBadges(userId)
+            if (response.success && response.data != null) {
+                Result.success(response.data.map { it.toDomain() })
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Profil rozetleri alınamadı.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun getProfileCompletion(): Result<ProfileCompletionInfo> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+        return try {
+            val response = apiService.getProfileCompletion()
+            if (response.success && response.data != null) {
+                Result.success(response.data.toDomain())
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Profil tamamlama durumu alınamadı.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun deleteAvatar(): Result<User> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+        return try {
+            val response = apiService.deleteAvatar()
+            if (response.success && response.data != null) {
+                val user = response.data.toDomain()
+                sessionManager?.saveSession(
+                    user,
+                    sessionManager?.getAccessToken().orEmpty(),
+                    sessionManager?.getRefreshToken().orEmpty()
+                )
+                _currentUserState.value = user
+                Result.success(user)
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Profil fotoğrafı kaldırılamadı.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun deleteCover(): Result<User> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+        return try {
+            val response = apiService.deleteCover()
+            if (response.success && response.data != null) {
+                val user = response.data.toDomain()
+                sessionManager?.saveSession(
+                    user,
+                    sessionManager?.getAccessToken().orEmpty(),
+                    sessionManager?.getRefreshToken().orEmpty()
+                )
+                _currentUserState.value = user
+                Result.success(user)
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Kapak fotoğrafı kaldırılamadı.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun getMyBadges(): Result<List<Badge>> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+        return try {
+            val response = apiService.getMyBadges()
+            if (response.success && response.data != null) {
+                Result.success(response.data.map { it.toDomain() })
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Rozetler alınamadı.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun getMyGamificationSummary(): Result<GamificationSummary> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+        return try {
+            val response = apiService.getMyGamificationSummary()
+            if (response.success && response.data != null) {
+                Result.success(response.data.toDomain())
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Seviye bilgisi alınamadı.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun markBadgeSeen(badgeId: String): Result<Unit> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+        return try {
+            val response = apiService.markBadgeSeen(badgeId)
+            if (response.success) {
+                Result.success(Unit)
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Rozet güncellenemedi.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
     override suspend fun getMyInvitations(): Result<List<EventInvitation>> {
         if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
 
@@ -1157,6 +1511,20 @@ class AppRepositoryImpl(
                 Result.success(response.data.items.map { it.toDomain() })
             } else {
                 Result.failure(Exception(getApiErrorMessage(response, "Davetler alınamadı.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun getOutgoingInvitations(): Result<List<EventInvitation>> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+        return try {
+            val response = apiService.getOutgoingInvitations()
+            if (response.success && response.data != null) {
+                Result.success(response.data.items.map { it.toDomain() })
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Gönderilen davetler alınamadı.")))
             }
         } catch (e: Exception) {
             Result.failure(Exception(ApiCallHandler.parseException(e)))
@@ -1194,6 +1562,20 @@ class AppRepositoryImpl(
         }
     }
 
+    override suspend fun cancelInvitation(invitationId: String): Result<EventInvitation> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+        return try {
+            val response = apiService.cancelInvitation(invitationId)
+            if (response.success && response.data != null) {
+                Result.success(response.data.toDomain())
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Davet iptal edilemedi.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
     override suspend fun inviteToEvent(eventId: String, invitedUserId: String, message: String?): Result<EventInvitation> {
         if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
 
@@ -1209,6 +1591,34 @@ class AppRepositoryImpl(
                 Result.success(response.data.toDomain())
             } else {
                 Result.failure(Exception(getApiErrorMessage(response, "Davet gönderilemedi.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun inviteUsersToEvent(eventId: String, userIds: List<String>, message: String?): Result<List<EventInvitation>> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+        return try {
+            val response = apiService.inviteUsersToEvent(eventId, CreateEventInvitesRequestDto(userIds = userIds, message = message))
+            if (response.success && response.data != null) {
+                Result.success(response.data.items.orEmpty().map { it.toDomain() })
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Davetler gönderilemedi.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun createEventShareLink(eventId: String, message: String?): Result<EventShareLink> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+        return try {
+            val response = apiService.createEventShareLink(eventId, CreateEventShareLinkRequestDto(message))
+            if (response.success && response.data != null) {
+                Result.success(response.data.toDomain())
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Paylaşım linki oluşturulamadı.")))
             }
         } catch (e: Exception) {
             Result.failure(Exception(ApiCallHandler.parseException(e)))
@@ -1712,5 +2122,49 @@ class AppRepositoryImpl(
                     continuation.resume(null)
                 }
             }
+    }
+
+    override suspend fun getPremiumSummary(): Result<PremiumSummary> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+        return try {
+            val response = apiService.getPremiumSummary()
+            if (response.success && response.data != null) Result.success(response.data.toDomain())
+            else Result.failure(Exception(getApiErrorMessage(response, "Premium bilgisi alınamadı.")))
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun getClubPremiumSummary(clubId: String): Result<com.example.domain.model.ClubPremiumSummary> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+        return try {
+            val response = apiService.getClubPremiumSummary(clubId)
+            if (response.success && response.data != null) Result.success(response.data.toDomain())
+            else Result.failure(Exception(getApiErrorMessage(response, "Kulüp premium bilgisi alınamadı.")))
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun mockSubscribe(planCode: String): Result<Unit> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+        return try {
+            val response = apiService.mockSubscribe(MockSubscribeRequestDto(planCode))
+            if (response.success) Result.success(Unit)
+            else Result.failure(Exception(getApiErrorMessage(response, "Mock abonelik başarısız.")))
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun getEventOrganizerPremium(eventId: String): Result<EventOrganizerPremiumCapabilities> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+        return try {
+            val response = apiService.getEventOrganizerPremium(eventId)
+            if (response.success && response.data != null) Result.success(response.data.toDomain())
+            else Result.failure(Exception(getApiErrorMessage(response, "Organizatör premium bilgisi alınamadı.")))
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
     }
 }

@@ -164,26 +164,51 @@ fun StoryMediaSurface(story: Story, modifier: Modifier = Modifier) {
             SocialPostMedia(id = story.id, type = story.type, url = it, thumbnailUrl = story.thumbnailUrl)
         }
     }
+    val textColor = parseComposeColor(story.textColor) ?: Color.White
 
-    when {
-        media == null -> Box(
-            modifier = modifier.background(
-                Brush.linearGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.primary,
-                        MaterialTheme.colorScheme.tertiary,
-                        MaterialTheme.colorScheme.secondary
+    Box(modifier = modifier) {
+        when {
+            media == null -> Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        parseComposeColor(story.backgroundColor)?.let { Brush.linearGradient(listOf(it, it)) }
+                            ?: Brush.linearGradient(
+                                listOf(
+                                    MaterialTheme.colorScheme.primary,
+                                    MaterialTheme.colorScheme.tertiary,
+                                    MaterialTheme.colorScheme.secondary
+                                )
+                            )
                     )
-                )
             )
-        )
-        media.isVideo() -> SocialMediaFrame(media = media, enableVideoPlayback = true, modifier = modifier)
-        else -> AsyncImage(
-            model = media.url,
-            contentDescription = story.text,
-            contentScale = ContentScale.Crop,
-            modifier = modifier
-        )
+            media.isVideo() -> SocialMediaFrame(media = media, enableVideoPlayback = true, modifier = Modifier.matchParentSize())
+            else -> AsyncImage(
+                model = media.url,
+                contentDescription = story.textContent.ifBlank { story.text },
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize()
+            )
+        }
+        val displayText = story.textContent.ifBlank { story.text }
+        if (displayText.isNotBlank() && (media == null || story.caption.isNullOrBlank().not())) {
+            Text(
+                text = if (media == null) displayText else story.caption.orEmpty(),
+                color = textColor,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.align(if (media == null) Alignment.Center else Alignment.BottomStart).padding(24.dp)
+            )
+        }
+    }
+}
+
+private fun parseComposeColor(value: String?): Color? {
+    if (value.isNullOrBlank() || !value.startsWith("#")) return null
+    return try {
+        Color(android.graphics.Color.parseColor(value))
+    } catch (_: IllegalArgumentException) {
+        null
     }
 }
 

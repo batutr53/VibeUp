@@ -44,6 +44,8 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.presentation.components.LoadingState
+import com.example.presentation.components.AppAdaptiveFieldRow
+import com.example.presentation.components.appFormWidth
 import com.example.presentation.viewmodel.AppViewModel
 import com.example.presentation.viewmodel.AuthUiState
 import com.example.ui.theme.isCompactWidth
@@ -186,6 +188,7 @@ fun LoginScreen(
                 .imePadding()
                 .navigationBarsPadding()
                 .padding(screenPadding)
+                .appFormWidth()
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
@@ -248,20 +251,18 @@ fun LoginScreen(
             }
 
             // High Fidelity Inputs
-            com.example.presentation.components.AppTextField(
+            com.example.presentation.components.AppEmailOrPhoneField(
                 value = emailOrPhone,
-                onValueChange = { 
+                onValueChange = {
                     emailOrPhone = it
                     if (emailOrPhoneError != null) {
-                        // Clear on change
                         emailOrPhoneError = null
                     }
                 },
                 label = "E-posta veya Telefon Numarası",
-                placeholder = "ornek@mail.com veya 0555...",
+                placeholder = "ornek@mail.com veya 543 409 9475",
                 errorText = emailOrPhoneError,
                 leadingIcon = Icons.Default.Email,
-                maxLength = 100,
                 modifier = Modifier.padding(bottom = 16.dp)
             )
 
@@ -350,7 +351,7 @@ fun RegisterScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val isLoading = authState == AuthUiState.Loading
-    val contact = if (phone.isNotBlank()) com.example.domain.validation.PhoneValidator.normalize(phone) else email.trim()
+    val contact = email.trim()
     val interests = listOf("Futbol", "Basketbol", "Voleybol", "Tenis", "Koşu", "Bisiklet", "Kamp", "SUP board", "Yüzme", "Doğa yürüyüşü", "Fitness", "Yoga", "Kahve buluşmaları", "Konser", "Festival", "Networking")
     val purposes = listOf("Etkinliklere katılmak istiyorum", "Yeni arkadaşlar edinmek istiyorum", "Spor grupları bulmak istiyorum", "Kamp/doğa aktiviteleri bulmak istiyorum", "Kendi etkinliğimi oluşturmak istiyorum", "Kulüp/topluluk takip etmek istiyorum")
     val compact = isCompactWidth()
@@ -401,8 +402,8 @@ fun RegisterScreen(
         formError = when {
             firstName.isBlank() -> "Ad boş olamaz."
             lastName.isBlank() -> "Soyad boş olamaz."
-            email.isBlank() && phone.isBlank() -> "Telefon veya e-posta girin."
-            email.isNotBlank() && !com.example.domain.validation.EmailValidator.validate(email).isValid -> "Geçerli bir e-posta girin."
+            email.isBlank() -> "E-posta zorunludur."
+            !com.example.domain.validation.EmailValidator.validate(email).isValid -> "Geçerli bir e-posta girin."
             phone.isNotBlank() && !com.example.domain.validation.PhoneValidator.validate(phone).isValid -> "Geçerli bir telefon numarası girin."
             password.length < 8 -> "Şifre en az 8 karakter olmalı."
             confirmPassword != password -> "Şifre tekrarı eşleşmiyor."
@@ -413,10 +414,11 @@ fun RegisterScreen(
     }
 
     fun validateBasicProfile(): Boolean {
+        val birthValidation = com.example.domain.validation.BirthDateValidator.validate(birthDate)
         formError = when {
             !Regex("^[A-Za-z0-9._]{3,20}$").matches(username) -> "Kullanıcı adı 3-20 karakter olmalı."
             usernameAvailable == false -> "Bu kullanıcı adı alınmış."
-            !Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(birthDate) -> "Doğum tarihi YYYY-AA-GG formatında olmalı."
+            !birthValidation.isValid -> birthValidation.errorMessage
             city.isBlank() -> "Şehir zorunlu."
             else -> null
         }
@@ -432,6 +434,7 @@ fun RegisterScreen(
                 .imePadding()
                 .navigationBarsPadding()
                 .padding(screenPadding)
+                .appFormWidth()
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -485,12 +488,24 @@ fun RegisterScreen(
                         Spacer(Modifier.height(14.dp))
                     }
                     com.example.presentation.components.AppTextField(email, { email = it; formError = null }, "E-posta", leadingIcon = Icons.Default.Email, keyboardType = KeyboardType.Email, modifier = Modifier.padding(bottom = 14.dp))
-                    com.example.presentation.components.AppTextField(phone, { phone = it.filter { c -> c.isDigit() || c == '+' || c == ' ' }; formError = null }, "Telefon", placeholder = "0555 555 55 55", leadingIcon = Icons.Default.Phone, keyboardType = KeyboardType.Phone, modifier = Modifier.padding(bottom = 14.dp))
+                    com.example.presentation.components.AppPhoneField(
+                        value = phone,
+                        onValueChange = { phone = it; formError = null },
+                        label = "Telefon",
+                        placeholder = "543 409 9475",
+                        modifier = Modifier.padding(bottom = 14.dp)
+                    )
                     com.example.presentation.components.AppTextField(password, { password = it; formError = null }, "Şifre", leadingIcon = Icons.Default.VpnKey, keyboardType = KeyboardType.Password, modifier = Modifier.padding(bottom = 14.dp))
                     com.example.presentation.components.AppTextField(confirmPassword, { confirmPassword = it; formError = null }, "Şifre tekrar", leadingIcon = Icons.Default.Lock, keyboardType = KeyboardType.Password, modifier = Modifier.padding(bottom = 8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         Checkbox(acceptedTerms, { acceptedTerms = it; formError = null })
-                        Text("KVKK ve kullanım şartlarını kabul ediyorum.", style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            "KVKK ve kullanım şartlarını kabul ediyorum.",
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     Spacer(Modifier.height(14.dp))
                     com.example.presentation.components.AppPrimaryButton("Devam et", {
@@ -500,7 +515,13 @@ fun RegisterScreen(
                     }, isLoading = isLoading, enabled = !isLoading, modifier = Modifier.fillMaxWidth())
                 }
                 2 -> {
-                    Text("6 haneli doğrulama kodunu gir.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth())
+                    Text(
+                        "E-posta doğrulama kodunu gir. Test ortamında kod: 123456",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth(),
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     Spacer(Modifier.height(14.dp))
                     com.example.presentation.components.AppTextField(otpCode, { otpCode = it.filter(Char::isDigit).take(6); formError = null }, "Doğrulama kodu", leadingIcon = Icons.Default.Password, keyboardType = KeyboardType.Number, modifier = Modifier.padding(bottom = 16.dp))
                     com.example.presentation.components.AppPrimaryButton("Doğrula", {
@@ -540,18 +561,41 @@ fun RegisterScreen(
                         }
                     }
                     com.example.presentation.components.AppTextField(username, { username = it.lowercase().filter { c -> c.isLetterOrDigit() || c == '.' || c == '_' }; formError = null }, "Kullanıcı adı", errorText = if (usernameAvailable == true) "Uygun" else null, leadingIcon = Icons.Default.AlternateEmail, modifier = Modifier.padding(bottom = 14.dp))
-                    com.example.presentation.components.AppTextField(birthDate, { birthDate = it.filter { c -> c.isDigit() || c == '-' }.take(10); formError = null }, "Doğum tarihi", placeholder = "2000-05-28", leadingIcon = Icons.Default.Cake, keyboardType = KeyboardType.Number, modifier = Modifier.padding(bottom = 14.dp))
-                    com.example.presentation.components.AppTextField(city, { city = it; formError = null }, "Şehir", leadingIcon = Icons.Default.LocationCity, modifier = Modifier.padding(bottom = 14.dp))
-                    com.example.presentation.components.AppTextField(district, { district = it }, "İlçe (opsiyonel)", leadingIcon = Icons.Default.Place, modifier = Modifier.padding(bottom = 16.dp))
+                    com.example.presentation.components.AppBirthDateField(
+                        value = birthDate,
+                        onValueChange = { birthDate = it; formError = null },
+                        label = "Doğum tarihi",
+                        placeholder = "1995-06-30",
+                        leadingIcon = Icons.Default.Cake,
+                        modifier = Modifier.padding(bottom = 14.dp)
+                    )
+                    com.example.presentation.components.AppAdaptiveFieldRow(
+                        first = {
+                            com.example.presentation.components.AppTextField(city, { city = it; formError = null }, "Şehir", leadingIcon = Icons.Default.LocationCity)
+                        },
+                        second = {
+                            com.example.presentation.components.AppTextField(district, { district = it }, "İlçe (opsiyonel)", leadingIcon = Icons.Default.Place)
+                        }
+                    )
+                    Spacer(Modifier.height(16.dp))
                     com.example.presentation.components.AppPrimaryButton("Profili kaydet", {
-                        if (validateBasicProfile()) viewModel.updateOnboardingBasicProfile(username, birthDate, city, district.ifBlank { null }, avatarUrl.ifBlank { null }) { if (it.isSuccess) step = 4 }
+                        if (validateBasicProfile()) {
+                            val normalizedBirthDate = com.example.domain.validation.BirthDateInputFormatter.format(birthDate)
+                            viewModel.updateOnboardingBasicProfile(username, normalizedBirthDate, city, district.ifBlank { null }, avatarUrl.ifBlank { null }) { if (it.isSuccess) step = 4 }
+                        }
                     }, isLoading = isLoading, enabled = !isLoading, modifier = Modifier.fillMaxWidth())
                 }
                 4 -> {
                     Text("En az 3 seçim önerilir, istersen geçebilirsin.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(12.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        interests.forEach { item -> FilterChip(selected = item in selectedInterests, onClick = { if (item in selectedInterests) selectedInterests.remove(item) else selectedInterests.add(item) }, label = { Text(item) }) }
+                        interests.forEach { item ->
+                            FilterChip(
+                                selected = item in selectedInterests,
+                                onClick = { if (item in selectedInterests) selectedInterests.remove(item) else selectedInterests.add(item) },
+                                label = { Text(item, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                            )
+                        }
                     }
                     Spacer(Modifier.height(20.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
@@ -561,7 +605,13 @@ fun RegisterScreen(
                 }
                 5 -> {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        purposes.forEach { item -> FilterChip(selected = item in selectedPurposes, onClick = { if (item in selectedPurposes) selectedPurposes.remove(item) else selectedPurposes.add(item) }, label = { Text(item) }) }
+                        purposes.forEach { item ->
+                            FilterChip(
+                                selected = item in selectedPurposes,
+                                onClick = { if (item in selectedPurposes) selectedPurposes.remove(item) else selectedPurposes.add(item) },
+                                label = { Text(item, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                            )
+                        }
                     }
                     Spacer(Modifier.height(20.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {

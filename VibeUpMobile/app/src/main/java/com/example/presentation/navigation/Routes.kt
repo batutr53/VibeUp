@@ -24,6 +24,9 @@ sealed class Screen(val route: String) {
             "reservation/$venueId/$slotId/$startTime/$endTime/$price"
     }
     object Profile : Screen("profile")
+    object ProfileEdit : Screen("profile_edit")
+    object Gamification : Screen("gamification")
+    object Premium : Screen("premium")
     object CreatePost : Screen("create_post")
     object CreateStory : Screen("create_story")
     object PrivacySettings : Screen("privacy_settings")
@@ -48,6 +51,9 @@ sealed class Screen(val route: String) {
     }
     object UserProfile : Screen("user_profile/{userId}") {
         fun createRoute(userId: String) = "user_profile/$userId"
+    }
+    object UserProfileByUsername : Screen("user_by_username/{username}") {
+        fun createRoute(username: String) = "user_by_username/$username"
     }
     object VenueOwnerDashboard : Screen("venue_owner_dashboard")
     object AdminVenueReview : Screen("admin_venue_review")
