@@ -2046,6 +2046,106 @@ public sealed class AdminService : ServiceBase, IAdminService
         await _unitOfWork.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task<AdminMotorRideStatsResponse> GetMotorRideStatsAsync(CancellationToken cancellationToken = default)
+    {
+        RequireRole(_currentUserService, nameof(UserRole.Admin));
+        var statuses = await _events.Query().AsNoTracking()
+            .Where(x => x.MotorRideDetail != null)
+            .Select(x => x.MotorRideDetail!.SessionStatus)
+            .ToListAsync(cancellationToken);
+
+        return new AdminMotorRideStatsResponse
+        {
+            TotalMotorEvents = statuses.Count,
+            ActiveRides = statuses.Count(x => x is MotorRideSessionStatus.InProgress or MotorRideSessionStatus.AtRestStop or MotorRideSessionStatus.Briefing),
+            ScheduledRides = statuses.Count(x => x == MotorRideSessionStatus.Scheduled),
+            CompletedRides = statuses.Count(x => x == MotorRideSessionStatus.Completed),
+            CancelledRides = statuses.Count(x => x == MotorRideSessionStatus.Cancelled)
+        };
+    }
+
+    public async Task<PagedResult<EventListItemResponse>> GetMotorRidesAsync(int page, int pageSize, string? sessionStatus = null, CancellationToken cancellationToken = default)
+    {
+        RequireRole(_currentUserService, nameof(UserRole.Admin));
+        var query = _events.Query().AsNoTracking()
+            .Include(x => x.Category)
+            .Include(x => x.OrganizerUser)
+            .Include(x => x.MotorRideDetail!)
+                .ThenInclude(x => x.RestStops)
+            .Where(x => x.MotorRideDetail != null);
+
+        if (!string.IsNullOrWhiteSpace(sessionStatus))
+        {
+            if (string.Equals(sessionStatus, "Active", StringComparison.OrdinalIgnoreCase))
+            {
+                query = query.Where(x =>
+                    x.MotorRideDetail!.SessionStatus == MotorRideSessionStatus.Briefing ||
+                    x.MotorRideDetail!.SessionStatus == MotorRideSessionStatus.InProgress ||
+                    x.MotorRideDetail!.SessionStatus == MotorRideSessionStatus.AtRestStop);
+            }
+            else if (Enum.TryParse<MotorRideSessionStatus>(sessionStatus, true, out var parsedStatus))
+            {
+                query = query.Where(x => x.MotorRideDetail!.SessionStatus == parsedStatus);
+            }
+        }
+
+        var total = await query.CountAsync(cancellationToken);
+        var events = await query.OrderByDescending(x => x.StartDate)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(cancellationToken);
+
+        var items = events.Select(x => new EventListItemResponse
+        {
+            Id = x.Id,
+            Title = x.Title,
+            CategoryName = x.Category.Name,
+            CategoryIconName = x.Category.IconName,
+            OrganizerName = x.OrganizerUser.FullName,
+            OrganizerRating = x.OrganizerUser.Rating,
+            City = x.City,
+            District = x.District,
+            LocationName = x.LocationName,
+            Latitude = x.Latitude,
+            Longitude = x.Longitude,
+            StartDate = x.StartDate,
+            EndDate = x.EndDate,
+            MaxParticipants = x.MaxParticipants,
+            CurrentParticipants = x.CurrentParticipants,
+            RemainingParticipantCount = x.MaxParticipants - x.CurrentParticipants,
+            PricePerPerson = x.PricePerPerson,
+            RequiresApproval = x.RequiresApproval,
+            Level = x.Level.ToString(),
+            Status = x.Status.ToString(),
+            IsJoinedByCurrentUser = false,
+            MotorRideDetails = _motorRideService.TryMapDetail(x)
+        }).ToList();
+
+        return new PagedResult<EventListItemResponse> { Items = items, Page = page, PageSize = pageSize, TotalCount = total };
+    }
+
+    public async Task AdminCompleteMotorRideAsync(Guid eventId, bool force, CancellationToken cancellationToken = default)
+    {
+        RequireRole(_currentUserService, nameof(UserRole.Admin));
+        await _motorRideService.CompleteRideAsync(eventId, force, cancellationToken);
+        await AddAuditLogAsync(
+            "MotorRideCompleted",
+            "Event",
+            eventId,
+            force ? "Motor surusu admin tarafindan zorla tamamlandi." : "Motor surusu admin tarafindan tamamlandi.",
+            null,
+            cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task AdminCancelMotorRideAsync(Guid eventId, CancellationToken cancellationToken = default)
+    {
+        RequireRole(_currentUserService, nameof(UserRole.Admin));
+        await _motorRideService.CancelRideAsync(eventId, cancellationToken);
+        await AddAuditLogAsync("MotorRideCancelled", "Event", eventId, "Motor surusu admin tarafindan iptal edildi.", null, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+    }
+
     private async Task NotifyModerationAsync(Guid userId, string title, string? reason, string type, IDictionary<string, string> data, CancellationToken cancellationToken)
     {
         var body = string.IsNullOrWhiteSpace(reason)

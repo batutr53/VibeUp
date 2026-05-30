@@ -213,7 +213,8 @@ internal static class TestInfrastructure
             new NoopChatAutomationService(),
             new NoopNotificationSender(),
             gamification ?? new NoopGamificationEventHandler(),
-            new NoopBadgeService());
+            new NoopBadgeService(),
+            new NoopMotorRideLiveNotifier());
     }
 
     internal static CreateMotorRideDetailRequest SampleMotorRideDetailRequest(int minGroupSizeToStart = 1)
@@ -296,6 +297,15 @@ internal sealed class NoopNotificationSender : INotificationSender
         string type,
         IDictionary<string, string>? data = null,
         CancellationToken cancellationToken = default)
+        => Task.CompletedTask;
+}
+
+internal sealed class NoopMotorRideLiveNotifier : IMotorRideLiveNotifier
+{
+    public Task PublishLocationPingAsync(Guid eventId, MotorRideLiveParticipantResponse participant, CancellationToken cancellationToken = default)
+        => Task.CompletedTask;
+
+    public Task PublishSessionStatusAsync(Guid eventId, string sessionStatus, CancellationToken cancellationToken = default)
         => Task.CompletedTask;
 }
 

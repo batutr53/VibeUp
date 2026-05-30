@@ -136,6 +136,7 @@ app.UseAuthorization();
 app.MapHealthChecks("/healthchecks");
 app.MapControllers();
 app.MapHub<ChatHub>("/hubs/chat");
+app.MapHub<MotorRideHub>("/hubs/motor-ride");
 
 using (var scope = app.Services.CreateScope())
 {

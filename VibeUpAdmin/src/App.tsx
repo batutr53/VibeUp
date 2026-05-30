@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { ApiError, api, getStoredSession } from "./api";
-import type { AdminPage, AdminCategory, AdminAuditLog, AdminPostComment, Club, Complaint, EventItem, LoadState, PagedResponse, Post, PostComment, PostLikeUser, PremiumPurchase, PremiumSubscription, Reservation, Review, User, VenueItem } from "./types";
+import type { AdminPage, AdminCategory, AdminAuditLog, AdminMotorRideStats, AdminPostComment, Club, Complaint, EventItem, LoadState, MotorRideGeofenceEvent, MotorRideLiveStatus, MotorRideLocationPing, MotorRideParticipantProfile, PagedResponse, Post, PostComment, PostLikeUser, PremiumPurchase, PremiumSubscription, Reservation, Review, User, VenueItem } from "./types";
 import { CategoryIcon } from "./CategoryIcon";
 import { categoryIconLabel, groupCategoryIcons } from "./categoryIcons";
 
@@ -39,6 +39,7 @@ const navItems: Array<{ key: AdminPage; label: string; description: string; icon
   { key: "users", label: "Kullanıcılar", description: "Hesap yönetimi", icon: "group" },
   { key: "venues", label: "Mekanlar", description: "Onay süreci", icon: "storefront" },
   { key: "events", label: "Etkinlikler", description: "Etkinlik takibi", icon: "event" },
+  { key: "motorRides", label: "Motor Sürüşleri", description: "Canlı takip ve yönetim", icon: "two_wheeler" },
   { key: "reservations", label: "Rezervasyonlar", description: "Ödeme ve durumlar", icon: "calendar_month" },
   { key: "social", label: "Sosyal İçerik", description: "Post ve moderasyon", icon: "forum" },
   { key: "complaints", label: "Şikayetler", description: "Rapor inceleme", icon: "flag" },
@@ -51,7 +52,7 @@ const navItems: Array<{ key: AdminPage; label: string; description: string; icon
 
 const navGroups: Array<{ title: string; keys: AdminPage[] }> = [
   { title: "Genel", keys: ["dashboard"] },
-  { title: "Operasyon", keys: ["users", "venues", "events", "reservations"] },
+  { title: "Operasyon", keys: ["users", "venues", "events", "motorRides", "reservations"] },
   { title: "Moderasyon", keys: ["social", "complaints", "audit", "clubs", "reviews"] },
   { title: "Yönetim", keys: ["catalog", "premium"] }
 ];
@@ -380,6 +381,7 @@ function App() {
           {activePage === "users" ? <UsersPage /> : null}
           {activePage === "venues" ? <VenuesPage /> : null}
           {activePage === "events" ? <EventsPage /> : null}
+          {activePage === "motorRides" ? <MotorRidesPage /> : null}
           {activePage === "reservations" ? <ReservationsPage /> : null}
           {activePage === "social" ? <SocialModerationPage /> : null}
           {activePage === "complaints" ? <ComplaintsPage /> : null}
@@ -404,21 +406,23 @@ function Dashboard({ onNavigate }: { onNavigate: (page: AdminPage) => void }) {
     pendingVenues: 0,
     reservations: 0,
     posts: 0,
-    clubs: 0
+    clubs: 0,
+    activeMotorRides: 0
   });
 
   const load = useCallback(async () => {
     setState("loading");
     setError("");
     try {
-      const [users, events, venues, pendingVenues, reservations, posts, clubs] = await Promise.all([
+      const [users, events, venues, pendingVenues, reservations, posts, clubs, motorStats] = await Promise.all([
         api.users(1, 1),
         api.events(1, 1),
         api.venues(1, 1),
         api.venues(1, 1, "PendingReview"),
         api.reservations(1, 1),
         api.socialFeed(1, 1),
-        api.clubs(1, 1)
+        api.clubs(1, 1),
+        api.motorRideStats()
       ]);
 
       setStats({
@@ -428,7 +432,8 @@ function Dashboard({ onNavigate }: { onNavigate: (page: AdminPage) => void }) {
         pendingVenues: pendingVenues.totalCount,
         reservations: reservations.totalCount,
         posts: posts.totalCount,
-        clubs: clubs.totalCount
+        clubs: clubs.totalCount,
+        activeMotorRides: motorStats.activeRides
       });
       setState("success");
     } catch (err) {
@@ -448,6 +453,7 @@ function Dashboard({ onNavigate }: { onNavigate: (page: AdminPage) => void }) {
   const cards = [
     { label: "Kullanıcı", value: stats.users, page: "users" as AdminPage, icon: "group", tone: "blue" },
     { label: "Etkinlik", value: stats.events, page: "events" as AdminPage, icon: "event", tone: "violet" },
+    { label: "Aktif motor sürüşü", value: stats.activeMotorRides, page: "motorRides" as AdminPage, icon: "two_wheeler", tone: "amber" },
     { label: "Mekan", value: stats.venues, page: "venues" as AdminPage, icon: "storefront", tone: "cyan" },
     { label: "Onay bekleyen", value: stats.pendingVenues, page: "venues" as AdminPage, icon: "pending_actions", tone: "amber" },
     { label: "Rezervasyon", value: stats.reservations, page: "reservations" as AdminPage, icon: "calendar_month", tone: "green" },
@@ -502,6 +508,10 @@ function Dashboard({ onNavigate }: { onNavigate: (page: AdminPage) => void }) {
           <button type="button" className="quick-action" onClick={() => onNavigate("users")}>
             <NavIcon name="group" />
             Kullanıcı yönetimi
+          </button>
+          <button type="button" className="quick-action" onClick={() => onNavigate("motorRides")}>
+            <NavIcon name="two_wheeler" />
+            Motor sürüşleri
           </button>
           <button type="button" className="quick-action" onClick={() => onNavigate("catalog")}>
             <NavIcon name="category" />
@@ -890,6 +900,446 @@ function EventsPage() {
           {data.items.length === 0 ? <EmptyState title="Etkinlik yok" description="Bu sayfada gösterilecek etkinlik bulunamadı." /> : null}
           <Pagination page={page} totalPages={data.totalPages} totalCount={data.totalCount} onPageChange={setPage} />
         </>
+      ) : null}
+    </Panel>
+  );
+}
+
+const motorRideFilters = [
+  { key: "", label: "Tümü" },
+  { key: "Active", label: "Aktif" },
+  { key: "Scheduled", label: "Planlandı" },
+  { key: "Completed", label: "Tamamlandı" },
+  { key: "Cancelled", label: "İptal" }
+] as const;
+
+function buildMotorMapEmbedUrl(live: MotorRideLiveStatus, pings: MotorRideLocationPing[] = []): string | null {
+  const points: Array<[number, number]> = [
+    [Number(live.detail.startLongitude), Number(live.detail.startLatitude)],
+    [Number(live.detail.endLongitude), Number(live.detail.endLatitude)]
+  ];
+
+  for (const stop of live.detail.restStops ?? []) {
+    points.push([Number(stop.longitude), Number(stop.latitude)]);
+  }
+
+  for (const participant of live.participants) {
+    if (participant.latitude != null && participant.longitude != null) {
+      points.push([Number(participant.longitude), Number(participant.latitude)]);
+    }
+  }
+
+  for (const ping of pings.slice(0, 100)) {
+    points.push([Number(ping.longitude), Number(ping.latitude)]);
+  }
+
+  if (points.length === 0) {
+    return null;
+  }
+
+  const lngs = points.map((point) => point[0]);
+  const lats = points.map((point) => point[1]);
+  const pad = 0.03;
+  const bbox = [
+    Math.min(...lngs) - pad,
+    Math.min(...lats) - pad,
+    Math.max(...lngs) + pad,
+    Math.max(...lats) + pad
+  ].join("%2C");
+
+  return `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik`;
+}
+
+function googleMapsDirectionsUrl(startLabel: string, endLabel: string, startLat: number, startLng: number, endLat: number, endLng: number) {
+  return `https://www.google.com/maps/dir/?api=1&origin=${startLat},${startLng}&destination=${endLat},${endLng}&travelmode=driving`;
+}
+
+function MotorRidesPage() {
+  const [sessionFilter, setSessionFilter] = useState("");
+  const [rideStats, setRideStats] = useState<AdminMotorRideStats | null>(null);
+  const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
+  const [liveStatus, setLiveStatus] = useState<MotorRideLiveStatus | null>(null);
+  const [participants, setParticipants] = useState<MotorRideParticipantProfile[]>([]);
+  const [locationPings, setLocationPings] = useState<MotorRideLocationPing[]>([]);
+  const [geofenceEvents, setGeofenceEvents] = useState<MotorRideGeofenceEvent[]>([]);
+  const [detailState, setDetailState] = useState<LoadState>("idle");
+  const [detailError, setDetailError] = useState("");
+  const [actionMessage, setActionMessage] = useState("");
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+
+  const loader = useCallback(
+    (page: number) => api.motorRides(page, pageSize, sessionFilter || undefined),
+    [sessionFilter]
+  );
+  const { page, setPage, state, error, data, reload } = usePagedData(loader, [sessionFilter]);
+
+  const loadStats = useCallback(async () => {
+    try {
+      const stats = await api.motorRideStats();
+      setRideStats(stats);
+    } catch {
+      setRideStats(null);
+    }
+  }, []);
+
+  const loadDetail = useCallback(async (eventId: string) => {
+    setDetailState("loading");
+    setDetailError("");
+    try {
+      const [live, profiles, pings, geofences] = await Promise.all([
+        api.motorRideLive(eventId),
+        api.motorRideParticipants(eventId),
+        api.motorRideLocationPings(eventId),
+        api.motorRideGeofenceEvents(eventId)
+      ]);
+      setLiveStatus(live);
+      setParticipants(profiles);
+      setLocationPings(pings);
+      setGeofenceEvents(geofences);
+      setDetailState("success");
+    } catch (err) {
+      setDetailError(getErrorMessage(err));
+      setLiveStatus(null);
+      setParticipants([]);
+      setLocationPings([]);
+      setGeofenceEvents([]);
+      setDetailState("error");
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadStats();
+  }, [loadStats]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [sessionFilter, setPage]);
+
+  useEffect(() => {
+    if (!selectedEventId) {
+      setLiveStatus(null);
+      setParticipants([]);
+      setDetailState("idle");
+      return;
+    }
+
+    void loadDetail(selectedEventId);
+  }, [selectedEventId, loadDetail]);
+
+  useEffect(() => {
+    if (!selectedEventId || !liveStatus) {
+      return;
+    }
+
+    const normalized = liveStatus.sessionStatus.toLowerCase();
+    const isActive = normalized === "briefing" || normalized === "inprogress" || normalized === "atreststop";
+    if (!isActive) {
+      return;
+    }
+
+    const timer = window.setInterval(() => {
+      void loadDetail(selectedEventId);
+    }, 15000);
+
+    return () => window.clearInterval(timer);
+  }, [selectedEventId, liveStatus?.sessionStatus, loadDetail]);
+
+  async function completeRide(eventId: string, force: boolean) {
+    const message = force
+      ? "Sürüş zorla tamamlansın mı? Tüm sürücüler bitişe ulaşmamış olsa bile oturum kapanır."
+      : "Motor sürüşü tamamlansın mı?";
+    if (!window.confirm(message)) {
+      return;
+    }
+
+    setBusyAction(`${eventId}-complete`);
+    setActionMessage("");
+    try {
+      await api.completeMotorRide(eventId, force);
+      setActionMessage(force ? "Sürüş zorla tamamlandı." : "Sürüş tamamlandı.");
+      reload();
+      void loadStats();
+      if (selectedEventId === eventId) {
+        void loadDetail(eventId);
+      }
+    } catch (err) {
+      setActionMessage(getErrorMessage(err));
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function cancelRide(eventId: string) {
+    if (!window.confirm("Motor sürüşü iptal edilsin mi?")) {
+      return;
+    }
+
+    setBusyAction(`${eventId}-cancel`);
+    setActionMessage("");
+    try {
+      await api.cancelMotorRide(eventId);
+      setActionMessage("Sürüş iptal edildi.");
+      reload();
+      void loadStats();
+      if (selectedEventId === eventId) {
+        void loadDetail(eventId);
+      }
+    } catch (err) {
+      setActionMessage(getErrorMessage(err));
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  const mapUrl = liveStatus ? buildMotorMapEmbedUrl(liveStatus, locationPings) : null;
+  const selectedEvent = data?.items.find((item) => item.id === selectedEventId) ?? null;
+  const motorDetail = selectedEvent?.motorRideDetails ?? liveStatus?.detail;
+
+  return (
+    <Panel title="Motor Sürüşleri" subtitle="Aktif sürüşleri izleyin, katılımcı profillerini görün ve operasyon aksiyonları alın.">
+      {rideStats ? (
+        <div className="motor-ride-stats-row">
+          <div className="mini-stat"><span>Toplam</span><strong>{rideStats.totalMotorEvents}</strong></div>
+          <div className="mini-stat"><span>Aktif</span><strong>{rideStats.activeRides}</strong></div>
+          <div className="mini-stat"><span>Planlandı</span><strong>{rideStats.scheduledRides}</strong></div>
+          <div className="mini-stat"><span>Tamamlandı</span><strong>{rideStats.completedRides}</strong></div>
+          <div className="mini-stat"><span>İptal</span><strong>{rideStats.cancelledRides}</strong></div>
+        </div>
+      ) : null}
+
+      <div className="toolbar">
+        <div className="filter-tabs">
+          {motorRideFilters.map((filter) => (
+            <button
+              key={filter.key || "all"}
+              type="button"
+              className={sessionFilter === filter.key ? "filter-tab active" : "filter-tab"}
+              onClick={() => setSessionFilter(filter.key)}
+            >
+              {filter.label}
+            </button>
+          ))}
+        </div>
+        <button type="button" className="secondary-button" onClick={() => { reload(); void loadStats(); }}>
+          <span className="material-symbols-rounded">refresh</span>
+          Yenile
+        </button>
+      </div>
+
+      {actionMessage ? <p className="inline-message">{actionMessage}</p> : null}
+      {state === "error" ? <ErrorBanner message={error} onRetry={reload} /> : null}
+      {state === "loading" ? <div className="table-skeleton">Motor sürüşleri yükleniyor...</div> : null}
+
+      {state === "success" && data ? (
+        <div className="motor-rides-layout">
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Etkinlik</th>
+                  <th>Rota</th>
+                  <th>Tarih</th>
+                  <th>Katılım</th>
+                  <th>Oturum</th>
+                  <th>İşlem</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.items.map((event) => {
+                  const motor = event.motorRideDetails;
+                  const isSelected = selectedEventId === event.id;
+                  return (
+                    <tr key={event.id} className={isSelected ? "row-selected" : undefined}>
+                      <td>
+                        <strong>{event.title}</strong>
+                        <small>{event.organizerName} · {event.city}/{event.district}</small>
+                      </td>
+                      <td>
+                        {motor ? (
+                          <>
+                            {motor.startLabel} → {motor.endLabel}
+                            <small>{Number(motor.totalDistanceKm).toFixed(1)} km · ~{motor.estimatedDurationMinutes} dk</small>
+                          </>
+                        ) : "—"}
+                      </td>
+                      <td>{formatDate(event.startDate)}</td>
+                      <td>
+                        {event.currentParticipants}/{event.maxParticipants}
+                        {motor ? <small>Max {motor.maxRiders} sürücü</small> : null}
+                      </td>
+                      <td>
+                        {motor ? <StatusPill value={motorSessionLabel(motor.sessionStatus)} /> : "—"}
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className="link-button"
+                          onClick={() => setSelectedEventId(isSelected ? null : event.id)}
+                        >
+                          {isSelected ? "Kapat" : "Detay"}
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            {data.items.length === 0 ? <EmptyState title="Motor sürüşü yok" description="Seçilen filtreye uygun sürüş bulunamadı." /> : null}
+            <Pagination page={page} totalPages={data.totalPages} totalCount={data.totalCount} onPageChange={setPage} />
+          </div>
+
+          {selectedEventId && selectedEvent ? (
+            <aside className="motor-ride-detail-panel">
+              <div className="panel-header">
+                <div>
+                  <h3>{selectedEvent.title}</h3>
+                  <p>{motorDetail ? `${motorDetail.startLabel} → ${motorDetail.endLabel}` : "Motor detayı"}</p>
+                </div>
+                <button type="button" className="ghost-button" onClick={() => void loadDetail(selectedEventId)}>
+                  <span className="material-symbols-rounded">refresh</span>
+                </button>
+              </div>
+
+              {detailState === "error" ? <ErrorBanner message={detailError} onRetry={() => void loadDetail(selectedEventId)} /> : null}
+              {detailState === "loading" ? <div className="table-skeleton">Canlı durum yükleniyor...</div> : null}
+
+              {detailState === "success" && liveStatus ? (
+                <>
+                  <div className="motor-ride-live-summary">
+                    <StatusPill value={motorSessionLabel(liveStatus.sessionStatus)} />
+                    <span>{liveStatus.approvedRiderCount} sürücü</span>
+                    <span>{liveStatus.atRestStopCount} molada</span>
+                    <span>{liveStatus.completedCount} bitirdi</span>
+                    {liveStatus.sessionStartedAt ? <span>Başlangıç: {formatDate(liveStatus.sessionStartedAt)}</span> : null}
+                  </div>
+
+                  <div className="motor-ride-admin-actions">
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      disabled={busyAction === `${selectedEventId}-complete`}
+                      onClick={() => void completeRide(selectedEventId, false)}
+                    >
+                      Tamamla
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      disabled={busyAction === `${selectedEventId}-complete`}
+                      onClick={() => void completeRide(selectedEventId, true)}
+                    >
+                      Zorla tamamla
+                    </button>
+                    <button
+                      type="button"
+                      className="danger-button"
+                      disabled={busyAction === `${selectedEventId}-cancel`}
+                      onClick={() => void cancelRide(selectedEventId)}
+                    >
+                      İptal et
+                    </button>
+                    {liveStatus.detail ? (
+                      <a
+                        className="link-button"
+                        href={googleMapsDirectionsUrl(
+                          liveStatus.detail.startLabel,
+                          liveStatus.detail.endLabel,
+                          Number(liveStatus.detail.startLatitude),
+                          Number(liveStatus.detail.startLongitude),
+                          Number(liveStatus.detail.endLatitude),
+                          Number(liveStatus.detail.endLongitude)
+                        )}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Google Maps
+                      </a>
+                    ) : null}
+                  </div>
+
+                  {mapUrl ? (
+                    <iframe title="Motor sürüş haritası" className="motor-ride-map" src={mapUrl} loading="lazy" />
+                  ) : null}
+
+                  <h4>Katılımcı profilleri</h4>
+                  <div className="table-wrap compact">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Sürücü</th>
+                          <th>Motor</th>
+                          <th>Deneyim</th>
+                          <th>Durum</th>
+                          <th>Konum</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {participants.map((profile) => {
+                          const liveParticipant = liveStatus.participants.find((item) => item.userId === profile.userId);
+                          return (
+                            <tr key={profile.id}>
+                              <td>
+                                <strong>{profile.fullName}</strong>
+                                <small>
+                                  {profile.briefingAcknowledged ? "Brifing OK" : "Brifing bekliyor"}
+                                  {profile.gearConfirmed ? " · Ekipman OK" : ""}
+                                </small>
+                              </td>
+                              <td>
+                                {profile.motorcycleBrand} {profile.motorcycleModel}
+                                <small>{profile.engineCc} cc · {profile.bikeType}{profile.pillionCount > 0 ? ` · +${profile.pillionCount} yolcu` : ""}</small>
+                              </td>
+                              <td>{profile.experienceYears} yıl{profile.hasIntercom ? " · İnterkom" : ""}</td>
+                              <td>
+                                {profile.hasReachedEnd ? "Bitirdi" : liveParticipant?.currentRestStopName ?? "Sürüşte"}
+                              </td>
+                              <td>
+                                {profile.lastLatitude != null && profile.lastLongitude != null ? (
+                                  <>
+                                    {Number(profile.lastLatitude).toFixed(5)}, {Number(profile.lastLongitude).toFixed(5)}
+                                    <small>{formatDate(profile.lastLocationAt)}</small>
+                                  </>
+                                ) : "—"}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                    {participants.length === 0 ? <EmptyState title="Katılımcı yok" description="Onaylı motor profili bulunamadı." /> : null}
+                  </div>
+
+                  <h4>Geofence olayları ({geofenceEvents.length})</h4>
+                  <div className="table-wrap compact">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Sürücü</th>
+                          <th>Olay</th>
+                          <th>Mola</th>
+                          <th>Zaman</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {geofenceEvents.slice(0, 20).map((item) => (
+                          <tr key={item.id}>
+                            <td>{item.fullName}</td>
+                            <td>{item.eventType}</td>
+                            <td>{item.restStopName ?? "—"}</td>
+                            <td>{formatDate(item.occurredAt)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                    {geofenceEvents.length === 0 ? <EmptyState title="Geofence kaydı yok" description="Henüz mola veya rota sapması kaydı yok." /> : null}
+                  </div>
+
+                  <p className="muted">Konum geçmişi: {locationPings.length} ping (haritada son 100 nokta)</p>
+                </>
+              ) : null}
+            </aside>
+          ) : null}
+        </div>
       ) : null}
     </Panel>
   );

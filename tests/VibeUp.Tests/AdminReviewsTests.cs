@@ -130,7 +130,8 @@ public sealed class AdminReviewsTests
             new UnitOfWork(dbContext),
             currentUser,
             new NoopNotificationSender(),
-            new RejectVenueRequestValidator());
+            new RejectVenueRequestValidator(),
+            TestInfrastructure.CreateMotorRideService(dbContext, currentUser, DateTime.UtcNow));
     }
 
     private sealed class UnitOfWork(VibeUp.Persistence.VibeUpDbContext dbContext) : VibeUp.Application.Abstractions.IUnitOfWork

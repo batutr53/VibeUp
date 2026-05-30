@@ -18,7 +18,12 @@ import type {
   AdminCategory,
   CreateCategoryPayload,
   UpdateCategoryPayload,
-  AdminPostComment
+  AdminPostComment,
+  AdminMotorRideStats,
+  MotorRideLiveStatus,
+  MotorRideParticipantProfile,
+  MotorRideLocationPing,
+  MotorRideGeofenceEvent
 } from "./types";
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? "http://localhost:5023").replace(/\/$/, "");
@@ -353,6 +358,31 @@ export const api = {
     request<PagedResponse<Review>>(withPagination("/api/admin/reviews", page, pageSize, { targetType, targetId })),
   adminPostComments: (page: number, pageSize: number) =>
     request<PagedResponse<AdminPostComment>>(withPagination("/api/admin/post-comments", page, pageSize)),
+  motorRideStats: () => request<AdminMotorRideStats>("/api/admin/motor-rides/stats"),
+  motorRides: (page: number, pageSize: number, sessionStatus?: string) =>
+    request<PagedResponse<EventItem>>(withPagination("/api/admin/motor-rides", page, pageSize, { sessionStatus })),
+  motorRideLive: (eventId: string) => request<MotorRideLiveStatus>(`/api/admin/motor-rides/${eventId}/live`),
+  motorRideParticipants: (eventId: string) => request<MotorRideParticipantProfile[]>(`/api/admin/motor-rides/${eventId}/participants`),
+  motorRideLocationPings: (eventId: string, userId?: string, limit = 500) => {
+    const params = new URLSearchParams({ limit: String(limit) });
+    if (userId) params.set("userId", userId);
+    return request<MotorRideLocationPing[]>(`/api/admin/motor-rides/${eventId}/location-pings?${params.toString()}`);
+  },
+  motorRideGeofenceEvents: (eventId: string, userId?: string) => {
+    const params = new URLSearchParams();
+    if (userId) params.set("userId", userId);
+    const query = params.toString();
+    return request<MotorRideGeofenceEvent[]>(`/api/admin/motor-rides/${eventId}/geofence-events${query ? `?${query}` : ""}`);
+  },
+  completeMotorRide: (eventId: string, force = false) =>
+    request<void>(`/api/admin/motor-rides/${eventId}/complete`, {
+      method: "POST",
+      body: JSON.stringify({ force })
+    }),
+  cancelMotorRide: (eventId: string) =>
+    request<void>(`/api/admin/motor-rides/${eventId}/cancel`, {
+      method: "POST"
+    }),
   removeReview: (id: string, reason?: string) =>
     request<void>(`/api/admin/reviews/${id}/remove`, {
       method: "POST",

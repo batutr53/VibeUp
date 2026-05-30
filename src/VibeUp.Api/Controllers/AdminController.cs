@@ -14,12 +14,18 @@ public sealed class AdminController : BaseApiController
     private readonly IAdminService _adminService;
     private readonly ICategoryService _categoryService;
     private readonly IComplaintService _complaintService;
+    private readonly IMotorRideService _motorRideService;
 
-    public AdminController(IAdminService adminService, ICategoryService categoryService, IComplaintService complaintService)
+    public AdminController(
+        IAdminService adminService,
+        ICategoryService categoryService,
+        IComplaintService complaintService,
+        IMotorRideService motorRideService)
     {
         _adminService = adminService;
         _categoryService = categoryService;
         _complaintService = complaintService;
+        _motorRideService = motorRideService;
     }
 
     [HttpGet("users")]
@@ -157,5 +163,54 @@ public sealed class AdminController : BaseApiController
     {
         await _categoryService.DeactivateAsync(id, cancellationToken);
         return OkResponse<object?>(null, "Kategori pasiflestirildi");
+    }
+
+    [HttpGet("motor-rides/stats")]
+    public async Task<ActionResult<ApiResponse<AdminMotorRideStatsResponse>>> MotorRideStats(CancellationToken cancellationToken)
+        => OkResponse(await _adminService.GetMotorRideStatsAsync(cancellationToken), "Motor surusu istatistikleri getirildi");
+
+    [HttpGet("motor-rides")]
+    public async Task<ActionResult<ApiResponse<PagedResponse<EventListItemResponse>>>> MotorRides(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20,
+        [FromQuery] string? sessionStatus = null,
+        CancellationToken cancellationToken = default)
+        => OkResponse((await _adminService.GetMotorRidesAsync(page, pageSize, sessionStatus, cancellationToken)).ToResponse(), "Motor suruleri getirildi");
+
+    [HttpGet("motor-rides/{eventId:guid}/live")]
+    public async Task<ActionResult<ApiResponse<MotorRideLiveStatusResponse>>> MotorRideLive(Guid eventId, CancellationToken cancellationToken)
+        => OkResponse(await _motorRideService.GetLiveStatusAsync(eventId, cancellationToken), "Canli motor durumu getirildi");
+
+    [HttpGet("motor-rides/{eventId:guid}/participants")]
+    public async Task<ActionResult<ApiResponse<IReadOnlyCollection<MotorRideParticipantProfileResponse>>>> MotorRideParticipants(Guid eventId, CancellationToken cancellationToken)
+        => OkResponse(await _motorRideService.GetParticipantProfilesAsync(eventId, cancellationToken), "Motor katilimci profilleri getirildi");
+
+    [HttpGet("motor-rides/{eventId:guid}/location-pings")]
+    public async Task<ActionResult<ApiResponse<IReadOnlyCollection<MotorRideLocationPingResponse>>>> MotorRideLocationPings(
+        Guid eventId,
+        [FromQuery] Guid? userId = null,
+        [FromQuery] int limit = 500,
+        CancellationToken cancellationToken = default)
+        => OkResponse(await _motorRideService.GetLocationPingsAsync(eventId, userId, limit, cancellationToken), "Konum gecmisi getirildi");
+
+    [HttpGet("motor-rides/{eventId:guid}/geofence-events")]
+    public async Task<ActionResult<ApiResponse<IReadOnlyCollection<MotorRideGeofenceEventResponse>>>> MotorRideGeofenceEvents(
+        Guid eventId,
+        [FromQuery] Guid? userId = null,
+        CancellationToken cancellationToken = default)
+        => OkResponse(await _motorRideService.GetGeofenceEventsAsync(eventId, userId, cancellationToken), "Geofence olaylari getirildi");
+
+    [HttpPost("motor-rides/{eventId:guid}/complete")]
+    public async Task<ActionResult<ApiResponse<object?>>> CompleteMotorRide(Guid eventId, [FromBody] CompleteMotorRideRequest? request, CancellationToken cancellationToken)
+    {
+        await _adminService.AdminCompleteMotorRideAsync(eventId, request?.Force ?? false, cancellationToken);
+        return OkResponse<object?>(null, "Motor surusu tamamlandi");
+    }
+
+    [HttpPost("motor-rides/{eventId:guid}/cancel")]
+    public async Task<ActionResult<ApiResponse<object?>>> CancelMotorRide(Guid eventId, CancellationToken cancellationToken)
+    {
+        await _adminService.AdminCancelMotorRideAsync(eventId, cancellationToken);
+        return OkResponse<object?>(null, "Motor surusu iptal edildi");
     }
 }

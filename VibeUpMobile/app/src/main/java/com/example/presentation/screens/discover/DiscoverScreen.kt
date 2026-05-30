@@ -184,6 +184,7 @@ fun DiscoverScreen(
         "Sinema",
         "Tenis",
         "Yürüyüş",
+        "Motor",
         "Ücretsiz"
     )
     val radiusOptions = listOf(3.0, 10.0, 20.0, 40.0)
@@ -210,6 +211,7 @@ fun DiscoverScreen(
                 "Ücretsiz" -> event.pricePerPerson == 0.0
                 "Bugün" -> event.startDate.isTodayDate()
                 "Hafta sonu" -> event.startDate.isWeekendDate()
+                "Motor" -> event.category.contains("motor", ignoreCase = true)
                 else -> event.category.lowercase() == selectedFilterChip.lowercase()
             }
 

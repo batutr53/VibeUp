@@ -35,6 +35,7 @@ public static class DependencyInjection
         services.AddScoped<IVerificationCodeSender, VerificationCodeSender>();
         services.AddScoped<INotificationSender, NotificationSender>();
         services.AddScoped<IChatRealtimeNotifier, ChatRealtimeNotifier>();
+        services.AddScoped<IMotorRideLiveNotifier, MotorRideLiveNotifier>();
 
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             .AddJwtBearer(options =>
@@ -45,7 +46,8 @@ public static class DependencyInjection
                     {
                         var accessToken = context.Request.Query["access_token"];
                         var path = context.HttpContext.Request.Path;
-                        if (!string.IsNullOrWhiteSpace(accessToken) && path.StartsWithSegments("/hubs/chat"))
+                        if (!string.IsNullOrWhiteSpace(accessToken) &&
+                            (path.StartsWithSegments("/hubs/chat") || path.StartsWithSegments("/hubs/motor-ride")))
                         {
                             context.Token = accessToken;
                         }

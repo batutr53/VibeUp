@@ -188,6 +188,10 @@ public interface IMotorRideService
     Task<MotorRideLiveStatusResponse> GetLiveStatusAsync(Guid eventId, CancellationToken cancellationToken = default);
     Task<MotorRideCompletionSummaryResponse> GetCompletionSummaryAsync(Guid eventId, CancellationToken cancellationToken = default);
     Task CompleteRideAsync(Guid eventId, bool force = false, CancellationToken cancellationToken = default);
+    Task CancelRideAsync(Guid eventId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyCollection<MotorRideParticipantProfileResponse>> GetParticipantProfilesAsync(Guid eventId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyCollection<MotorRideLocationPingResponse>> GetLocationPingsAsync(Guid eventId, Guid? userId = null, int limit = 500, CancellationToken cancellationToken = default);
+    Task<IReadOnlyCollection<MotorRideGeofenceEventResponse>> GetGeofenceEventsAsync(Guid eventId, Guid? userId = null, CancellationToken cancellationToken = default);
     MotorRideDetailResponse? TryMapDetail(Event evt);
 }
 
@@ -210,6 +214,10 @@ public interface IAdminService
     Task<PagedResult<AdminReviewResponse>> GetReviewsAsync(int page, int pageSize, string? targetType = null, Guid? targetId = null, CancellationToken cancellationToken = default);
     Task RemoveReviewAsync(Guid id, AdminModerationActionRequest request, CancellationToken cancellationToken = default);
     Task<PagedResult<AdminPostCommentResponse>> GetPostCommentsForAdminAsync(int page, int pageSize, CancellationToken cancellationToken = default);
+    Task<AdminMotorRideStatsResponse> GetMotorRideStatsAsync(CancellationToken cancellationToken = default);
+    Task<PagedResult<EventListItemResponse>> GetMotorRidesAsync(int page, int pageSize, string? sessionStatus = null, CancellationToken cancellationToken = default);
+    Task AdminCompleteMotorRideAsync(Guid eventId, bool force, CancellationToken cancellationToken = default);
+    Task AdminCancelMotorRideAsync(Guid eventId, CancellationToken cancellationToken = default);
 }
 
 public interface IChatService

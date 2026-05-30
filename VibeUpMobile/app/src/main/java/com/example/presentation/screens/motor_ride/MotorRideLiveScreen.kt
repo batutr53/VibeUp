@@ -57,6 +57,7 @@ import com.google.maps.android.compose.MapProperties
 import com.google.maps.android.compose.MapUiSettings
 import com.google.maps.android.compose.Marker
 import com.google.maps.android.compose.MarkerState
+import com.google.maps.android.compose.Polyline
 import com.google.maps.android.compose.rememberCameraPositionState
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -181,6 +182,9 @@ fun MotorRideLiveScreen(
     }
 
     val detail = liveStatus?.detail
+    val routePoints = remember(detail?.routePolyline) {
+        detail?.routePolyline?.let { RouteDirectionsHelper.decodePolyline(it) }.orEmpty()
+    }
     val cameraPositionState = rememberCameraPositionState()
     LaunchedEffect(detail, myLat, myLng) {
         val target = when {
@@ -238,6 +242,12 @@ fun MotorRideLiveScreen(
                         properties = MapProperties(isMyLocationEnabled = locationGranted),
                         uiSettings = MapUiSettings(myLocationButtonEnabled = locationGranted, compassEnabled = true)
                     ) {
+                        if (routePoints.isNotEmpty()) {
+                            Polyline(
+                                points = routePoints,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
                         Marker(state = MarkerState(LatLng(detail.startLatitude, detail.startLongitude)), title = detail.startLabel)
                         Marker(state = MarkerState(LatLng(detail.endLatitude, detail.endLongitude)), title = detail.endLabel)
                         detail.restStops.forEach { stop ->

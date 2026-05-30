@@ -32,6 +32,7 @@ public sealed class MotorRideService : ServiceBase, IMotorRideService
     private readonly INotificationSender _notificationSender;
     private readonly IGamificationEventHandler _gamification;
     private readonly IBadgeService _badgeService;
+    private readonly IMotorRideLiveNotifier _liveNotifier;
 
     public MotorRideService(
         IRepository<Event> events,
@@ -50,7 +51,8 @@ public sealed class MotorRideService : ServiceBase, IMotorRideService
         IChatAutomationService chatAutomation,
         INotificationSender notificationSender,
         IGamificationEventHandler gamification,
-        IBadgeService badgeService)
+        IBadgeService badgeService,
+        IMotorRideLiveNotifier liveNotifier)
     {
         _events = events;
         _participants = participants;
@@ -69,6 +71,7 @@ public sealed class MotorRideService : ServiceBase, IMotorRideService
         _notificationSender = notificationSender;
         _gamification = gamification;
         _badgeService = badgeService;
+        _liveNotifier = liveNotifier;
     }
 
     public async Task CreateDetailAsync(Guid eventId, CreateMotorRideDetailRequest request, CancellationToken cancellationToken = default)
@@ -212,6 +215,7 @@ public sealed class MotorRideService : ServiceBase, IMotorRideService
 
         await PostEventChatAsync(eventId, "Motor surusu basladi. Guvenli surusler!", cancellationToken);
         await NotifyApprovedRidersAsync(eventId, evt.Title, "Motor surusu basladi", "MotorRideStarted", cancellationToken);
+        await _liveNotifier.PublishSessionStatusAsync(eventId, detail.SessionStatus.ToString(), cancellationToken);
     }
 
     public async Task RecordLocationPingAsync(Guid eventId, MotorRideLocationPingRequest request, CancellationToken cancellationToken = default)
@@ -239,6 +243,24 @@ public sealed class MotorRideService : ServiceBase, IMotorRideService
 
         await CheckRouteDeviationAsync(eventId, userId, detail, request.Latitude, request.Longitude, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        var user = await _users.GetByIdAsync(userId, cancellationToken);
+        if (user is not null)
+        {
+            await _liveNotifier.PublishLocationPingAsync(eventId, new MotorRideLiveParticipantResponse
+            {
+                UserId = userId,
+                FullName = user.FullName,
+                AvatarUrl = user.AvatarUrl,
+                Latitude = profile.LastLatitude,
+                Longitude = profile.LastLongitude,
+                LastLocationAt = profile.LastLocationAt,
+                CurrentRestStopId = profile.CurrentRestStopId,
+                HasReachedEnd = profile.HasReachedEnd,
+                EngineCc = profile.EngineCc,
+                BikeType = profile.BikeType
+            }, cancellationToken);
+        }
     }
 
     public async Task RecordGeofenceEventAsync(Guid eventId, MotorRideGeofenceEventRequest request, CancellationToken cancellationToken = default)
@@ -354,6 +376,111 @@ public sealed class MotorRideService : ServiceBase, IMotorRideService
                 BikeType = x.profile.BikeType
             }).ToList()
         };
+    }
+
+    public async Task CancelRideAsync(Guid eventId, CancellationToken cancellationToken = default)
+    {
+        var (detail, evt) = await RequireOrganizerDetailAsync(eventId, cancellationToken);
+        if (detail.SessionStatus == MotorRideSessionStatus.Completed)
+        {
+            throw new BusinessException("Tamamlanan surus iptal edilemez.");
+        }
+
+        if (detail.SessionStatus == MotorRideSessionStatus.Cancelled)
+        {
+            return;
+        }
+
+        detail.SessionStatus = MotorRideSessionStatus.Cancelled;
+        _details.Update(detail);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        await NotifyApprovedRidersAsync(eventId, evt.Title, "Motor surusu iptal edildi", "MotorRideCancelled", cancellationToken);
+        await PostEventChatAsync(eventId, "Motor surusu organizator/admin tarafindan iptal edildi.", cancellationToken);
+    }
+
+    public async Task<IReadOnlyCollection<MotorRideParticipantProfileResponse>> GetParticipantProfilesAsync(Guid eventId, CancellationToken cancellationToken = default)
+    {
+        _ = await LoadDetailAsync(eventId, cancellationToken);
+        var profiles = await _profiles.Query().AsNoTracking()
+            .Include(x => x.EventParticipant)
+            .ThenInclude(x => x.User)
+            .Where(x => x.EventParticipant.EventId == eventId)
+            .OrderBy(x => x.EventParticipant.JoinedAt)
+            .ToListAsync(cancellationToken);
+
+        return profiles
+            .Select(x => MapProfile(x, x.EventParticipant, x.EventParticipant.User))
+            .ToList();
+    }
+
+    public async Task<IReadOnlyCollection<MotorRideLocationPingResponse>> GetLocationPingsAsync(Guid eventId, Guid? userId = null, int limit = 500, CancellationToken cancellationToken = default)
+    {
+        _ = await LoadDetailAsync(eventId, cancellationToken);
+        var cappedLimit = Math.Clamp(limit, 1, 2000);
+        var query = _pings.Query().AsNoTracking()
+            .Where(x => x.EventId == eventId);
+        if (userId.HasValue)
+        {
+            query = query.Where(x => x.UserId == userId.Value);
+        }
+
+        var pings = await query.OrderByDescending(x => x.RecordedAt).Take(cappedLimit).ToListAsync(cancellationToken);
+        var userIds = pings.Select(x => x.UserId).Distinct().ToList();
+        var users = userIds.Count == 0
+            ? new Dictionary<Guid, User>()
+            : await _users.Query().AsNoTracking().Where(x => userIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, cancellationToken);
+
+        return pings.Select(x =>
+        {
+            users.TryGetValue(x.UserId, out var user);
+            return new MotorRideLocationPingResponse
+            {
+                Id = x.Id,
+                UserId = x.UserId,
+                FullName = user?.FullName ?? "Surucu",
+                Latitude = x.Latitude,
+                Longitude = x.Longitude,
+                SpeedKmh = x.SpeedKmh,
+                AccuracyMeters = x.AccuracyMeters,
+                RecordedAt = x.RecordedAt
+            };
+        }).ToList();
+    }
+
+    public async Task<IReadOnlyCollection<MotorRideGeofenceEventResponse>> GetGeofenceEventsAsync(Guid eventId, Guid? userId = null, CancellationToken cancellationToken = default)
+    {
+        var detail = await LoadDetailAsync(eventId, cancellationToken);
+        var restStopNames = detail.RestStops.ToDictionary(x => x.Id, x => x.Name);
+        var query = _geofenceEvents.Query().AsNoTracking()
+            .Where(x => x.EventId == eventId);
+        if (userId.HasValue)
+        {
+            query = query.Where(x => x.UserId == userId.Value);
+        }
+
+        var events = await query.OrderByDescending(x => x.OccurredAt).Take(500).ToListAsync(cancellationToken);
+        var userIds = events.Select(x => x.UserId).Distinct().ToList();
+        var users = userIds.Count == 0
+            ? new Dictionary<Guid, User>()
+            : await _users.Query().AsNoTracking().Where(x => userIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, cancellationToken);
+
+        return events.Select(x =>
+        {
+            users.TryGetValue(x.UserId, out var user);
+            return new MotorRideGeofenceEventResponse
+            {
+                Id = x.Id,
+                UserId = x.UserId,
+                FullName = user?.FullName ?? "Surucu",
+                RestStopId = x.RestStopId,
+                RestStopName = x.RestStopId.HasValue && restStopNames.TryGetValue(x.RestStopId.Value, out var stopName) ? stopName : null,
+                EventType = x.EventType,
+                Latitude = x.Latitude,
+                Longitude = x.Longitude,
+                OccurredAt = x.OccurredAt
+            };
+        }).ToList();
     }
 
     public async Task<MotorRideCompletionSummaryResponse> GetCompletionSummaryAsync(Guid eventId, CancellationToken cancellationToken = default)
@@ -484,11 +611,11 @@ public sealed class MotorRideService : ServiceBase, IMotorRideService
 
     private async Task CheckRouteDeviationAsync(Guid eventId, Guid userId, EventMotorRideDetail detail, decimal lat, decimal lng, CancellationToken cancellationToken)
     {
-        var distanceToEnd = HaversineMeters(lat, lng, detail.EndLatitude, detail.EndLongitude);
-        var distanceToStart = HaversineMeters(lat, lng, detail.StartLatitude, detail.StartLongitude);
-        var routeSpan = HaversineMeters(detail.StartLatitude, detail.StartLongitude, detail.EndLatitude, detail.EndLongitude);
-        var midDistance = Math.Abs((distanceToStart + distanceToEnd) - routeSpan);
-        if (midDistance < RouteDeviationMeters)
+        var onRoute = !string.IsNullOrWhiteSpace(detail.RoutePolyline)
+            ? GooglePolylineHelper.MinDistanceToPolylineMeters(lat, lng, detail.RoutePolyline) < RouteDeviationMeters
+            : IsNearStraightRoute(lat, lng, detail);
+
+        if (onRoute)
         {
             return;
         }
@@ -718,6 +845,15 @@ public sealed class MotorRideService : ServiceBase, IMotorRideService
             CurrentRestStopId = profile.CurrentRestStopId,
             HasReachedEnd = profile.HasReachedEnd
         };
+
+    private static bool IsNearStraightRoute(decimal lat, decimal lng, EventMotorRideDetail detail)
+    {
+        var distanceToEnd = HaversineMeters(lat, lng, detail.EndLatitude, detail.EndLongitude);
+        var distanceToStart = HaversineMeters(lat, lng, detail.StartLatitude, detail.StartLongitude);
+        var routeSpan = HaversineMeters(detail.StartLatitude, detail.StartLongitude, detail.EndLatitude, detail.EndLongitude);
+        var midDistance = Math.Abs((distanceToStart + distanceToEnd) - routeSpan);
+        return midDistance < RouteDeviationMeters;
+    }
 
     private static double HaversineMeters(decimal lat1, decimal lng1, decimal lat2, decimal lng2)
     {

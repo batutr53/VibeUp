@@ -79,6 +79,11 @@ object NotificationNavigationManager {
                 sourceType = type
             )
 
+            !eventId.isNullOrBlank() && isMotorRideLiveType(type) -> NotificationNavigationTarget(
+                route = Screen.MotorRideLive.createRoute(eventId),
+                sourceType = type
+            )
+
             !eventId.isNullOrBlank() -> NotificationNavigationTarget(
                 route = Screen.EventDetail.createRoute(eventId),
                 sourceType = type
@@ -106,6 +111,16 @@ object NotificationNavigationManager {
 
     fun clear() {
         _pendingTarget.value = null
+    }
+
+    private fun isMotorRideLiveType(type: String?): Boolean {
+        return when (type?.lowercase()) {
+            "motorridestarted",
+            "motorridedeviation",
+            "motorridereststop",
+            "motorrideendreached" -> true
+            else -> false
+        }
     }
 
     private fun parseDeepLink(uri: Uri): NotificationNavigationTarget? {

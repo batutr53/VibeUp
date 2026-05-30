@@ -156,6 +156,70 @@ public sealed class MotorRideFlowTests
         await Assert.ThrowsAsync<BusinessException>(() => fixture.Service.CompleteRideAsync(fixture.EventId));
     }
 
+    [Fact]
+    public async Task StartBriefing_MovesSessionToBriefing()
+    {
+        var utcNow = new DateTime(2026, 6, 1, 12, 0, 0, DateTimeKind.Utc);
+        var fixture = await SeedActiveMotorRideFixtureAsync(utcNow, riderCount: 1, minGroupSizeToStart: 1);
+        await fixture.Service.StartBriefingAsync(fixture.EventId);
+        var detail = await fixture.Service.GetDetailAsync(fixture.EventId);
+        Assert.Equal(MotorRideSessionStatus.Briefing.ToString(), detail.SessionStatus);
+    }
+
+    [Fact]
+    public async Task CancelRide_SetsCancelledStatus()
+    {
+        var utcNow = new DateTime(2026, 6, 1, 12, 0, 0, DateTimeKind.Utc);
+        var fixture = await SeedActiveMotorRideFixtureAsync(utcNow, riderCount: 1, minGroupSizeToStart: 1);
+        await fixture.Service.CancelRideAsync(fixture.EventId);
+        var detail = await fixture.Service.GetDetailAsync(fixture.EventId);
+        Assert.Equal(MotorRideSessionStatus.Cancelled.ToString(), detail.SessionStatus);
+    }
+
+    [Fact]
+    public async Task RecordLocationPing_StoresPingAndUpdatesProfile()
+    {
+        var utcNow = new DateTime(2026, 6, 1, 12, 0, 0, DateTimeKind.Utc);
+        var fixture = await SeedActiveMotorRideFixtureAsync(utcNow, riderCount: 1, minGroupSizeToStart: 1);
+        await fixture.Service.StartBriefingAsync(fixture.EventId);
+        await fixture.Service.StartRideAsync(fixture.EventId);
+
+        fixture.CurrentUser.SetUser(fixture.RiderIds[0], nameof(UserRole.User));
+        await fixture.Service.RecordLocationPingAsync(fixture.EventId, new MotorRideLocationPingRequest
+        {
+            Latitude = 41.05m,
+            Longitude = 29.05m,
+            SpeedKmh = 60m
+        });
+
+        var pings = await fixture.Service.GetLocationPingsAsync(fixture.EventId);
+        Assert.Single(pings);
+        Assert.Equal(fixture.RiderIds[0], pings.First().UserId);
+    }
+
+    [Fact]
+    public async Task GetGeofenceEvents_ReturnsRecordedEvents()
+    {
+        var utcNow = new DateTime(2026, 6, 1, 12, 0, 0, DateTimeKind.Utc);
+        var fixture = await SeedActiveMotorRideFixtureAsync(utcNow, riderCount: 1, minGroupSizeToStart: 1);
+        await fixture.Service.StartBriefingAsync(fixture.EventId);
+        await fixture.Service.StartRideAsync(fixture.EventId);
+
+        var detail = await fixture.Service.GetDetailAsync(fixture.EventId);
+        var stopId = detail.RestStops.First().Id;
+        fixture.CurrentUser.SetUser(fixture.RiderIds[0], nameof(UserRole.User));
+        await fixture.Service.RecordGeofenceEventAsync(fixture.EventId, new MotorRideGeofenceEventRequest
+        {
+            EventType = "RestStopEnter",
+            RestStopId = stopId,
+            Latitude = detail.RestStops.First().Latitude,
+            Longitude = detail.RestStops.First().Longitude
+        });
+
+        var events = await fixture.Service.GetGeofenceEventsAsync(fixture.EventId);
+        Assert.Contains(events, x => x.EventType == "RestStopEnter");
+    }
+
     private static async Task<EventMotorRideDetail> dbContextDetailAsync(VibeUp.Persistence.VibeUpDbContext dbContext, Guid eventId)
         => await dbContext.EventMotorRideDetails.SingleAsync(x => x.EventId == eventId);
 

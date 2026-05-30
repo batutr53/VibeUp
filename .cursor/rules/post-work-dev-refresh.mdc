@@ -1,0 +1,16 @@
+---
+description: Her kod degisikligi sonunda API ve mobil uygulamayi yenile
+alwaysApply: true
+---
+
+# Is Sonu Dev Yenileme
+
+Backend, admin veya mobil kodunda anlamli bir degisiklik yaptiktan sonra gorevi bitirmeden once su adimlari uygula:
+
+1. `scripts/restart-dev-stack.ps1 -InstallMobile` calistir (API durdur, derle, mobil host senkronize et, migration uygula, admin+mobi derle, API baslat, bagli cihaza yukle).
+2. API saglik kontrolu basarisizsa kullaniciya bildir; sureci tekrar dene veya blokaj acikla.
+3. Sadece soru/inceleme yapildiysa (kod degisikligi yoksa) yeniden baslatma zorunlu degil.
+
+Mobil degisikligi yoksa bile `-InstallMobile` ile APK guncellemesini dene; cihaz bagli degilse derleme yeterli.
+
+Admin panel degisti ise script admin build adimini otomatik calistirir.

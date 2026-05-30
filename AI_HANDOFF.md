@@ -22,6 +22,24 @@ Ana ürün alanları:
 - Notifications
 - Chat (REST + SignalR)
 - Venue owner operasyon paneli
+- Motor sürüş modülü (F1–F4): oluşturma, profil, brifing, canlı takip, geofence, admin panel
+
+### Motor sürüş modülü (2026-05)
+
+Backend:
+- `MotorRideService`, `MotorRideController` (`/api/events/{id}/motor-ride/*`)
+- Admin: `/api/admin/motor-rides/*` (stats, liste, live, participants, pings, geofence, complete, cancel)
+- SignalR: `/hubs/motor-ride` (`LocationUpdated`, `SessionStatusChanged`)
+- Migration: `20260530122107_AddMotorRideModuleComplete`
+
+Mobile:
+- `CreateMotorRideScreen`, `MotorRideLiveScreen`, `MotorRideJoinSheet`, `MotorRideTrackingService`
+- Keşfet → **Motor** filtresi; push deep link → canlı sürüş ekranı
+
+Admin (`VibeUpAdmin`):
+- **Motor Sürüşleri** sayfası, dashboard metriği, geofence/ping replay
+
+Dev yenileme: `scripts/restart-dev-stack.ps1 -InstallMobile`
 
 ## 2. Mimari
 

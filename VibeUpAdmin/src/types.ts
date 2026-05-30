@@ -252,7 +252,95 @@ export type AdminPostComment = PostComment & {
   postTextPreview?: string | null;
 };
 
-export type AdminPage = "dashboard" | "users" | "venues" | "events" | "reservations" | "social" | "complaints" | "audit" | "clubs" | "reviews" | "premium" | "catalog";
+export type AdminMotorRideStats = {
+  totalMotorEvents: number;
+  activeRides: number;
+  scheduledRides: number;
+  completedRides: number;
+  cancelledRides: number;
+};
+
+export type MotorRideParticipantProfile = {
+  id: string;
+  participantId: string;
+  userId: string;
+  fullName: string;
+  motorcycleBrand: string;
+  motorcycleModel: string;
+  engineCc: number;
+  bikeType: string;
+  pillionCount: number;
+  pillionNames?: string | null;
+  experienceYears: number;
+  hasIntercom: boolean;
+  gearConfirmed: boolean;
+  briefingAcknowledged: boolean;
+  lastLatitude?: number | null;
+  lastLongitude?: number | null;
+  lastLocationAt?: string | null;
+  currentRestStopId?: string | null;
+  hasReachedEnd: boolean;
+};
+
+export type MotorRideLiveParticipant = {
+  userId: string;
+  fullName: string;
+  avatarUrl?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  lastLocationAt?: string | null;
+  currentRestStopId?: string | null;
+  currentRestStopName?: string | null;
+  hasReachedEnd: boolean;
+  engineCc: number;
+  bikeType: string;
+};
+
+export type MotorRideLiveStatus = {
+  eventId: string;
+  sessionStatus: string;
+  sessionStartedAt?: string | null;
+  approvedRiderCount: number;
+  atRestStopCount: number;
+  completedCount: number;
+  detail: {
+    startLatitude: number;
+    startLongitude: number;
+    endLatitude: number;
+    endLongitude: number;
+    startLabel: string;
+    endLabel: string;
+    sessionStatus: string;
+    routePolyline?: string | null;
+    restStops: MotorRideRestStopItem[];
+  };
+  participants: MotorRideLiveParticipant[];
+};
+
+export type MotorRideLocationPing = {
+  id: string;
+  userId: string;
+  fullName: string;
+  latitude: number;
+  longitude: number;
+  speedKmh?: number | null;
+  accuracyMeters?: number | null;
+  recordedAt: string;
+};
+
+export type MotorRideGeofenceEvent = {
+  id: string;
+  userId: string;
+  fullName: string;
+  restStopId?: string | null;
+  restStopName?: string | null;
+  eventType: string;
+  latitude: number;
+  longitude: number;
+  occurredAt: string;
+};
+
+export type AdminPage = "dashboard" | "users" | "venues" | "events" | "motorRides" | "reservations" | "social" | "complaints" | "audit" | "clubs" | "reviews" | "premium" | "catalog";
 
 export type AdminCategory = {
   id: string;

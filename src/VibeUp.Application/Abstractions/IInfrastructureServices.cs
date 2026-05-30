@@ -50,3 +50,9 @@ public interface IChatRealtimeNotifier
     Task PublishChatReadAsync(Guid chatRoomId, Guid userId, Guid lastReadMessageId, CancellationToken cancellationToken = default);
     Task PublishPinnedMessageChangedAsync(Guid chatRoomId, ChatMessageResponse? message, CancellationToken cancellationToken = default);
 }
+
+public interface IMotorRideLiveNotifier
+{
+    Task PublishLocationPingAsync(Guid eventId, MotorRideLiveParticipantResponse participant, CancellationToken cancellationToken = default);
+    Task PublishSessionStatusAsync(Guid eventId, string sessionStatus, CancellationToken cancellationToken = default);
+}

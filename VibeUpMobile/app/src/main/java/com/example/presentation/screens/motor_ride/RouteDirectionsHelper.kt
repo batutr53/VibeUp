@@ -76,7 +76,7 @@ object RouteDirectionsHelper {
         )
     }
 
-    private fun decodePolyline(encoded: String): List<LatLng> {
+    fun decodePolyline(encoded: String): List<LatLng> {
         val poly = ArrayList<LatLng>()
         var index = 0
         var lat = 0
