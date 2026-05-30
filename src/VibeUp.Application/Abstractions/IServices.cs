@@ -173,6 +173,22 @@ public interface IGamificationEventHandler
     Task OnEmailVerifiedAsync(Guid userId, CancellationToken cancellationToken = default);
     Task OnClubJoinedAsync(Guid userId, Guid clubId, CancellationToken cancellationToken = default);
     Task OnClubCreatedAsync(Guid userId, Guid clubId, CancellationToken cancellationToken = default);
+    Task OnMotorRideCompletedAsync(Guid userId, Guid eventId, decimal distanceKm, CancellationToken cancellationToken = default);
+}
+
+public interface IMotorRideService
+{
+    Task CreateDetailAsync(Guid eventId, CreateMotorRideDetailRequest request, CancellationToken cancellationToken = default);
+    Task<MotorRideDetailResponse> GetDetailAsync(Guid eventId, CancellationToken cancellationToken = default);
+    Task<MotorRideParticipantProfileResponse> JoinWithProfileAsync(Guid eventId, JoinMotorRideRequest request, CancellationToken cancellationToken = default);
+    Task StartBriefingAsync(Guid eventId, CancellationToken cancellationToken = default);
+    Task StartRideAsync(Guid eventId, CancellationToken cancellationToken = default);
+    Task RecordLocationPingAsync(Guid eventId, MotorRideLocationPingRequest request, CancellationToken cancellationToken = default);
+    Task RecordGeofenceEventAsync(Guid eventId, MotorRideGeofenceEventRequest request, CancellationToken cancellationToken = default);
+    Task<MotorRideLiveStatusResponse> GetLiveStatusAsync(Guid eventId, CancellationToken cancellationToken = default);
+    Task<MotorRideCompletionSummaryResponse> GetCompletionSummaryAsync(Guid eventId, CancellationToken cancellationToken = default);
+    Task CompleteRideAsync(Guid eventId, bool force = false, CancellationToken cancellationToken = default);
+    MotorRideDetailResponse? TryMapDetail(Event evt);
 }
 
 public sealed record GamificationLevelInfo(int Level, string LevelName, int CurrentLevelMinXp, int? NextLevelXp, int ProgressToNextLevelPercent);

@@ -22,6 +22,7 @@ public sealed class AppDbInitializer : IAppDbInitializer
     {
         await _dbContext.Database.MigrateAsync(cancellationToken);
         await SeedBadgeDefinitionsAsync(cancellationToken);
+        await EnsureMotorCategoryAsync(cancellationToken);
         await PlanSeedData.SeedAsync(_dbContext, cancellationToken);
 
         if (await _dbContext.Users.AnyAsync(cancellationToken))
@@ -71,7 +72,8 @@ public sealed class AppDbInitializer : IAppDbInitializer
             CreateCategory("Kahve", "kahve", CategoryType.Social, "local_cafe", 6),
             CreateCategory("Sinema", "sinema", CategoryType.Entertainment, "movie", 7),
             CreateCategory("Date", "date", CategoryType.Dating, "favorite", 8),
-            CreateCategory("Yuruyus", "yuruyus", CategoryType.Social, "directions_walk", 9)
+            CreateCategory("Yuruyus", "yuruyus", CategoryType.Social, "directions_walk", 9),
+            CreateCategory("Motor Surusu", "motor-surus", CategoryType.Motor, "two_wheeler", 10)
         };
 
         await _dbContext.Users.AddRangeAsync(new[] { adminUser, normalUser, venueOwner }, cancellationToken);
@@ -339,6 +341,17 @@ public sealed class AppDbInitializer : IAppDbInitializer
             room.LastMessageAt = lastMessage.CreatedAt;
         }
 
+        await _dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    private async Task EnsureMotorCategoryAsync(CancellationToken cancellationToken)
+    {
+        if (await _dbContext.Categories.AnyAsync(x => x.Slug == "motor-surus", cancellationToken))
+        {
+            return;
+        }
+
+        await _dbContext.Categories.AddAsync(CreateCategory("Motor Surusu", "motor-surus", CategoryType.Motor, "two_wheeler", 10), cancellationToken);
         await _dbContext.SaveChangesAsync(cancellationToken);
     }
 

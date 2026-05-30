@@ -51,6 +51,28 @@ export type AuthResponse = {
   verificationChannel?: string;
 };
 
+export type MotorRideRestStopItem = {
+  id: string;
+  orderIndex: number;
+  name: string;
+  latitude: number;
+  longitude: number;
+  geofenceRadiusMeters: number;
+};
+
+export type MotorRideDetailItem = {
+  id: string;
+  eventId: string;
+  maxRiders: number;
+  maxTotalPeople: number;
+  sessionStatus: string;
+  startLabel: string;
+  endLabel: string;
+  totalDistanceKm: number;
+  estimatedDurationMinutes: number;
+  restStops: MotorRideRestStopItem[];
+};
+
 export type EventItem = {
   id: string;
   title: string;
@@ -74,6 +96,7 @@ export type EventItem = {
   level: string;
   status: string;
   waitlistCount?: number;
+  motorRideDetails?: MotorRideDetailItem | null;
 };
 
 export type VenueItem = {

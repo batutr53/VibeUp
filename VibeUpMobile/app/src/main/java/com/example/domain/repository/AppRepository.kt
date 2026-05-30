@@ -30,7 +30,7 @@ interface AppRepository {
     val eventsState: StateFlow<List<Event>>
     val categoriesState: StateFlow<List<EventCategory>>
     suspend fun getEventById(eventId: String): Event?
-    suspend fun createEvent(event: Event): Result<Event>
+    suspend fun createEvent(event: Event, motorRideDetail: CreateMotorRideDetail? = null): Result<Event>
     suspend fun updateEventCover(eventId: String, byteArray: ByteArray, fileName: String): Result<Event>
     suspend fun joinEvent(eventId: String, userId: String): Result<Event>
     suspend fun approveEventParticipant(eventId: String, participantId: String): Result<Event>
@@ -165,4 +165,15 @@ interface AppRepository {
     suspend fun mockSubscribe(planCode: String): Result<Unit>
     suspend fun getEventOrganizerPremium(eventId: String): Result<EventOrganizerPremiumCapabilities>
     val lastPaywall: PaywallInfo?
+
+    // Motor ride
+    suspend fun getMotorRideDetail(eventId: String): Result<MotorRideDetail>
+    suspend fun joinMotorRideProfile(eventId: String, request: JoinMotorRideRequest): Result<MotorRideParticipantProfile>
+    suspend fun startMotorRideBriefing(eventId: String): Result<Unit>
+    suspend fun startMotorRide(eventId: String): Result<Unit>
+    suspend fun completeMotorRide(eventId: String, force: Boolean = false): Result<Unit>
+    suspend fun sendMotorRideLocationPing(eventId: String, latitude: Double, longitude: Double, speedKmh: Double?, accuracyMeters: Double?): Result<Unit>
+    suspend fun sendMotorRideGeofenceEvent(eventId: String, eventType: String, restStopId: String?, latitude: Double, longitude: Double): Result<Unit>
+    suspend fun getMotorRideLiveStatus(eventId: String): Result<LiveStatus>
+    suspend fun getMotorRideCompletionSummary(eventId: String): Result<CompletionSummary>
 }

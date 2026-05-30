@@ -11,5 +11,6 @@ class VibeUpApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        com.example.domain.location.TurkeyLocations.initialize(this)
     }
 }

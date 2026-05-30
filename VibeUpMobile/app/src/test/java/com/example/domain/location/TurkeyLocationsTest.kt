@@ -3,9 +3,18 @@ package com.example.domain.location
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 class TurkeyLocationsTest {
+
+    @Before
+    fun setUp() {
+        val json = javaClass.classLoader!!.getResourceAsStream("turkey_locations.json")!!
+            .bufferedReader()
+            .readText()
+        TurkeyLocations.initializeFromJson(json)
+    }
 
     @Test
     fun resolveProvince_mapsSeedAsciiNames() {
@@ -57,5 +66,10 @@ class TurkeyLocationsTest {
         val sorted = TurkeyLocations.provinces.sorted()
         assertEquals(sorted, TurkeyLocations.provinces)
         assertFalse(TurkeyLocations.provinces.isEmpty())
+    }
+
+    @Test
+    fun provinces_containsAll81Provinces() {
+        assertEquals(81, TurkeyLocations.provinces.size)
     }
 }

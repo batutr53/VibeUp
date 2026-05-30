@@ -39,6 +39,8 @@ import com.example.presentation.screens.auth.LoginScreen
 import com.example.presentation.screens.auth.RegisterScreen
 import com.example.presentation.screens.auth.SplashScreen
 import com.example.presentation.screens.create_event.CreateEventScreen
+import com.example.presentation.screens.motor_ride.CreateMotorRideScreen
+import com.example.presentation.screens.motor_ride.MotorRideLiveScreen
 import com.example.presentation.screens.discover.DiscoverScreen
 import com.example.presentation.screens.event_detail.EventDetailScreen
 import com.example.presentation.screens.home.HomeScreen
@@ -434,7 +436,36 @@ fun AppNavigationHost(
                 },
                 onOpenPremium = {
                     navController.navigate(Screen.Premium.route)
+                },
+                onNavigateToMotorRideLive = { liveEventId ->
+                    navController.navigate(Screen.MotorRideLive.createRoute(liveEventId))
                 }
+            )
+        }
+
+        composable(Screen.CreateMotorRide.route) {
+            CreateMotorRideScreen(
+                viewModel = viewModel,
+                onBackClick = { navController.popBackStack() },
+                onSuccessNav = { createdEventId ->
+                    navController.navigate(Screen.EventDetail.createRoute(createdEventId)) {
+                        popUpTo(Screen.CreateMotorRide.route) { inclusive = true }
+                    }
+                },
+                onOpenPremium = {
+                    navController.navigate(Screen.Premium.route)
+                }
+            )
+        }
+
+        composable(
+            route = Screen.MotorRideLive.route,
+            arguments = listOf(navArgument("eventId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            MotorRideLiveScreen(
+                viewModel = viewModel,
+                eventId = backStackEntry.arguments?.getString("eventId").orEmpty(),
+                onBackClick = { navController.popBackStack() }
             )
         }
 
@@ -449,6 +480,9 @@ fun AppNavigationHost(
                 },
                 onOpenPremium = {
                     navController.navigate(Screen.Premium.route)
+                },
+                onNavigateToMotorRide = {
+                    navController.navigate(Screen.CreateMotorRide.route)
                 }
             )
         }

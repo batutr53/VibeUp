@@ -29,6 +29,19 @@ fun readApiBaseUrl(): String {
 }
 
 val apiBaseUrl = readApiBaseUrl()
+
+fun readMapsApiKey(): String {
+  System.getenv("MAPS_API_KEY")?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+  val envProps = Properties()
+  val envFile = rootProject.file(".env")
+  if (envFile.exists()) {
+    envFile.inputStream().use { envProps.load(it) }
+    envProps.getProperty("MAPS_API_KEY")?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+  }
+  return "YOUR_GOOGLE_MAPS_API_KEY"
+}
+
+val mapsApiKey = readMapsApiKey()
 println("VibeUp API_BASE_URL = $apiBaseUrl")
 
 android {
@@ -46,6 +59,7 @@ android {
 
     // PC LAN IP — api-host.properties veya VIBEUP_API_BASE_URL ile ayarlanir.
     buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
+    buildConfigField("String", "MAPS_API_KEY", "\"$mapsApiKey\"")
   }
 
   signingConfigs {

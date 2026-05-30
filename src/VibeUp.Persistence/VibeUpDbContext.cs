@@ -73,6 +73,12 @@ public sealed class VibeUpDbContext : DbContext, IUnitOfWork
     public DbSet<UsageCounter> UsageCounters => Set<UsageCounter>();
     public DbSet<PremiumPurchase> PremiumPurchases => Set<PremiumPurchase>();
     public DbSet<PaymentProviderTransaction> PaymentProviderTransactions => Set<PaymentProviderTransaction>();
+    public DbSet<EventMotorRideDetail> EventMotorRideDetails => Set<EventMotorRideDetail>();
+    public DbSet<EventMotorRideRestStop> EventMotorRideRestStops => Set<EventMotorRideRestStop>();
+    public DbSet<EventMotorRideParticipantProfile> EventMotorRideParticipantProfiles => Set<EventMotorRideParticipantProfile>();
+    public DbSet<EventMotorRideLocationPing> EventMotorRideLocationPings => Set<EventMotorRideLocationPing>();
+    public DbSet<EventMotorRideGeofenceEvent> EventMotorRideGeofenceEvents => Set<EventMotorRideGeofenceEvent>();
+    public DbSet<UserRideBond> UserRideBonds => Set<UserRideBond>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -164,5 +170,9 @@ public sealed class VibeUpDbContext : DbContext, IUnitOfWork
         modelBuilder.Entity<BadgeDefinition>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<UserBadge>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<UserGamificationStats>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<EventMotorRideDetail>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<EventMotorRideRestStop>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<EventMotorRideParticipantProfile>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<UserRideBond>().HasQueryFilter(x => !x.IsDeleted);
     }
 }

@@ -362,6 +362,15 @@ textarea:focus {
   text-decoration: underline;
 }
 
+.motor-ride-admin-detail {
+  background: var(--surface-muted, rgba(99, 102, 241, 0.08));
+  border-radius: 12px;
+  font-size: 0.88rem;
+  line-height: 1.55;
+  margin: 4px 0 8px;
+  padding: 12px 14px;
+}
+
 /* ── Layout ── */
 
 .admin-layout {

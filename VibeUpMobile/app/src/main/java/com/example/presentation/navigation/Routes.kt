@@ -8,6 +8,10 @@ sealed class Screen(val route: String) {
     object Discover : Screen("discover")
     object SocialFeed : Screen("social_feed")
     object CreateEvent : Screen("create_event")
+    object CreateMotorRide : Screen("create_motor_ride")
+    object MotorRideLive : Screen("motor_ride_live/{eventId}") {
+        fun createRoute(eventId: String) = "motor_ride_live/$eventId"
+    }
     object Teams : Screen("teams")
     object TeamDetail : Screen("team_detail/{teamId}") {
         fun createRoute(teamId: String) = "team_detail/$teamId"

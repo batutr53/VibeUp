@@ -553,3 +553,87 @@ public sealed class ClubJoinRequestConfiguration : IEntityTypeConfiguration<Club
         builder.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
     }
 }
+
+public sealed class EventMotorRideDetailConfiguration : IEntityTypeConfiguration<EventMotorRideDetail>
+{
+    public void Configure(EntityTypeBuilder<EventMotorRideDetail> builder)
+    {
+        builder.Property(x => x.StartLabel).HasMaxLength(200).IsRequired();
+        builder.Property(x => x.EndLabel).HasMaxLength(200).IsRequired();
+        builder.Property(x => x.PaceLevel).HasMaxLength(50).IsRequired();
+        builder.Property(x => x.FormationRule).HasMaxLength(50).IsRequired();
+        builder.Property(x => x.AllowedBikeTypesJson).HasMaxLength(2000);
+        builder.Property(x => x.RulesMarkdown).HasMaxLength(4000);
+        builder.Property(x => x.RoutePolyline).HasMaxLength(8000);
+        builder.Property(x => x.TotalDistanceKm).HasPrecision(10, 2);
+        builder.Property(x => x.StartLatitude).HasPrecision(10, 6);
+        builder.Property(x => x.StartLongitude).HasPrecision(10, 6);
+        builder.Property(x => x.EndLatitude).HasPrecision(10, 6);
+        builder.Property(x => x.EndLongitude).HasPrecision(10, 6);
+        builder.HasOne(x => x.Event).WithOne(x => x.MotorRideDetail).HasForeignKey<EventMotorRideDetail>(x => x.EventId);
+    }
+}
+
+public sealed class EventMotorRideRestStopConfiguration : IEntityTypeConfiguration<EventMotorRideRestStop>
+{
+    public void Configure(EntityTypeBuilder<EventMotorRideRestStop> builder)
+    {
+        builder.Property(x => x.Name).HasMaxLength(200).IsRequired();
+        builder.Property(x => x.FacilitiesJson).HasMaxLength(1000);
+        builder.Property(x => x.Latitude).HasPrecision(10, 6);
+        builder.Property(x => x.Longitude).HasPrecision(10, 6);
+        builder.HasIndex(x => new { x.MotorRideDetailId, x.OrderIndex }).IsUnique();
+        builder.HasOne(x => x.MotorRideDetail).WithMany(x => x.RestStops).HasForeignKey(x => x.MotorRideDetailId);
+    }
+}
+
+public sealed class EventMotorRideParticipantProfileConfiguration : IEntityTypeConfiguration<EventMotorRideParticipantProfile>
+{
+    public void Configure(EntityTypeBuilder<EventMotorRideParticipantProfile> builder)
+    {
+        builder.Property(x => x.MotorcycleBrand).HasMaxLength(100).IsRequired();
+        builder.Property(x => x.MotorcycleModel).HasMaxLength(100).IsRequired();
+        builder.Property(x => x.BikeType).HasMaxLength(50).IsRequired();
+        builder.Property(x => x.PillionNames).HasMaxLength(200);
+        builder.Property(x => x.EmergencyContact).HasMaxLength(50);
+        builder.Property(x => x.MedicalNotes).HasMaxLength(500);
+        builder.Property(x => x.LastLatitude).HasPrecision(10, 6);
+        builder.Property(x => x.LastLongitude).HasPrecision(10, 6);
+        builder.HasIndex(x => x.EventParticipantId).IsUnique();
+        builder.HasOne(x => x.EventParticipant).WithOne(x => x.MotorRideProfile).HasForeignKey<EventMotorRideParticipantProfile>(x => x.EventParticipantId);
+    }
+}
+
+public sealed class EventMotorRideLocationPingConfiguration : IEntityTypeConfiguration<EventMotorRideLocationPing>
+{
+    public void Configure(EntityTypeBuilder<EventMotorRideLocationPing> builder)
+    {
+        builder.Property(x => x.Latitude).HasPrecision(10, 6);
+        builder.Property(x => x.Longitude).HasPrecision(10, 6);
+        builder.Property(x => x.SpeedKmh).HasPrecision(8, 2);
+        builder.Property(x => x.AccuracyMeters).HasPrecision(8, 2);
+        builder.HasIndex(x => new { x.EventId, x.UserId, x.RecordedAt });
+    }
+}
+
+public sealed class EventMotorRideGeofenceEventConfiguration : IEntityTypeConfiguration<EventMotorRideGeofenceEvent>
+{
+    public void Configure(EntityTypeBuilder<EventMotorRideGeofenceEvent> builder)
+    {
+        builder.Property(x => x.EventType).HasMaxLength(50).IsRequired();
+        builder.Property(x => x.Latitude).HasPrecision(10, 6);
+        builder.Property(x => x.Longitude).HasPrecision(10, 6);
+        builder.HasIndex(x => new { x.EventId, x.UserId, x.EventType, x.OccurredAt });
+    }
+}
+
+public sealed class UserRideBondConfiguration : IEntityTypeConfiguration<UserRideBond>
+{
+    public void Configure(EntityTypeBuilder<UserRideBond> builder)
+    {
+        builder.HasIndex(x => new { x.EventId, x.UserAId, x.UserBId }).IsUnique();
+        builder.HasOne(x => x.Event).WithMany().HasForeignKey(x => x.EventId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(x => x.UserA).WithMany().HasForeignKey(x => x.UserAId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(x => x.UserB).WithMany().HasForeignKey(x => x.UserBId).OnDelete(DeleteBehavior.Restrict);
+    }
+}

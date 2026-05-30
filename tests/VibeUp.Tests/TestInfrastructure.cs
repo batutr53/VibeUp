@@ -135,7 +135,8 @@ internal static class TestInfrastructure
             new NoopEventBoostService(),
             Repo<PremiumPurchase>(dbContext),
             new CreateEventRequestValidator(),
-            new UpdateEventRequestValidator());
+            new UpdateEventRequestValidator(),
+            CreateMotorRideService(dbContext, currentUser, utcNow));
     }
 
     internal static EventOrganizerPremiumService CreateOrganizerPremiumService(
@@ -187,6 +188,78 @@ internal static class TestInfrastructure
             dateTimeProvider,
             new TestPremiumOptions());
     }
+
+    internal static MotorRideService CreateMotorRideService(
+        VibeUpDbContext dbContext,
+        MutableTestCurrentUserService currentUser,
+        DateTime utcNow,
+        IGamificationEventHandler? gamification = null)
+    {
+        var dateTimeProvider = new TestDateTimeProvider(utcNow);
+        return new MotorRideService(
+            Repo<Event>(dbContext),
+            Repo<EventParticipant>(dbContext),
+            Repo<EventMotorRideDetail>(dbContext),
+            Repo<EventMotorRideRestStop>(dbContext),
+            Repo<EventMotorRideParticipantProfile>(dbContext),
+            Repo<EventMotorRideLocationPing>(dbContext),
+            Repo<EventMotorRideGeofenceEvent>(dbContext),
+            Repo<UserRideBond>(dbContext),
+            Repo<User>(dbContext),
+            Repo<ChatRoom>(dbContext),
+            dbContext,
+            currentUser,
+            dateTimeProvider,
+            new NoopChatAutomationService(),
+            new NoopNotificationSender(),
+            gamification ?? new NoopGamificationEventHandler(),
+            new NoopBadgeService());
+    }
+
+    internal static CreateMotorRideDetailRequest SampleMotorRideDetailRequest(int minGroupSizeToStart = 1)
+        => new()
+        {
+            MaxRiders = 10,
+            MaxTotalPeople = 15,
+            MaxPillionPerBike = 1,
+            MinGroupSizeToStart = minGroupSizeToStart,
+            AllowedBikeTypes = new[] { "Sport", "Touring" },
+            PaceLevel = "Relaxed",
+            FormationRule = "SingleFile",
+            SafetyBriefingRequired = true,
+            RulesMarkdown = "Guvenlik kurallari",
+            StartLatitude = 41.0m,
+            StartLongitude = 29.0m,
+            StartLabel = "Baslangic",
+            EndLatitude = 41.1m,
+            EndLongitude = 29.1m,
+            EndLabel = "Bitis",
+            TotalDistanceKm = 50m,
+            EstimatedDurationMinutes = 120,
+            RestStops = new[]
+            {
+                new CreateMotorRideRestStopRequest
+                {
+                    OrderIndex = 1,
+                    Name = "Mola 1",
+                    Latitude = 41.05m,
+                    Longitude = 29.05m
+                }
+            }
+        };
+
+    internal static JoinMotorRideRequest SampleJoinMotorRideRequest()
+        => new()
+        {
+            MotorcycleBrand = "Honda",
+            MotorcycleModel = "CBR",
+            EngineCc = 600,
+            BikeType = "Sport",
+            PillionCount = 0,
+            ExperienceYears = 3,
+            GearConfirmed = true,
+            BriefingAcknowledged = true
+        };
 }
 
 internal sealed class MutableTestCurrentUserService : ICurrentUserService
@@ -244,6 +317,17 @@ internal sealed class NoopFileStorageService : IFileStorageService
         => Task.FromResult<string?>($"https://files.test/{folder}/{fileName}");
 }
 
+internal sealed class NoopBadgeService : IBadgeService
+{
+    public Task EvaluateUserBadgesAsync(Guid userId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task<bool> AwardBadgeAsync(Guid userId, string badgeCode, string sourceType, Guid? sourceId, CancellationToken cancellationToken = default) => Task.FromResult(false);
+    public Task<IReadOnlyCollection<BadgeResponse>> GetUserBadgesAsync(Guid userId, bool includeUnearned, CancellationToken cancellationToken = default)
+        => Task.FromResult<IReadOnlyCollection<BadgeResponse>>(Array.Empty<BadgeResponse>());
+    public Task<IReadOnlyCollection<BadgeResponse>> GetAvailableBadgesAsync(CancellationToken cancellationToken = default)
+        => Task.FromResult<IReadOnlyCollection<BadgeResponse>>(Array.Empty<BadgeResponse>());
+    public Task MarkBadgeAsSeenAsync(Guid userId, Guid badgeId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+}
+
 internal sealed class NoopGamificationEventHandler : IGamificationEventHandler
 {
     public Task OnEventJoinedAsync(Guid userId, Guid eventId, CancellationToken cancellationToken = default) => Task.CompletedTask;
@@ -257,6 +341,30 @@ internal sealed class NoopGamificationEventHandler : IGamificationEventHandler
     public Task OnEmailVerifiedAsync(Guid userId, CancellationToken cancellationToken = default) => Task.CompletedTask;
     public Task OnClubJoinedAsync(Guid userId, Guid clubId, CancellationToken cancellationToken = default) => Task.CompletedTask;
     public Task OnClubCreatedAsync(Guid userId, Guid clubId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task OnMotorRideCompletedAsync(Guid userId, Guid eventId, decimal distanceKm, CancellationToken cancellationToken = default) => Task.CompletedTask;
+}
+
+internal sealed class RecordingGamificationEventHandler : IGamificationEventHandler
+{
+    public List<(Guid UserId, Guid EventId, decimal DistanceKm)> MotorRideCompletions { get; } = new();
+
+    public Task OnEventJoinedAsync(Guid userId, Guid eventId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task OnEventCreatedAsync(Guid userId, Guid eventId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task OnEventCheckInAsync(Guid userId, Guid eventId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task OnPostCreatedAsync(Guid userId, Guid postId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task OnStoryCreatedAsync(Guid userId, Guid storyId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task OnUserFollowedAsync(Guid targetUserId, Guid followerUserId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task OnProfileUpdatedAsync(Guid userId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task OnPhoneVerifiedAsync(Guid userId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task OnEmailVerifiedAsync(Guid userId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task OnClubJoinedAsync(Guid userId, Guid clubId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task OnClubCreatedAsync(Guid userId, Guid clubId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+    public Task OnMotorRideCompletedAsync(Guid userId, Guid eventId, decimal distanceKm, CancellationToken cancellationToken = default)
+    {
+        MotorRideCompletions.Add((userId, eventId, distanceKm));
+        return Task.CompletedTask;
+    }
 }
 
 internal sealed class AllowAllEntitlementService : IEntitlementService

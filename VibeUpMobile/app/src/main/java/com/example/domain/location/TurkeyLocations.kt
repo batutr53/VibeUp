@@ -1,66 +1,48 @@
 package com.example.domain.location
 
+import android.content.Context
+import org.json.JSONObject
+import java.util.Locale
+
 /**
- * Static il / ilçe catalog for profile and registration pickers.
- * Partial dataset: all İstanbul districts plus major cities used in VibeUp seed data and common metros.
+ * Il / ilce catalog loaded from assets/turkey_locations.json (81 provinces, all districts).
  */
 object TurkeyLocations {
 
-    private val districtsByProvince: Map<String, List<String>> = linkedMapOf(
-        "İstanbul" to listOf(
-            "Adalar", "Arnavutköy", "Ataşehir", "Avcılar", "Bağcılar", "Bahçelievler", "Bakırköy",
-            "Başakşehir", "Bayrampaşa", "Beşiktaş", "Beykoz", "Beylikdüzü", "Büyükçekmece", "Çatalca",
-            "Çekmeköy", "Esenler", "Esenyurt", "Eyüpsultan", "Fatih", "Gaziosmanpaşa", "Güngören",
-            "Kadıköy", "Kağıthane", "Kartal", "Küçükçekmece", "Maltepe", "Pendik", "Sancaktepe",
-            "Sarıyer", "Silivri", "Sultanbeyli", "Sultangazi", "Şile", "Şişli", "Tuzla", "Ümraniye",
-            "Üsküdar", "Zeytinburnu"
-        ),
-        "Ankara" to listOf(
-            "Altındağ", "Ayaş", "Bala", "Beypazarı", "Çamlıdere", "Çankaya", "Çubuk", "Elmadağ",
-            "Etimesgut", "Evren", "Gölbaşı", "Güdül", "Haymana", "Kahramankazan", "Kalecik", "Keçiören",
-            "Kızılcahamam", "Mamak", "Nallıhan", "Polatlı", "Pursaklar", "Sincan", "Şereflikoçhisar",
-            "Yenimahalle"
-        ),
-        "İzmir" to listOf(
-            "Aliağa", "Balçova", "Bayındır", "Bayraklı", "Bergama", "Beydağ", "Bornova", "Buca",
-            "Çeşme", "Çiğli", "Dikili", "Foça", "Gaziemir", "Güzelbahçe", "Karabağlar", "Karaburun",
-            "Karşıyaka", "Kemalpaşa", "Kınık", "Kiraz", "Konak", "Menderes", "Menemen", "Narlıdere",
-            "Ödemiş", "Seferihisar", "Selçuk", "Tire", "Torbalı", "Urla"
-        ),
-        "Bursa" to listOf(
-            "Büyükorhan", "Gemlik", "Gürsu", "Harmancık", "İnegöl", "İznik", "Karacabey", "Keles",
-            "Kestel", "Mudanya", "Mustafakemalpaşa", "Nilüfer", "Orhaneli", "Orhangazi", "Osmangazi",
-            "Yenişehir", "Yıldırım"
-        ),
-        "Antalya" to listOf(
-            "Akseki", "Aksu", "Alanya", "Demre", "Döşemealtı", "Elmalı", "Finike", "Gazipaşa",
-            "Gündoğmuş", "İbradı", "Kaş", "Kemer", "Kepez", "Konyaaltı", "Korkuteli", "Kumluca",
-            "Manavgat", "Muratpaşa", "Serik"
-        ),
-        "Adana" to listOf(
-            "Aladağ", "Ceyhan", "Çukurova", "Feke", "İmamoğlu", "Karaisalı", "Karataş", "Kozan",
-            "Pozantı", "Saimbeyli", "Sarıçam", "Seyhan", "Tufanbeyli", "Yumurtalık", "Yüreğir"
-        ),
-        "Gaziantep" to listOf(
-            "Araban", "İslahiye", "Karkamış", "Nizip", "Nurdağı", "Oğuzeli", "Şahinbey", "Şehitkamil", "Yavuzeli"
-        ),
-        "Kocaeli" to listOf(
-            "Başiskele", "Çayırova", "Darıca", "Derince", "Dilovası", "Gebze", "Gölcük", "İzmit",
-            "Kandıra", "Karamürsel", "Kartepe", "Körfez"
-        ),
-        "Konya" to listOf(
-            "Ahırlı", "Akören", "Akşehir", "Altınekin", "Beyşehir", "Bozkır", "Cihanbeyli", "Çeltik",
-            "Derbent", "Derebucak", "Doğanhisar", "Emirgazi", "Ereğli", "Güneysinir", "Hadim", "Halkapınar",
-            "Hüyük", "Ilgın", "Kadınhanı", "Karapınar", "Karatay", "Kulu", "Meram", "Sarayönü",
-            "Selçuklu", "Seydişehir", "Taşkent", "Tuzlukçu", "Yalıhüyük", "Yunak"
-        ),
-        "Mersin" to listOf(
-            "Akdeniz", "Anamur", "Aydıncık", "Bozyazı", "Çamlıyayla", "Erdemli", "Gülnar", "Mezitli",
-            "Mut", "Silifke", "Tarsus", "Toroslar", "Yenişehir"
-        )
-    )
+    private var districtsByProvince: Map<String, List<String>> = emptyMap()
+    private var provinceAliasesMap: Map<String, String> = emptyMap()
+    private var districtAliasesMap: Map<Pair<String, String>, String> = emptyMap()
 
-    val provinces: List<String> = districtsByProvince.keys.sorted()
+    val provinces: List<String>
+        get() = districtsByProvince.keys.sorted()
+
+    fun initialize(context: Context) {
+        if (districtsByProvince.isNotEmpty()) return
+        context.assets.open("turkey_locations.json").bufferedReader().use { reader ->
+            loadFromJson(reader.readText())
+        }
+    }
+
+    fun initializeFromJson(json: String) {
+        loadFromJson(json)
+    }
+
+    private fun loadFromJson(json: String) {
+        val root = JSONObject(json)
+        val loaded = linkedMapOf<String, List<String>>()
+        root.keys().forEach { provinceName ->
+            val districtsArray = root.getJSONArray(provinceName)
+            val districts = buildList {
+                for (index in 0 until districtsArray.length()) {
+                    add(districtsArray.getString(index))
+                }
+            }.sorted()
+            loaded[provinceName] = districts
+        }
+        districtsByProvince = loaded
+        provinceAliasesMap = buildProvinceAliases(loaded.keys)
+        districtAliasesMap = buildDistrictAliases(loaded)
+    }
 
     fun districtsFor(province: String): List<String> {
         val key = resolveProvince(province) ?: return emptyList()
@@ -71,7 +53,7 @@ object TurkeyLocations {
         val trimmed = value.trim()
         if (trimmed.isEmpty()) return null
         provinces.find { it.equals(trimmed, ignoreCase = true) }?.let { return it }
-        return provinceAliases[trimmed.lowercase()]
+        return provinceAliasesMap[trimmed.lowercase(Locale("tr", "TR"))]
     }
 
     fun resolveDistrict(province: String, value: String): String? {
@@ -80,7 +62,7 @@ object TurkeyLocations {
         val resolvedProvince = resolveProvince(province) ?: return null
         val districts = districtsFor(resolvedProvince)
         districts.find { it.equals(trimmed, ignoreCase = true) }?.let { return it }
-        return districtAliases[resolvedProvince to trimmed.lowercase()]
+        return districtAliasesMap[resolvedProvince to trimmed.lowercase(Locale("tr", "TR"))]
     }
 
     fun normalizeProvinceAndDistrict(province: String, district: String): Pair<String, String> {
@@ -101,25 +83,30 @@ object TurkeyLocations {
         return newProvince to keptDistrict
     }
 
-    private val provinceAliases: Map<String, String> = mapOf(
-        "istanbul" to "İstanbul",
-        "i̇stanbul" to "İstanbul",
-        "ankara" to "Ankara",
-        "izmir" to "İzmir",
-        "i̇zmir" to "İzmir",
-        "bursa" to "Bursa",
-        "antalya" to "Antalya",
-        "adana" to "Adana",
-        "gaziantep" to "Gaziantep",
-        "kocaeli" to "Kocaeli",
-        "konya" to "Konya",
-        "mersin" to "Mersin",
-        "icel" to "Mersin"
-    )
+    private fun buildProvinceAliases(provinceNames: Set<String>): Map<String, String> {
+        val aliases = mutableMapOf<String, String>()
+        provinceNames.forEach { name ->
+            aliases[name.lowercase(Locale("tr", "TR"))] = name
+            aliases[name.replace('İ', 'I').replace('ı', 'i').lowercase(Locale.ROOT)] = name
+            when (name) {
+                "İstanbul" -> {
+                    aliases["istanbul"] = name
+                    aliases["i̇stanbul"] = name
+                }
+                "İzmir" -> {
+                    aliases["izmir"] = name
+                    aliases["i̇zmir"] = name
+                }
+                "Mersin" -> aliases["icel"] = name
+            }
+        }
+        return aliases
+    }
 
-    private val districtAliases: Map<Pair<String, String>, String> = buildMap {
+    private fun buildDistrictAliases(loaded: Map<String, List<String>>): Map<Pair<String, String>, String> {
+        val aliases = mutableMapOf<Pair<String, String>, String>()
         fun alias(province: String, vararg pairs: Pair<String, String>) {
-            pairs.forEach { (key, value) -> put(province to key, value) }
+            pairs.forEach { (key, value) -> aliases[province to key] = value }
         }
         alias(
             "İstanbul",
@@ -131,5 +118,21 @@ object TurkeyLocations {
             "bakirkoy" to "Bakırköy",
             "umraniye" to "Ümraniye"
         )
+        loaded.forEach { (province, districts) ->
+            districts.forEach { district ->
+                val asciiKey = district
+                    .replace('İ', 'I').replace('ı', 'i')
+                    .replace('Ö', 'O').replace('ö', 'o')
+                    .replace('Ü', 'U').replace('ü', 'u')
+                    .replace('Ş', 'S').replace('ş', 's')
+                    .replace('Ç', 'C').replace('ç', 'c')
+                    .replace('Ğ', 'G').replace('ğ', 'g')
+                    .lowercase(Locale.ROOT)
+                if (asciiKey != district.lowercase(Locale("tr", "TR"))) {
+                    aliases[province to asciiKey] = district
+                }
+            }
+        }
+        return aliases
     }
 }

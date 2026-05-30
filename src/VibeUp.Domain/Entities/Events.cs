@@ -37,6 +37,7 @@ public sealed class Event : AuditableEntity
     public User OrganizerUser { get; set; } = null!;
     public Category Category { get; set; } = null!;
     public EventSportDetail? SportDetail { get; set; }
+    public EventMotorRideDetail? MotorRideDetail { get; set; }
     public ICollection<EventParticipant> Participants { get; set; } = new List<EventParticipant>();
     public ICollection<EventWaitlistEntry> WaitlistEntries { get; set; } = new List<EventWaitlistEntry>();
 }
@@ -65,6 +66,7 @@ public sealed class EventParticipant : AuditableEntity
 
     public Event Event { get; set; } = null!;
     public User User { get; set; } = null!;
+    public EventMotorRideParticipantProfile? MotorRideProfile { get; set; }
 }
 
 public sealed class EventWaitlistEntry : AuditableEntity

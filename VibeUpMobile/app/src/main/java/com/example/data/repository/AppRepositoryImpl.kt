@@ -36,12 +36,19 @@ import com.example.data.api.VibeUpApiService
 import com.example.data.api.toCreateRequest
 import com.example.data.api.toCreateVenueRequestDto
 import com.example.data.api.toDomain
+import com.example.data.api.toDto
 import com.example.data.api.toNormalizedKey
 import com.example.data.api.toUpdateProfileRequest
 import com.example.data.mapper.toDomain as toChatRoomDetailDomain
 import com.example.data.mapper.toDomain as toReviewDomain
 import com.example.data.preference.SessionManager
+import com.example.domain.model.CompletionSummary
+import com.example.domain.model.CreateMotorRideDetail
 import com.example.domain.model.EventOrganizerPremiumCapabilities
+import com.example.domain.model.JoinMotorRideRequest
+import com.example.domain.model.LiveStatus
+import com.example.domain.model.MotorRideDetail
+import com.example.domain.model.MotorRideParticipantProfile
 import com.example.domain.model.PremiumSummary
 import com.example.domain.model.PaywallInfo
 import com.example.domain.model.EventInvitation
@@ -1262,14 +1269,15 @@ class AppRepositoryImpl(
         }
     }
 
-    override suspend fun createEvent(event: Event): Result<Event> {
+    override suspend fun createEvent(event: Event, motorRideDetail: CreateMotorRideDetail?): Result<Event> {
         if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
 
         return try {
             val categoryId = resolveCategoryId(event.category)
                 ?: return Result.failure(Exception("Etkinlik kategorisi backend ile eşleşmedi: ${event.category}"))
 
-            val response = apiService.createEvent(event.toCreateRequest(categoryId))
+            val motorDto = motorRideDetail?.toCreateRequest()
+            val response = apiService.createEvent(event.toCreateRequest(categoryId, motorDto))
             if (response.success && response.data != null) {
                 val createdEvent = response.data.toDomain()
                 _eventsState.update { current -> listOf(createdEvent) + current }
@@ -2267,6 +2275,148 @@ class AppRepositoryImpl(
             }
         } catch (e: Exception) {
             NetworkResult.Error(ApiCallHandler.parseException(e))
+        }
+    }
+
+    override suspend fun getMotorRideDetail(eventId: String): Result<MotorRideDetail> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+        return try {
+            val response = apiService.getMotorRideDetail(eventId)
+            if (response.success && response.data != null) {
+                Result.success(response.data.toDomain())
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Motor sürüşü detayı alınamadı.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun joinMotorRideProfile(eventId: String, request: JoinMotorRideRequest): Result<MotorRideParticipantProfile> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+        return try {
+            val response = apiService.joinMotorRideProfile(eventId, request.toDto())
+            if (response.success && response.data != null) {
+                Result.success(response.data.toDomain())
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Motor profili kaydedilemedi.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun startMotorRideBriefing(eventId: String): Result<Unit> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+        return try {
+            val response = apiService.startMotorRideBriefing(eventId)
+            if (response.success) Result.success(Unit)
+            else Result.failure(Exception(getApiErrorMessage(response, "Brifing başlatılamadı.")))
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun startMotorRide(eventId: String): Result<Unit> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+        return try {
+            val response = apiService.startMotorRide(eventId)
+            if (response.success) Result.success(Unit)
+            else Result.failure(Exception(getApiErrorMessage(response, "Sürüş başlatılamadı.")))
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun completeMotorRide(eventId: String, force: Boolean): Result<Unit> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+        return try {
+            val response = apiService.completeMotorRide(
+                eventId,
+                com.example.data.api.CompleteMotorRideRequestDto(force = force)
+            )
+            if (response.success) Result.success(Unit)
+            else Result.failure(Exception(getApiErrorMessage(response, "Sürüş tamamlanamadı.")))
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun sendMotorRideLocationPing(
+        eventId: String,
+        latitude: Double,
+        longitude: Double,
+        speedKmh: Double?,
+        accuracyMeters: Double?
+    ): Result<Unit> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+        return try {
+            val response = apiService.sendMotorRideLocationPing(
+                eventId,
+                com.example.data.api.MotorRideLocationPingRequestDto(
+                    latitude = latitude,
+                    longitude = longitude,
+                    speedKmh = speedKmh,
+                    accuracyMeters = accuracyMeters
+                )
+            )
+            if (response.success) Result.success(Unit)
+            else Result.failure(Exception(getApiErrorMessage(response, "Konum gönderilemedi.")))
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun sendMotorRideGeofenceEvent(
+        eventId: String,
+        eventType: String,
+        restStopId: String?,
+        latitude: Double,
+        longitude: Double
+    ): Result<Unit> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+        return try {
+            val response = apiService.sendMotorRideGeofenceEvent(
+                eventId,
+                com.example.data.api.MotorRideGeofenceEventRequestDto(
+                    eventType = eventType,
+                    restStopId = restStopId,
+                    latitude = latitude,
+                    longitude = longitude
+                )
+            )
+            if (response.success) Result.success(Unit)
+            else Result.failure(Exception(getApiErrorMessage(response, "Geofence olayı gönderilemedi.")))
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun getMotorRideLiveStatus(eventId: String): Result<LiveStatus> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+        return try {
+            val response = apiService.getMotorRideLiveStatus(eventId)
+            if (response.success && response.data != null) {
+                Result.success(response.data.toDomain())
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Canlı durum alınamadı.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun getMotorRideCompletionSummary(eventId: String): Result<CompletionSummary> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
+        return try {
+            val response = apiService.getMotorRideCompletionSummary(eventId)
+            if (response.success && response.data != null) {
+                Result.success(response.data.toDomain())
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Tamamlanma özeti alınamadı.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
         }
     }
 

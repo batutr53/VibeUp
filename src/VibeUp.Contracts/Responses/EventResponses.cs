@@ -34,6 +34,7 @@ public sealed class EventListItemResponse
     public EventInviteStatsResponse? InviteStats { get; set; }
     public bool IsBoosted { get; set; }
     public DateTime? BoostEndsAt { get; set; }
+    public MotorRideDetailResponse? MotorRideDetails { get; set; }
 }
 
 public sealed class EventDetailResponse
@@ -58,6 +59,7 @@ public sealed class EventDetailResponse
     public string Level { get; set; } = string.Empty;
     public string Status { get; set; } = string.Empty;
     public SportDetailsResponse? SportDetails { get; set; }
+    public MotorRideDetailResponse? MotorRideDetails { get; set; }
     public IReadOnlyCollection<EventParticipantResponse> Participants { get; set; } = Array.Empty<EventParticipantResponse>();
     public int WaitlistCount { get; set; }
     public bool IsInWaitlistByCurrentUser { get; set; }

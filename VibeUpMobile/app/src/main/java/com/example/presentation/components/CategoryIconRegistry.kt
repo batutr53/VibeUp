@@ -25,6 +25,7 @@ private val categoryIconByKey: Map<String, ImageVector> = mapOf(
     "table_restaurant" to Icons.Default.TableRestaurant,
     "sports_esports" to Icons.Default.SportsEsports,
     "sports_motorsports" to Icons.Default.SportsMotorsports,
+    "two_wheeler" to Icons.Default.TwoWheeler,
     "casino" to Icons.Default.Casino,
 
     // Fitness & açık hava

@@ -1533,6 +1533,7 @@ public sealed class AdminService : ServiceBase, IAdminService
     private readonly IRepository<AdminAuditLog> _auditLogs;
     private readonly INotificationSender _notificationSender;
     private readonly IValidator<RejectVenueRequest> _rejectVenueValidator;
+    private readonly IMotorRideService _motorRideService;
 
     public AdminService(
         IRepository<User> users,
@@ -1551,7 +1552,8 @@ public sealed class AdminService : ServiceBase, IAdminService
         IUnitOfWork unitOfWork,
         ICurrentUserService currentUserService,
         INotificationSender notificationSender,
-        IValidator<RejectVenueRequest> rejectVenueValidator)
+        IValidator<RejectVenueRequest> rejectVenueValidator,
+        IMotorRideService motorRideService)
     {
         _users = users;
         _events = events;
@@ -1570,6 +1572,7 @@ public sealed class AdminService : ServiceBase, IAdminService
         _currentUserService = currentUserService;
         _notificationSender = notificationSender;
         _rejectVenueValidator = rejectVenueValidator;
+        _motorRideService = motorRideService;
     }
 
     public async Task<PagedResult<UserResponse>> GetUsersAsync(int page, int pageSize, CancellationToken cancellationToken = default)
@@ -1584,34 +1587,39 @@ public sealed class AdminService : ServiceBase, IAdminService
     public async Task<PagedResult<EventListItemResponse>> GetEventsAsync(int page, int pageSize, CancellationToken cancellationToken = default)
     {
         RequireRole(_currentUserService, nameof(UserRole.Admin));
-        var query = _events.Query().AsNoTracking().Include(x => x.Category).Include(x => x.OrganizerUser);
+        var query = _events.Query().AsNoTracking()
+            .Include(x => x.Category)
+            .Include(x => x.OrganizerUser)
+            .Include(x => x.MotorRideDetail!)
+                .ThenInclude(x => x.RestStops);
         var total = await query.CountAsync(cancellationToken);
-        var currentUserId = _currentUserService.UserId;
-        var items = await query.OrderByDescending(x => x.CreatedAt)
+        var events = await query.OrderByDescending(x => x.CreatedAt)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .Select(x => new EventListItemResponse
-            {
-                Id = x.Id,
-                Title = x.Title,
-                CategoryName = x.Category.Name,
-                CategoryIconName = x.Category.IconName,
-                OrganizerName = x.OrganizerUser.FullName,
-                OrganizerRating = x.OrganizerUser.Rating,
-                City = x.City,
-                District = x.District,
-                LocationName = x.LocationName,
-                StartDate = x.StartDate,
-                EndDate = x.EndDate,
-                MaxParticipants = x.MaxParticipants,
-                CurrentParticipants = x.CurrentParticipants,
-                RemainingParticipantCount = x.MaxParticipants - x.CurrentParticipants,
-                PricePerPerson = x.PricePerPerson,
-                RequiresApproval = x.RequiresApproval,
-                Level = x.Level.ToString(),
-                Status = x.Status.ToString(),
-                IsJoinedByCurrentUser = false
-            }).ToListAsync(cancellationToken);
+            .ToListAsync(cancellationToken);
+        var items = events.Select(x => new EventListItemResponse
+        {
+            Id = x.Id,
+            Title = x.Title,
+            CategoryName = x.Category.Name,
+            CategoryIconName = x.Category.IconName,
+            OrganizerName = x.OrganizerUser.FullName,
+            OrganizerRating = x.OrganizerUser.Rating,
+            City = x.City,
+            District = x.District,
+            LocationName = x.LocationName,
+            StartDate = x.StartDate,
+            EndDate = x.EndDate,
+            MaxParticipants = x.MaxParticipants,
+            CurrentParticipants = x.CurrentParticipants,
+            RemainingParticipantCount = x.MaxParticipants - x.CurrentParticipants,
+            PricePerPerson = x.PricePerPerson,
+            RequiresApproval = x.RequiresApproval,
+            Level = x.Level.ToString(),
+            Status = x.Status.ToString(),
+            IsJoinedByCurrentUser = false,
+            MotorRideDetails = _motorRideService.TryMapDetail(x)
+        }).ToList();
         return new PagedResult<EventListItemResponse> { Items = items, Page = page, PageSize = pageSize, TotalCount = total };
     }
 

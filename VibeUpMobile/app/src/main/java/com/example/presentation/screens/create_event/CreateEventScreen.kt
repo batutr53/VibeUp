@@ -46,7 +46,8 @@ import java.time.format.DateTimeFormatter
 fun CreateEventScreen(
     viewModel: AppViewModel,
     onSuccessNav: () -> Unit,
-    onOpenPremium: () -> Unit = {}
+    onOpenPremium: () -> Unit = {},
+    onNavigateToMotorRide: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val currentUser by viewModel.currentUser.collectAsState()
@@ -145,6 +146,10 @@ fun CreateEventScreen(
         }
     }
     val selectedCategoryMeta = remember(category, categories) { categories.find { it.name == category } }
+    val isMotorCategory = remember(category, selectedCategoryMeta) {
+        category.contains("motor", ignoreCase = true) ||
+            selectedCategoryMeta?.slug?.contains("motor", ignoreCase = true) == true
+    }
     val isSportCategory = selectedCategoryMeta?.type.equals("Sport", ignoreCase = true) ||
         category in listOf("Futbol", "Voleybol", "Basketbol", "Tenis", "Masa Tenisi")
     val sportVenues = venues.filter { venue ->
@@ -683,6 +688,8 @@ fun CreateEventScreen(
                                 1 -> {
                                     if (category.isBlank()) {
                                         Toast.makeText(context, "Lütfen bir kategori seçin.", Toast.LENGTH_SHORT).show()
+                                    } else if (isMotorCategory) {
+                                        onNavigateToMotorRide()
                                     } else {
                                         currentStep++
                                     }

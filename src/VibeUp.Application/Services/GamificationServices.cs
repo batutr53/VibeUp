@@ -374,6 +374,26 @@ public sealed class GamificationService : IXpService, IBadgeService, IGamificati
         await EvaluateUserBadgesAsync(userId, cancellationToken);
     }
 
+    public async Task OnMotorRideCompletedAsync(Guid userId, Guid eventId, decimal distanceKm, CancellationToken cancellationToken = default)
+    {
+        await AddXpAsync(userId, 80, nameof(XpReason.EventCheckIn), nameof(GamificationSourceType.Event), eventId, cancellationToken);
+        await AwardBadgeAsync(userId, "FirstMotorRide", nameof(GamificationSourceType.Event), eventId, cancellationToken);
+        if (distanceKm >= 100)
+        {
+            await AwardBadgeAsync(userId, "LongRide100Km", nameof(GamificationSourceType.Event), eventId, cancellationToken);
+        }
+
+        var completedRides = await _events.Query().AsNoTracking()
+            .CountAsync(x => x.MotorRideDetail != null && x.MotorRideDetail.SessionStatus == MotorRideSessionStatus.Completed &&
+                x.Participants.Any(p => p.UserId == userId && p.Status == EventParticipantStatus.Approved), cancellationToken);
+        if (completedRides >= 10)
+        {
+            await AwardBadgeAsync(userId, "TenMotorRides", nameof(GamificationSourceType.Event), eventId, cancellationToken);
+        }
+
+        await EvaluateUserBadgesAsync(userId, cancellationToken);
+    }
+
     private async Task<UserGamificationStats> GetOrCreateStatsAsync(Guid userId, CancellationToken cancellationToken)
     {
         var stats = await _stats.Query().FirstOrDefaultAsync(x => x.UserId == userId, cancellationToken);

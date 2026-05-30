@@ -30,7 +30,11 @@ internal static class BadgeSeedData
         Badge("FirstClubCreated", "Topluluk Kurucusu", "Ilk kulubunu olusturdun.", BadgeCategory.Club, BadgeRequirementType.ClubCreatedCount, 1, "#65A30D", 210),
         Badge("CampingLover", "Kamp Sever", "3 kamp etkinligine katildin.", BadgeCategory.Activity, BadgeRequirementType.ActivityCategoryJoinedCount, 3, "#92400E", 220, "kamp"),
         Badge("VolleyballLover", "Voleybol Tutkunu", "3 voleybol etkinligine katildin.", BadgeCategory.Activity, BadgeRequirementType.ActivityCategoryJoinedCount, 3, "#2563EB", 230, "voleybol"),
-        Badge("Runner", "Kosu Insani", "3 kosu etkinligine katildin.", BadgeCategory.Activity, BadgeRequirementType.ActivityCategoryJoinedCount, 3, "#F59E0B", 240, "kosu")
+        Badge("Runner", "Kosu Insani", "3 kosu etkinligine katildin.", BadgeCategory.Activity, BadgeRequirementType.ActivityCategoryJoinedCount, 3, "#F59E0B", 240, "kosu"),
+        Badge("FirstMotorRide", "Ilk Motor Surusu", "Ilk motor surusunu tamamladin.", BadgeCategory.Activity, BadgeRequirementType.ActivityCategoryJoinedCount, 1, "#111827", 250, "motor"),
+        Badge("TenMotorRides", "Yol Kaptani", "10 motor surusu tamamladin.", BadgeCategory.Activity, BadgeRequirementType.ActivityCategoryJoinedCount, 10, "#374151", 260, "motor"),
+        Badge("LongRide100Km", "100km Surucusu", "Tek suruste 100 km ustu mesafe kat ettin.", BadgeCategory.Activity, BadgeRequirementType.ActivityCategoryJoinedCount, 100, "#DC2626", 270, "motor-distance"),
+        Badge("RideBondBuilder", "Birlik Kurucusu", "Motor suruslerinde 3 birlik kazandin.", BadgeCategory.Social, BadgeRequirementType.ClubJoinedCount, 3, "#7C3AED", 280, "ride-bond")
     ];
 
     private static BadgeDefinition Badge(

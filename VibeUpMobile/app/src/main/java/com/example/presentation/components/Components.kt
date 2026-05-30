@@ -111,6 +111,7 @@ fun getCategoryColor(category: String): Color {
         "kahve" -> Color(0xFFD3E4FF)        // Light Blue as per markup
         "date" -> Color(0xFFFFD8E4)         // Romantic Warm Pink
         "yürüyüş" -> Color(0xFFC1F1D5)      // Mint Green
+        "motor sürüşü", "motor surusu" -> Color(0xFFFFE0B2)
         else -> MaterialTheme.colorScheme.primaryContainer
     }
 }
@@ -127,6 +128,7 @@ fun getCategoryOnColor(category: String): Color {
         "kahve" -> Color(0xFF001D35)
         "date" -> Color(0xFF410E0B)
         "yürüyüş" -> Color(0xFF00210B)
+        "motor sürüşü", "motor surusu" -> Color(0xFF4E2600)
         else -> MaterialTheme.colorScheme.onPrimaryContainer
     }
 }

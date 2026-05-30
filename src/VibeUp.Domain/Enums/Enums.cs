@@ -13,7 +13,18 @@ public enum CategoryType
     Social = 2,
     Entertainment = 3,
     Dating = 4,
-    Other = 5
+    Other = 5,
+    Motor = 6
+}
+
+public enum MotorRideSessionStatus
+{
+    Scheduled = 1,
+    Briefing = 2,
+    InProgress = 3,
+    AtRestStop = 4,
+    Completed = 5,
+    Cancelled = 6
 }
 
 public enum EventLevel

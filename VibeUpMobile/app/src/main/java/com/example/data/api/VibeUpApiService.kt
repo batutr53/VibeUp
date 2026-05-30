@@ -662,6 +662,45 @@ interface VibeUpApiService {
         @Path("slotId") slotId: String,
         @Body request: SetVenueSlotAvailabilityRequestDto
     ): ApiResponse<List<VenueSlotResponseDto>>
+
+    @GET("api/events/{eventId}/motor-ride")
+    suspend fun getMotorRideDetail(@Path("eventId") eventId: String): ApiResponse<MotorRideDetailResponseDto>
+
+    @POST("api/events/{eventId}/motor-ride/join-profile")
+    suspend fun joinMotorRideProfile(
+        @Path("eventId") eventId: String,
+        @Body request: JoinMotorRideRequestDto
+    ): ApiResponse<MotorRideParticipantProfileResponseDto>
+
+    @POST("api/events/{eventId}/motor-ride/briefing/start")
+    suspend fun startMotorRideBriefing(@Path("eventId") eventId: String): ApiResponse<Any?>
+
+    @POST("api/events/{eventId}/motor-ride/start")
+    suspend fun startMotorRide(@Path("eventId") eventId: String): ApiResponse<Any?>
+
+    @POST("api/events/{eventId}/motor-ride/complete")
+    suspend fun completeMotorRide(
+        @Path("eventId") eventId: String,
+        @Body request: CompleteMotorRideRequestDto
+    ): ApiResponse<Any?>
+
+    @POST("api/events/{eventId}/motor-ride/location")
+    suspend fun sendMotorRideLocationPing(
+        @Path("eventId") eventId: String,
+        @Body request: MotorRideLocationPingRequestDto
+    ): ApiResponse<Any?>
+
+    @POST("api/events/{eventId}/motor-ride/geofence")
+    suspend fun sendMotorRideGeofenceEvent(
+        @Path("eventId") eventId: String,
+        @Body request: MotorRideGeofenceEventRequestDto
+    ): ApiResponse<Any?>
+
+    @GET("api/events/{eventId}/motor-ride/live")
+    suspend fun getMotorRideLiveStatus(@Path("eventId") eventId: String): ApiResponse<MotorRideLiveStatusResponseDto>
+
+    @GET("api/events/{eventId}/motor-ride/completion-summary")
+    suspend fun getMotorRideCompletionSummary(@Path("eventId") eventId: String): ApiResponse<MotorRideCompletionSummaryResponseDto>
 }
 
 data class ApiResponse<T>(
@@ -806,7 +845,8 @@ data class CreateEventRequestDto(
     val pricePerPerson: Double,
     val requiresApproval: Boolean,
     val level: String,
-    val sportDetails: CreateEventSportDetailsRequestDto?
+    val sportDetails: CreateEventSportDetailsRequestDto?,
+    val motorRideDetails: CreateMotorRideDetailRequestDto? = null
 )
 
 data class CreateEventSportDetailsRequestDto(
@@ -814,6 +854,188 @@ data class CreateEventSportDetailsRequestDto(
     val missingPlayerCount: Int,
     val skillLevel: String,
     val venueId: String? = null
+)
+
+data class CreateMotorRideRestStopRequestDto(
+    val orderIndex: Int,
+    val name: String,
+    val latitude: Double,
+    val longitude: Double,
+    val geofenceRadiusMeters: Int = 150,
+    val plannedArrivalOffsetMinutes: Int? = null,
+    val minStopDurationMinutes: Int = 15,
+    val facilities: List<String>? = null
+)
+
+data class CreateMotorRideDetailRequestDto(
+    val maxRiders: Int,
+    val maxTotalPeople: Int,
+    val maxPillionPerBike: Int = 1,
+    val minGroupSizeToStart: Int = 2,
+    val minEngineCc: Int? = null,
+    val maxEngineCc: Int? = null,
+    val allowedBikeTypes: List<String> = emptyList(),
+    val paceLevel: String = "Relaxed",
+    val formationRule: String = "SingleFile",
+    val requireFullLicense: Boolean = true,
+    val requireHelmetIntercom: Boolean = false,
+    val safetyBriefingRequired: Boolean = true,
+    val rulesMarkdown: String = "",
+    val startLatitude: Double,
+    val startLongitude: Double,
+    val startLabel: String = "",
+    val endLatitude: Double,
+    val endLongitude: Double,
+    val endLabel: String = "",
+    val routePolyline: String? = null,
+    val totalDistanceKm: Double,
+    val estimatedDurationMinutes: Int,
+    val restStops: List<CreateMotorRideRestStopRequestDto> = emptyList()
+)
+
+data class JoinMotorRideRequestDto(
+    val motorcycleBrand: String,
+    val motorcycleModel: String,
+    val engineCc: Int,
+    val bikeType: String,
+    val pillionCount: Int = 0,
+    val pillionNames: String? = null,
+    val experienceYears: Int = 0,
+    val hasIntercom: Boolean = false,
+    val emergencyContact: String? = null,
+    val medicalNotes: String? = null,
+    val gearConfirmed: Boolean = false,
+    val briefingAcknowledged: Boolean = false
+)
+
+data class MotorRideLocationPingRequestDto(
+    val latitude: Double,
+    val longitude: Double,
+    val speedKmh: Double? = null,
+    val accuracyMeters: Double? = null,
+    val recordedAt: String? = null
+)
+
+data class MotorRideGeofenceEventRequestDto(
+    val eventType: String,
+    val restStopId: String? = null,
+    val latitude: Double,
+    val longitude: Double,
+    val occurredAt: String? = null
+)
+
+data class CompleteMotorRideRequestDto(
+    val force: Boolean = false
+)
+
+data class MotorRideRestStopResponseDto(
+    val id: String,
+    val orderIndex: Int,
+    val name: String,
+    val latitude: Double,
+    val longitude: Double,
+    val geofenceRadiusMeters: Int,
+    val plannedArrivalOffsetMinutes: Int? = null,
+    val minStopDurationMinutes: Int,
+    val facilities: List<String> = emptyList()
+)
+
+data class MotorRideDetailResponseDto(
+    val id: String,
+    val eventId: String,
+    val maxRiders: Int,
+    val maxTotalPeople: Int,
+    val maxPillionPerBike: Int,
+    val minGroupSizeToStart: Int,
+    val minEngineCc: Int? = null,
+    val maxEngineCc: Int? = null,
+    val allowedBikeTypes: List<String> = emptyList(),
+    val paceLevel: String = "",
+    val formationRule: String = "",
+    val requireFullLicense: Boolean = false,
+    val requireHelmetIntercom: Boolean = false,
+    val safetyBriefingRequired: Boolean = false,
+    val rulesMarkdown: String = "",
+    val startLatitude: Double,
+    val startLongitude: Double,
+    val startLabel: String = "",
+    val endLatitude: Double,
+    val endLongitude: Double,
+    val endLabel: String = "",
+    val routePolyline: String? = null,
+    val totalDistanceKm: Double,
+    val estimatedDurationMinutes: Int,
+    val sessionStatus: String = "",
+    val sessionStartedAt: String? = null,
+    val sessionCompletedAt: String? = null,
+    val restStops: List<MotorRideRestStopResponseDto> = emptyList()
+)
+
+data class MotorRideParticipantProfileResponseDto(
+    val id: String,
+    val participantId: String,
+    val userId: String,
+    val fullName: String,
+    val motorcycleBrand: String,
+    val motorcycleModel: String,
+    val engineCc: Int,
+    val bikeType: String,
+    val pillionCount: Int,
+    val pillionNames: String? = null,
+    val experienceYears: Int = 0,
+    val hasIntercom: Boolean = false,
+    val gearConfirmed: Boolean = false,
+    val briefingAcknowledged: Boolean = false,
+    val lastLatitude: Double? = null,
+    val lastLongitude: Double? = null,
+    val lastLocationAt: String? = null,
+    val currentRestStopId: String? = null,
+    val hasReachedEnd: Boolean = false
+)
+
+data class MotorRideLiveParticipantResponseDto(
+    val userId: String,
+    val fullName: String,
+    val avatarUrl: String? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val lastLocationAt: String? = null,
+    val currentRestStopId: String? = null,
+    val currentRestStopName: String? = null,
+    val hasReachedEnd: Boolean = false,
+    val engineCc: Int = 0,
+    val bikeType: String = ""
+)
+
+data class MotorRideLiveStatusResponseDto(
+    val eventId: String,
+    val sessionStatus: String,
+    val sessionStartedAt: String? = null,
+    val approvedRiderCount: Int = 0,
+    val atRestStopCount: Int = 0,
+    val completedCount: Int = 0,
+    val detail: MotorRideDetailResponseDto,
+    val participants: List<MotorRideLiveParticipantResponseDto> = emptyList()
+)
+
+data class UserRideBondResponseDto(
+    val id: String,
+    val eventId: String,
+    val partnerUserId: String,
+    val partnerFullName: String,
+    val partnerAvatarUrl: String? = null,
+    val bondScore: Int,
+    val completedAt: String
+)
+
+data class MotorRideCompletionSummaryResponseDto(
+    val eventId: String,
+    val eventTitle: String,
+    val totalDistanceKm: Double,
+    val durationMinutes: Int,
+    val earnedBadgeCodes: List<String> = emptyList(),
+    val newBonds: List<UserRideBondResponseDto> = emptyList(),
+    val totalXpEarned: Int = 0
 )
 
 data class CreateTeamRequestDto(
@@ -1184,6 +1406,7 @@ data class EventDetailResponseDto(
     val level: String,
     val status: String,
     val sportDetails: SportDetailsResponseDto?,
+    val motorRideDetails: MotorRideDetailResponseDto? = null,
     val participants: List<EventParticipantResponseDto>,
     val waitlistCount: Int,
     val isInWaitlistByCurrentUser: Boolean,
@@ -2115,6 +2338,7 @@ fun EventDetailResponseDto.toDomain() = Event(
     level = level.toUiEventLevel(),
     status = status.toUiEventStatus(),
     sportDetails = sportDetails?.toDomain(),
+    motorRideDetail = motorRideDetails?.toDomain(),
     participants = participants.map { it.toDomain() },
     participantIds = participants
         .filter { it.status.equals("Approved", ignoreCase = true) }
@@ -2290,22 +2514,23 @@ fun ReservationResponseDto.toDomain(userId: String = "") = Reservation(
     paymentStatus = paymentStatus.toUiPaymentStatus()
 )
 
-fun Event.toCreateRequest(categoryId: String) = CreateEventRequestDto(
+fun Event.toCreateRequest(categoryId: String, motorRideDetails: CreateMotorRideDetailRequestDto? = null) = CreateEventRequestDto(
     categoryId = categoryId,
     title = title,
     description = description,
     city = city,
     district = district,
     locationName = locationName,
-    latitude = 0.0,
-    longitude = 0.0,
+    latitude = latitude,
+    longitude = longitude,
     startDate = startDate.toApiIsoDateTime(),
     endDate = endDate.toApiIsoDateTime(),
     maxParticipants = maxParticipants,
     pricePerPerson = pricePerPerson,
     requiresApproval = requiresApproval,
     level = level.toBackendEventLevel(),
-    sportDetails = sportDetails?.toCreateRequest()
+    sportDetails = sportDetails?.toCreateRequest(),
+    motorRideDetails = motorRideDetails
 )
 
 fun SportDetails.toCreateRequest() = CreateEventSportDetailsRequestDto(
@@ -2313,6 +2538,168 @@ fun SportDetails.toCreateRequest() = CreateEventSportDetailsRequestDto(
     missingPlayerCount = missingPlayerCount,
     skillLevel = skillLevel.toBackendEventLevel(),
     venueId = venueId
+)
+
+fun com.example.domain.model.CreateMotorRideDetail.toCreateRequest() = CreateMotorRideDetailRequestDto(
+    maxRiders = maxRiders,
+    maxTotalPeople = maxTotalPeople,
+    maxPillionPerBike = maxPillionPerBike,
+    minGroupSizeToStart = minGroupSizeToStart,
+    minEngineCc = minEngineCc,
+    maxEngineCc = maxEngineCc,
+    allowedBikeTypes = allowedBikeTypes,
+    paceLevel = paceLevel,
+    formationRule = formationRule,
+    requireFullLicense = requireFullLicense,
+    requireHelmetIntercom = requireHelmetIntercom,
+    safetyBriefingRequired = safetyBriefingRequired,
+    rulesMarkdown = rulesMarkdown,
+    startLatitude = startLatitude,
+    startLongitude = startLongitude,
+    startLabel = startLabel,
+    endLatitude = endLatitude,
+    endLongitude = endLongitude,
+    endLabel = endLabel,
+    routePolyline = routePolyline,
+    totalDistanceKm = totalDistanceKm,
+    estimatedDurationMinutes = estimatedDurationMinutes,
+    restStops = restStops.map {
+        CreateMotorRideRestStopRequestDto(
+            orderIndex = it.orderIndex,
+            name = it.name,
+            latitude = it.latitude,
+            longitude = it.longitude,
+            geofenceRadiusMeters = it.geofenceRadiusMeters,
+            plannedArrivalOffsetMinutes = it.plannedArrivalOffsetMinutes,
+            minStopDurationMinutes = it.minStopDurationMinutes,
+            facilities = it.facilities.ifEmpty { null }
+        )
+    }
+)
+
+fun com.example.domain.model.JoinMotorRideRequest.toDto() = JoinMotorRideRequestDto(
+    motorcycleBrand = motorcycleBrand,
+    motorcycleModel = motorcycleModel,
+    engineCc = engineCc,
+    bikeType = bikeType,
+    pillionCount = pillionCount,
+    pillionNames = pillionNames,
+    experienceYears = experienceYears,
+    hasIntercom = hasIntercom,
+    emergencyContact = emergencyContact,
+    medicalNotes = medicalNotes,
+    gearConfirmed = gearConfirmed,
+    briefingAcknowledged = briefingAcknowledged
+)
+
+fun MotorRideRestStopResponseDto.toDomain() = com.example.domain.model.RestStop(
+    id = id,
+    orderIndex = orderIndex,
+    name = name,
+    latitude = latitude.toDouble(),
+    longitude = longitude.toDouble(),
+    geofenceRadiusMeters = geofenceRadiusMeters,
+    plannedArrivalOffsetMinutes = plannedArrivalOffsetMinutes,
+    minStopDurationMinutes = minStopDurationMinutes,
+    facilities = facilities
+)
+
+fun MotorRideDetailResponseDto.toDomain() = com.example.domain.model.MotorRideDetail(
+    id = id,
+    eventId = eventId,
+    maxRiders = maxRiders,
+    maxTotalPeople = maxTotalPeople,
+    maxPillionPerBike = maxPillionPerBike,
+    minGroupSizeToStart = minGroupSizeToStart,
+    minEngineCc = minEngineCc,
+    maxEngineCc = maxEngineCc,
+    allowedBikeTypes = allowedBikeTypes,
+    paceLevel = paceLevel,
+    formationRule = formationRule,
+    requireFullLicense = requireFullLicense,
+    requireHelmetIntercom = requireHelmetIntercom,
+    safetyBriefingRequired = safetyBriefingRequired,
+    rulesMarkdown = rulesMarkdown,
+    startLatitude = startLatitude.toDouble(),
+    startLongitude = startLongitude.toDouble(),
+    startLabel = startLabel,
+    endLatitude = endLatitude.toDouble(),
+    endLongitude = endLongitude.toDouble(),
+    endLabel = endLabel,
+    routePolyline = routePolyline,
+    totalDistanceKm = totalDistanceKm.toDouble(),
+    estimatedDurationMinutes = estimatedDurationMinutes,
+    sessionStatus = sessionStatus,
+    sessionStartedAt = sessionStartedAt?.toDisplayDateTime(),
+    sessionCompletedAt = sessionCompletedAt?.toDisplayDateTime(),
+    restStops = restStops.map { it.toDomain() }
+)
+
+fun MotorRideParticipantProfileResponseDto.toDomain() = com.example.domain.model.MotorRideParticipantProfile(
+    id = id,
+    participantId = participantId,
+    userId = userId,
+    fullName = fullName,
+    motorcycleBrand = motorcycleBrand,
+    motorcycleModel = motorcycleModel,
+    engineCc = engineCc,
+    bikeType = bikeType,
+    pillionCount = pillionCount,
+    pillionNames = pillionNames,
+    experienceYears = experienceYears,
+    hasIntercom = hasIntercom,
+    gearConfirmed = gearConfirmed,
+    briefingAcknowledged = briefingAcknowledged,
+    lastLatitude = lastLatitude?.toDouble(),
+    lastLongitude = lastLongitude?.toDouble(),
+    lastLocationAt = lastLocationAt?.toDisplayDateTime(),
+    currentRestStopId = currentRestStopId,
+    hasReachedEnd = hasReachedEnd
+)
+
+fun MotorRideLiveParticipantResponseDto.toDomain() = com.example.domain.model.MotorRideLiveParticipant(
+    userId = userId,
+    fullName = fullName,
+    avatarUrl = ApiConfig.resolveNullableMediaUrl(avatarUrl),
+    latitude = latitude?.toDouble(),
+    longitude = longitude?.toDouble(),
+    lastLocationAt = lastLocationAt?.toDisplayDateTime(),
+    currentRestStopId = currentRestStopId,
+    currentRestStopName = currentRestStopName,
+    hasReachedEnd = hasReachedEnd,
+    engineCc = engineCc,
+    bikeType = bikeType
+)
+
+fun MotorRideLiveStatusResponseDto.toDomain() = com.example.domain.model.LiveStatus(
+    eventId = eventId,
+    sessionStatus = sessionStatus,
+    sessionStartedAt = sessionStartedAt?.toDisplayDateTime(),
+    approvedRiderCount = approvedRiderCount,
+    atRestStopCount = atRestStopCount,
+    completedCount = completedCount,
+    detail = detail.toDomain(),
+    participants = participants.map { it.toDomain() }
+)
+
+fun UserRideBondResponseDto.toDomain() = com.example.domain.model.UserRideBond(
+    id = id,
+    eventId = eventId,
+    partnerUserId = partnerUserId,
+    partnerFullName = partnerFullName,
+    partnerAvatarUrl = ApiConfig.resolveNullableMediaUrl(partnerAvatarUrl),
+    bondScore = bondScore,
+    completedAt = completedAt.toDisplayDateTime()
+)
+
+fun MotorRideCompletionSummaryResponseDto.toDomain() = com.example.domain.model.CompletionSummary(
+    eventId = eventId,
+    eventTitle = eventTitle,
+    totalDistanceKm = totalDistanceKm.toDouble(),
+    durationMinutes = durationMinutes,
+    earnedBadgeCodes = earnedBadgeCodes,
+    newBonds = newBonds.map { it.toDomain() },
+    totalXpEarned = totalXpEarned
 )
 
 fun EventInvitationResponseDto.toDomain() = EventInvitation(
@@ -2796,6 +3183,7 @@ fun String.toUiCategoryName(): String = when (toNormalizedKey()) {
     "sinema" -> "Sinema"
     "date" -> "Date"
     "yuruyus" -> "Yürüyüş"
+    "motor surusu", "motor-surus" -> "Motor Sürüşü"
     else -> this
 }
 

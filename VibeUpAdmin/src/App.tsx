@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { ApiError, api, getStoredSession } from "./api";
 import type { AdminPage, AdminCategory, AdminAuditLog, AdminPostComment, Club, Complaint, EventItem, LoadState, PagedResponse, Post, PostComment, PostLikeUser, PremiumPurchase, PremiumSubscription, Reservation, Review, User, VenueItem } from "./types";
@@ -12,6 +12,7 @@ const categoryTypeOptions = [
   { value: "Social", label: "Sosyal" },
   { value: "Entertainment", label: "Eğlence" },
   { value: "Dating", label: "Buluşma" },
+  { value: "Motor", label: "Motor" },
   { value: "Other", label: "Diğer" }
 ] as const;
 
@@ -784,9 +785,22 @@ function RejectModal({
   );
 }
 
+function motorSessionLabel(status: string): string {
+  switch (status?.toLowerCase()) {
+    case "scheduled": return "Planlandı";
+    case "briefing": return "Brifing";
+    case "inprogress": return "Sürüşte";
+    case "atreststop": return "Molada";
+    case "completed": return "Tamamlandı";
+    case "cancelled": return "İptal";
+    default: return status || "—";
+  }
+}
+
 function EventsPage() {
   const loader = useCallback((page: number) => api.events(page, pageSize), []);
   const { page, setPage, state, error, data, reload } = usePagedData(loader);
+  const [expandedMotorEventId, setExpandedMotorEventId] = useState<string | null>(null);
 
   return (
     <Panel title="Etkinlikler" subtitle="Etkinlik kapasitesi, tarihleri, katılımcı doluluğu ve yayın durumunu takip edin.">
@@ -807,29 +821,69 @@ function EventsPage() {
                 </tr>
               </thead>
               <tbody>
-                {data.items.map((event) => (
-                  <tr key={event.id}>
-                    <td>
-                      <strong>{event.title}</strong>
-                      <small>
-                        {event.categoryName} · {event.organizerName} ({Number(event.organizerRating ?? 0).toFixed(1)})
-                      </small>
-                    </td>
-                    <td>{event.city}/{event.district}<small>{event.locationName}</small></td>
-                    <td>{formatDate(event.startDate)}<small>{formatDate(event.endDate)}</small></td>
-                    <td>
-                      {event.currentParticipants}/{event.maxParticipants}
-                      <small>{event.remainingParticipantCount} boş · {event.waitlistCount ?? 0} bekleme</small>
-                    </td>
-                    <td>{formatMoney(event.pricePerPerson)}</td>
-                    <td>
-                      <span className="stacked-pills">
-                        <StatusPill value={event.status} />
-                        <StatusPill value={event.requiresApproval ? "Onaylı katılım" : "Açık katılım"} />
-                      </span>
-                    </td>
-                  </tr>
-                ))}
+                {data.items.map((event) => {
+                  const motor = event.motorRideDetails;
+                  const isMotorExpanded = expandedMotorEventId === event.id;
+                  return (
+                    <Fragment key={event.id}>
+                      <tr>
+                        <td>
+                          <strong>{event.title}</strong>
+                          <small>
+                            {event.categoryName}
+                            {motor ? (
+                              <span className="status-pill status-pill--info" style={{ marginLeft: 6 }}>Motor</span>
+                            ) : null}
+                            {" · "}{event.organizerName} ({Number(event.organizerRating ?? 0).toFixed(1)})
+                          </small>
+                          {motor ? (
+                            <div style={{ marginTop: 6 }}>
+                              <button
+                                type="button"
+                                className="link-button"
+                                onClick={() => setExpandedMotorEventId(isMotorExpanded ? null : event.id)}
+                              >
+                                {isMotorExpanded ? "Motor detayını gizle" : "Motor detayını göster"}
+                              </button>
+                            </div>
+                          ) : null}
+                        </td>
+                        <td>{event.city}/{event.district}<small>{event.locationName}</small></td>
+                        <td>{formatDate(event.startDate)}<small>{formatDate(event.endDate)}</small></td>
+                        <td>
+                          {event.currentParticipants}/{event.maxParticipants}
+                          <small>{event.remainingParticipantCount} boş · {event.waitlistCount ?? 0} bekleme</small>
+                          {motor ? <small>Max {motor.maxRiders} sürücü</small> : null}
+                        </td>
+                        <td>{formatMoney(event.pricePerPerson)}</td>
+                        <td>
+                          <span className="stacked-pills">
+                            <StatusPill value={event.status} />
+                            <StatusPill value={event.requiresApproval ? "Onaylı katılım" : "Açık katılım"} />
+                            {motor ? <StatusPill value={motorSessionLabel(motor.sessionStatus)} /> : null}
+                          </span>
+                        </td>
+                      </tr>
+                      {motor && isMotorExpanded ? (
+                        <tr>
+                          <td colSpan={6}>
+                            <div className="motor-ride-admin-detail">
+                              <strong>Rota:</strong> {motor.startLabel} → {motor.endLabel} ({Number(motor.totalDistanceKm).toFixed(1)} km, ~{motor.estimatedDurationMinutes} dk)
+                              <br />
+                              <strong>Oturum:</strong> {motorSessionLabel(motor.sessionStatus)} · Max {motor.maxRiders} sürücü / {motor.maxTotalPeople} kişi
+                              {motor.restStops.length > 0 ? (
+                                <>
+                                  <br />
+                                  <strong>Molalar:</strong> {motor.restStops.map((s) => s.name).join(" · ")}
+                                </>
+                              ) : null}
+                            </div>
+                          </td>
+                        </tr>
+                      ) : null}
+                    </Fragment>
+                  );
+                })}
               </tbody>
             </table>
           </div>

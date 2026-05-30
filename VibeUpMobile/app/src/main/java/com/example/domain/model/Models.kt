@@ -401,6 +401,157 @@ data class SportDetails(
     val venueId: String? = null
 )
 
+data class RestStop(
+    val id: String = "",
+    val orderIndex: Int,
+    val name: String,
+    val latitude: Double,
+    val longitude: Double,
+    val geofenceRadiusMeters: Int = 150,
+    val plannedArrivalOffsetMinutes: Int? = null,
+    val minStopDurationMinutes: Int = 15,
+    val facilities: List<String> = emptyList()
+)
+
+data class MotorRideDetail(
+    val id: String = "",
+    val eventId: String = "",
+    val maxRiders: Int,
+    val maxTotalPeople: Int,
+    val maxPillionPerBike: Int = 1,
+    val minGroupSizeToStart: Int = 2,
+    val minEngineCc: Int? = null,
+    val maxEngineCc: Int? = null,
+    val allowedBikeTypes: List<String> = emptyList(),
+    val paceLevel: String = "Relaxed",
+    val formationRule: String = "SingleFile",
+    val requireFullLicense: Boolean = true,
+    val requireHelmetIntercom: Boolean = false,
+    val safetyBriefingRequired: Boolean = true,
+    val rulesMarkdown: String = "",
+    val startLatitude: Double,
+    val startLongitude: Double,
+    val startLabel: String = "",
+    val endLatitude: Double,
+    val endLongitude: Double,
+    val endLabel: String = "",
+    val routePolyline: String? = null,
+    val totalDistanceKm: Double,
+    val estimatedDurationMinutes: Int,
+    val sessionStatus: String = "Scheduled",
+    val sessionStartedAt: String? = null,
+    val sessionCompletedAt: String? = null,
+    val restStops: List<RestStop> = emptyList()
+)
+
+data class CreateMotorRideDetail(
+    val maxRiders: Int,
+    val maxTotalPeople: Int,
+    val maxPillionPerBike: Int = 1,
+    val minGroupSizeToStart: Int = 2,
+    val minEngineCc: Int? = null,
+    val maxEngineCc: Int? = null,
+    val allowedBikeTypes: List<String> = emptyList(),
+    val paceLevel: String = "Relaxed",
+    val formationRule: String = "SingleFile",
+    val requireFullLicense: Boolean = true,
+    val requireHelmetIntercom: Boolean = false,
+    val safetyBriefingRequired: Boolean = true,
+    val rulesMarkdown: String = "",
+    val startLatitude: Double,
+    val startLongitude: Double,
+    val startLabel: String = "",
+    val endLatitude: Double,
+    val endLongitude: Double,
+    val endLabel: String = "",
+    val routePolyline: String? = null,
+    val totalDistanceKm: Double,
+    val estimatedDurationMinutes: Int,
+    val restStops: List<RestStop> = emptyList()
+)
+
+data class JoinMotorRideRequest(
+    val motorcycleBrand: String,
+    val motorcycleModel: String,
+    val engineCc: Int,
+    val bikeType: String,
+    val pillionCount: Int = 0,
+    val pillionNames: String? = null,
+    val experienceYears: Int = 0,
+    val hasIntercom: Boolean = false,
+    val emergencyContact: String? = null,
+    val medicalNotes: String? = null,
+    val gearConfirmed: Boolean = false,
+    val briefingAcknowledged: Boolean = false
+)
+
+data class MotorRideParticipantProfile(
+    val id: String,
+    val participantId: String,
+    val userId: String,
+    val fullName: String,
+    val motorcycleBrand: String,
+    val motorcycleModel: String,
+    val engineCc: Int,
+    val bikeType: String,
+    val pillionCount: Int,
+    val pillionNames: String? = null,
+    val experienceYears: Int = 0,
+    val hasIntercom: Boolean = false,
+    val gearConfirmed: Boolean = false,
+    val briefingAcknowledged: Boolean = false,
+    val lastLatitude: Double? = null,
+    val lastLongitude: Double? = null,
+    val lastLocationAt: String? = null,
+    val currentRestStopId: String? = null,
+    val hasReachedEnd: Boolean = false
+)
+
+data class MotorRideLiveParticipant(
+    val userId: String,
+    val fullName: String,
+    val avatarUrl: String? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val lastLocationAt: String? = null,
+    val currentRestStopId: String? = null,
+    val currentRestStopName: String? = null,
+    val hasReachedEnd: Boolean = false,
+    val engineCc: Int = 0,
+    val bikeType: String = ""
+)
+
+data class LiveStatus(
+    val eventId: String,
+    val sessionStatus: String,
+    val sessionStartedAt: String? = null,
+    val approvedRiderCount: Int = 0,
+    val atRestStopCount: Int = 0,
+    val completedCount: Int = 0,
+    val detail: MotorRideDetail,
+    val participants: List<MotorRideLiveParticipant> = emptyList()
+)
+
+data class UserRideBond(
+    val id: String,
+    val eventId: String,
+    val partnerUserId: String,
+    val partnerFullName: String,
+    val partnerAvatarUrl: String? = null,
+    val bondScore: Int,
+    val completedAt: String
+)
+
+data class CompletionSummary(
+    val eventId: String,
+    val eventTitle: String,
+    val totalDistanceKm: Double,
+    val durationMinutes: Int,
+    val earnedBadgeCodes: List<String> = emptyList(),
+    val newBonds: List<UserRideBond> = emptyList(),
+    val totalXpEarned: Int = 0
+)
+
 data class EventCategory(
     val id: String,
     val name: String,
@@ -443,6 +594,7 @@ data class Event(
     val level: String, // e.g., "Her Seviye", "Orta", "İleri"
     val status: String, // "Açık", "Dolu", "İptal"
     val sportDetails: SportDetails? = null,
+    val motorRideDetail: MotorRideDetail? = null,
     val participants: List<EventParticipantSummary> = emptyList(),
     val participantIds: List<String> = emptyList(), // User tracking
     val waitlistCount: Int = 0,

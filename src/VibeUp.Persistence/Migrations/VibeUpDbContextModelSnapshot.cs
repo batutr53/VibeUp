@@ -1069,6 +1069,371 @@ namespace VibeUp.Persistence.Migrations
                     b.ToTable("EventInvitations");
                 });
 
+            modelBuilder.Entity("VibeUp.Domain.Entities.EventMotorRideDetail", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AllowedBikeTypesJson")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("EndLabel")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<decimal>("EndLatitude")
+                        .HasPrecision(10, 6)
+                        .HasColumnType("numeric(10,6)");
+
+                    b.Property<decimal>("EndLongitude")
+                        .HasPrecision(10, 6)
+                        .HasColumnType("numeric(10,6)");
+
+                    b.Property<int>("EstimatedDurationMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("FormationRule")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<int?>("MaxEngineCc")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("MaxPillionPerBike")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("MaxRiders")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("MaxTotalPeople")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("MinEngineCc")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("MinGroupSizeToStart")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("PaceLevel")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<bool>("RequireFullLicense")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("RequireHelmetIntercom")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("RoutePolyline")
+                        .HasMaxLength(8000)
+                        .HasColumnType("character varying(8000)");
+
+                    b.Property<string>("RulesMarkdown")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<bool>("SafetyBriefingRequired")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("SessionCompletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("SessionStartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("SessionStatus")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("StartLabel")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<decimal>("StartLatitude")
+                        .HasPrecision(10, 6)
+                        .HasColumnType("numeric(10,6)");
+
+                    b.Property<decimal>("StartLongitude")
+                        .HasPrecision(10, 6)
+                        .HasColumnType("numeric(10,6)");
+
+                    b.Property<decimal>("TotalDistanceKm")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EventId")
+                        .IsUnique();
+
+                    b.ToTable("EventMotorRideDetails");
+                });
+
+            modelBuilder.Entity("VibeUp.Domain.Entities.EventMotorRideGeofenceEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<decimal>("Latitude")
+                        .HasPrecision(10, 6)
+                        .HasColumnType("numeric(10,6)");
+
+                    b.Property<decimal>("Longitude")
+                        .HasPrecision(10, 6)
+                        .HasColumnType("numeric(10,6)");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("RestStopId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EventId", "UserId", "EventType", "OccurredAt");
+
+                    b.ToTable("EventMotorRideGeofenceEvents");
+                });
+
+            modelBuilder.Entity("VibeUp.Domain.Entities.EventMotorRideLocationPing", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("AccuracyMeters")
+                        .HasPrecision(8, 2)
+                        .HasColumnType("numeric(8,2)");
+
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Latitude")
+                        .HasPrecision(10, 6)
+                        .HasColumnType("numeric(10,6)");
+
+                    b.Property<decimal>("Longitude")
+                        .HasPrecision(10, 6)
+                        .HasColumnType("numeric(10,6)");
+
+                    b.Property<DateTime>("RecordedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal?>("SpeedKmh")
+                        .HasPrecision(8, 2)
+                        .HasColumnType("numeric(8,2)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EventId", "UserId", "RecordedAt");
+
+                    b.ToTable("EventMotorRideLocationPings");
+                });
+
+            modelBuilder.Entity("VibeUp.Domain.Entities.EventMotorRideParticipantProfile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("BikeType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<bool>("BriefingAcknowledged")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("CurrentRestStopId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("EmergencyContact")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<int>("EngineCc")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("EventParticipantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("ExperienceYears")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("GearConfirmed")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("HasIntercom")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("HasReachedEnd")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal?>("LastLatitude")
+                        .HasPrecision(10, 6)
+                        .HasColumnType("numeric(10,6)");
+
+                    b.Property<DateTime?>("LastLocationAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal?>("LastLongitude")
+                        .HasPrecision(10, 6)
+                        .HasColumnType("numeric(10,6)");
+
+                    b.Property<string>("MedicalNotes")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("MotorcycleBrand")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("MotorcycleModel")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("PillionCount")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("PillionNames")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EventParticipantId")
+                        .IsUnique();
+
+                    b.ToTable("EventMotorRideParticipantProfiles");
+                });
+
+            modelBuilder.Entity("VibeUp.Domain.Entities.EventMotorRideRestStop", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FacilitiesJson")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<int>("GeofenceRadiusMeters")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal>("Latitude")
+                        .HasPrecision(10, 6)
+                        .HasColumnType("numeric(10,6)");
+
+                    b.Property<decimal>("Longitude")
+                        .HasPrecision(10, 6)
+                        .HasColumnType("numeric(10,6)");
+
+                    b.Property<int>("MinStopDurationMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("MotorRideDetailId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("OrderIndex")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("PlannedArrivalOffsetMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MotorRideDetailId", "OrderIndex")
+                        .IsUnique();
+
+                    b.ToTable("EventMotorRideRestStops");
+                });
+
             modelBuilder.Entity("VibeUp.Domain.Entities.EventParticipant", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3069,6 +3434,57 @@ namespace VibeUp.Persistence.Migrations
                     b.ToTable("UserGamificationStats");
                 });
 
+            modelBuilder.Entity("VibeUp.Domain.Entities.UserRideBond", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("BondScore")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CompletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserAId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserBId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserAId");
+
+                    b.HasIndex("UserBId");
+
+                    b.HasIndex("EventId", "UserAId", "UserBId")
+                        .IsUnique();
+
+                    b.ToTable("UserRideBonds");
+                });
+
             modelBuilder.Entity("VibeUp.Domain.Entities.UserSubscription", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3777,6 +4193,39 @@ namespace VibeUp.Persistence.Migrations
                     b.Navigation("InvitedUser");
                 });
 
+            modelBuilder.Entity("VibeUp.Domain.Entities.EventMotorRideDetail", b =>
+                {
+                    b.HasOne("VibeUp.Domain.Entities.Event", "Event")
+                        .WithOne("MotorRideDetail")
+                        .HasForeignKey("VibeUp.Domain.Entities.EventMotorRideDetail", "EventId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Event");
+                });
+
+            modelBuilder.Entity("VibeUp.Domain.Entities.EventMotorRideParticipantProfile", b =>
+                {
+                    b.HasOne("VibeUp.Domain.Entities.EventParticipant", "EventParticipant")
+                        .WithOne("MotorRideProfile")
+                        .HasForeignKey("VibeUp.Domain.Entities.EventMotorRideParticipantProfile", "EventParticipantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("EventParticipant");
+                });
+
+            modelBuilder.Entity("VibeUp.Domain.Entities.EventMotorRideRestStop", b =>
+                {
+                    b.HasOne("VibeUp.Domain.Entities.EventMotorRideDetail", "MotorRideDetail")
+                        .WithMany("RestStops")
+                        .HasForeignKey("MotorRideDetailId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("MotorRideDetail");
+                });
+
             modelBuilder.Entity("VibeUp.Domain.Entities.EventParticipant", b =>
                 {
                     b.HasOne("VibeUp.Domain.Entities.Event", "Event")
@@ -4317,6 +4766,33 @@ namespace VibeUp.Persistence.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("VibeUp.Domain.Entities.UserRideBond", b =>
+                {
+                    b.HasOne("VibeUp.Domain.Entities.Event", "Event")
+                        .WithMany()
+                        .HasForeignKey("EventId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("VibeUp.Domain.Entities.User", "UserA")
+                        .WithMany()
+                        .HasForeignKey("UserAId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("VibeUp.Domain.Entities.User", "UserB")
+                        .WithMany()
+                        .HasForeignKey("UserBId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Event");
+
+                    b.Navigation("UserA");
+
+                    b.Navigation("UserB");
+                });
+
             modelBuilder.Entity("VibeUp.Domain.Entities.UserSubscription", b =>
                 {
                     b.HasOne("VibeUp.Domain.Entities.SubscriptionPlan", "Plan")
@@ -4408,11 +4884,23 @@ namespace VibeUp.Persistence.Migrations
 
             modelBuilder.Entity("VibeUp.Domain.Entities.Event", b =>
                 {
+                    b.Navigation("MotorRideDetail");
+
                     b.Navigation("Participants");
 
                     b.Navigation("SportDetail");
 
                     b.Navigation("WaitlistEntries");
+                });
+
+            modelBuilder.Entity("VibeUp.Domain.Entities.EventMotorRideDetail", b =>
+                {
+                    b.Navigation("RestStops");
+                });
+
+            modelBuilder.Entity("VibeUp.Domain.Entities.EventParticipant", b =>
+                {
+                    b.Navigation("MotorRideProfile");
                 });
 
             modelBuilder.Entity("VibeUp.Domain.Entities.Post", b =>

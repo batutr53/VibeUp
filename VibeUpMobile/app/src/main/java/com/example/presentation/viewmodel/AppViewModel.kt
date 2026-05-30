@@ -375,11 +375,73 @@ class AppViewModel(
         }
     }
 
-    fun createNewEvent(event: Event, onResult: (Result<Event>) -> Unit) {
+    fun createNewEvent(event: Event, motorRideDetail: CreateMotorRideDetail? = null, onResult: (Result<Event>) -> Unit) {
         viewModelScope.launch {
-            val result = createEventUseCase(event)
+            val result = createEventUseCase(event, motorRideDetail)
             _lastPaywall.value = appRepository.lastPaywall
             onResult(result)
+        }
+    }
+
+    fun joinMotorRideProfile(eventId: String, request: JoinMotorRideRequest, onResult: (Result<MotorRideParticipantProfile>) -> Unit) {
+        viewModelScope.launch {
+            onResult(appRepository.joinMotorRideProfile(eventId, request))
+        }
+    }
+
+    fun startMotorRideBriefing(eventId: String, onResult: (Result<Unit>) -> Unit) {
+        viewModelScope.launch {
+            onResult(appRepository.startMotorRideBriefing(eventId))
+        }
+    }
+
+    fun startMotorRide(eventId: String, onResult: (Result<Unit>) -> Unit) {
+        viewModelScope.launch {
+            onResult(appRepository.startMotorRide(eventId))
+        }
+    }
+
+    fun completeMotorRide(eventId: String, force: Boolean = false, onResult: (Result<Unit>) -> Unit) {
+        viewModelScope.launch {
+            onResult(appRepository.completeMotorRide(eventId, force))
+        }
+    }
+
+    fun sendMotorRideLocationPing(
+        eventId: String,
+        latitude: Double,
+        longitude: Double,
+        speedKmh: Double? = null,
+        accuracyMeters: Double? = null,
+        onResult: (Result<Unit>) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            onResult(appRepository.sendMotorRideLocationPing(eventId, latitude, longitude, speedKmh, accuracyMeters))
+        }
+    }
+
+    fun sendMotorRideGeofenceEvent(
+        eventId: String,
+        eventType: String,
+        restStopId: String?,
+        latitude: Double,
+        longitude: Double,
+        onResult: (Result<Unit>) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            onResult(appRepository.sendMotorRideGeofenceEvent(eventId, eventType, restStopId, latitude, longitude))
+        }
+    }
+
+    fun getMotorRideLiveStatus(eventId: String, onResult: (Result<LiveStatus>) -> Unit) {
+        viewModelScope.launch {
+            onResult(appRepository.getMotorRideLiveStatus(eventId))
+        }
+    }
+
+    fun getMotorRideCompletionSummary(eventId: String, onResult: (Result<CompletionSummary>) -> Unit) {
+        viewModelScope.launch {
+            onResult(appRepository.getMotorRideCompletionSummary(eventId))
         }
     }
 

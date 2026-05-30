@@ -35,6 +35,7 @@ public sealed class CreateEventRequest
     public bool RequiresApproval { get; set; }
     public string Level { get; set; } = string.Empty;
     public CreateEventSportDetailsRequest? SportDetails { get; set; }
+    public CreateMotorRideDetailRequest? MotorRideDetails { get; set; }
 }
 
 public sealed class CreateEventSportDetailsRequest

@@ -20,7 +20,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\VibeUp.Api\VibeUp.Api.csproj" />
+    <ProjectReference Include="..\..\src\VibeUp.Application\VibeUp.Application.csproj" />
+    <ProjectReference Include="..\..\src\VibeUp.Persistence\VibeUp.Persistence.csproj" />
   </ItemGroup>
 
 </Project>

@@ -30,7 +30,15 @@ import com.example.presentation.components.CategoryIcon
 import com.example.presentation.components.RatingBadge
 import com.example.presentation.components.TrustScoreBadge
 import com.example.presentation.components.getCategoryColor
+import com.example.presentation.screens.motor_ride.MotorRideJoinSheet
 import com.example.presentation.viewmodel.AppViewModel
+import com.google.android.gms.maps.CameraUpdateFactory
+import com.google.android.gms.maps.model.LatLng
+import com.google.maps.android.compose.GoogleMap
+import com.google.maps.android.compose.MapUiSettings
+import com.google.maps.android.compose.Marker
+import com.google.maps.android.compose.MarkerState
+import com.google.maps.android.compose.rememberCameraPositionState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -43,7 +51,8 @@ fun EventDetailScreen(
     onNavigateToChat: (String) -> Unit,
     onShareEvent: (String) -> Unit = {},
     onReportEvent: (String) -> Unit = {},
-    onOpenPremium: () -> Unit = {}
+    onOpenPremium: () -> Unit = {},
+    onNavigateToMotorRideLive: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val appContainer = (context.applicationContext as VibeUpApp).container
@@ -75,6 +84,13 @@ fun EventDetailScreen(
     var aiPrompt by remember(eventId) { mutableStateOf("") }
     var aiResult by remember(eventId) { mutableStateOf<String?>(null) }
     var isGeneratingAi by remember(eventId) { mutableStateOf(false) }
+    var showMotorJoinSheet by remember(eventId) { mutableStateOf(false) }
+    var isMotorProfileSubmitting by remember(eventId) { mutableStateOf(false) }
+    var isMotorActionLoading by remember(eventId) { mutableStateOf(false) }
+    var motorProfileSaved by remember(eventId) { mutableStateOf(false) }
+    var completionSummary by remember(eventId) { mutableStateOf<com.example.domain.model.CompletionSummary?>(null) }
+    var isCompletionLoading by remember(eventId) { mutableStateOf(false) }
+    var showCompleteRideDialog by remember(eventId) { mutableStateOf(false) }
 
     LaunchedEffect(eventId, joinStatus) {
         isEventLoading = true
@@ -162,6 +178,34 @@ fun EventDetailScreen(
     }
 
     val themeColor = getCategoryColor(eventDetail.category)
+    val motorDetail = eventDetail.motorRideDetail
+    val isMotorEvent = motorDetail != null
+    val isLiveRide = motorDetail?.sessionStatus.equals("InProgress", ignoreCase = true) ||
+        motorDetail?.sessionStatus.equals("AtRestStop", ignoreCase = true) ||
+        motorDetail?.sessionStatus.equals("Briefing", ignoreCase = true)
+    val motorSessionStatus = motorDetail?.sessionStatus.orEmpty()
+    val canStartBriefing = isOrganizer && motorSessionStatus.equals("Scheduled", ignoreCase = true)
+    val canStartRide = isOrganizer && (
+        motorSessionStatus.equals("Scheduled", ignoreCase = true) ||
+            motorSessionStatus.equals("Briefing", ignoreCase = true)
+        )
+    val canCompleteRide = isOrganizer && (
+        motorSessionStatus.equals("InProgress", ignoreCase = true) ||
+            motorSessionStatus.equals("AtRestStop", ignoreCase = true)
+        )
+    val approvedParticipant = eventDetail.participants.any {
+        it.userId == currentUser?.id && it.status.equals("Approved", ignoreCase = true)
+    }
+
+    LaunchedEffect(eventId, motorDetail?.sessionStatus) {
+        if (motorDetail?.sessionStatus.equals("Completed", ignoreCase = true)) {
+            isCompletionLoading = true
+            viewModel.getMotorRideCompletionSummary(eventId) { result ->
+                isCompletionLoading = false
+                result.onSuccess { completionSummary = it }
+            }
+        }
+    }
 
     if (eventDetail.friendsGoing.friendsCount > 0) {
         LaunchedEffect(eventDetail.id, eventDetail.friendsGoing.friendsCount) {
@@ -525,6 +569,59 @@ fun EventDetailScreen(
                     style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f)
                 )
+
+                if (isMotorEvent && motorDetail != null) {
+                    Spacer(modifier = Modifier.height(24.dp))
+                    MotorRideEventSection(
+                        detail = motorDetail,
+                        isOrganizer = isOrganizer,
+                        isParticipant = isUserPart,
+                        approvedParticipant = approvedParticipant,
+                        isLiveRide = isLiveRide,
+                        canStartBriefing = canStartBriefing,
+                        canStartRide = canStartRide,
+                        canCompleteRide = canCompleteRide,
+                        motorProfileSaved = motorProfileSaved,
+                        isMotorActionLoading = isMotorActionLoading,
+                        onOpenJoinSheet = { showMotorJoinSheet = true },
+                        onStartBriefing = {
+                            isMotorActionLoading = true
+                            viewModel.startMotorRideBriefing(eventId) { result ->
+                                isMotorActionLoading = false
+                                result.onSuccess {
+                                    Toast.makeText(context, "Brifing başlatıldı!", Toast.LENGTH_SHORT).show()
+                                    scope.launch { event = viewModel.getEventDetail(eventId) }
+                                }.onFailure { error ->
+                                    Toast.makeText(context, error.message ?: "Brifing başlatılamadı.", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        },
+                        onStartRide = {
+                            isMotorActionLoading = true
+                            viewModel.startMotorRide(eventId) { result ->
+                                isMotorActionLoading = false
+                                result.onSuccess {
+                                    Toast.makeText(context, "Sürüş başlatıldı!", Toast.LENGTH_SHORT).show()
+                                    scope.launch {
+                                        event = viewModel.getEventDetail(eventId)
+                                    }
+                                }.onFailure { error ->
+                                    Toast.makeText(context, error.message ?: "Başlatılamadı.", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        },
+                        onCompleteRide = { showCompleteRideDialog = true },
+                        onOpenLive = { onNavigateToMotorRideLive(eventId) }
+                    )
+
+                    if (motorDetail.sessionStatus.equals("Completed", ignoreCase = true)) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        MotorRideCompletionCard(
+                            summary = completionSummary,
+                            isLoading = isCompletionLoading
+                        )
+                    }
+                }
 
                 // 3. Football Section (SportDetails match) - Display extra visual layout
                 if (eventDetail.category.lowercase() == "futbol" && eventDetail.sportDetails != null) {
@@ -1123,6 +1220,229 @@ fun EventDetailScreen(
                 }
 
                 Spacer(modifier = Modifier.height(24.dp))
+            }
+        }
+    }
+
+    if (showCompleteRideDialog) {
+        AlertDialog(
+            onDismissRequest = { showCompleteRideDialog = false },
+            title = { Text("Sürüşü Tamamla") },
+            text = {
+                Text("Sürüşü şimdi sonlandırmak istiyor musunuz? Henüz bitirmeyen sürücüler varsa zorla tamamlamayı seçebilirsiniz.")
+            },
+            confirmButton = {
+                Button(onClick = {
+                    isMotorActionLoading = true
+                    viewModel.completeMotorRide(eventId, force = false) { result ->
+                        isMotorActionLoading = false
+                        showCompleteRideDialog = false
+                        result.onSuccess {
+                            Toast.makeText(context, "Sürüş tamamlandı!", Toast.LENGTH_SHORT).show()
+                            scope.launch { event = viewModel.getEventDetail(eventId) }
+                        }.onFailure { error ->
+                            Toast.makeText(context, error.message ?: "Tamamlanamadı.", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }) {
+                    Text("Tamamla")
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        isMotorActionLoading = true
+                        viewModel.completeMotorRide(eventId, force = true) { result ->
+                            isMotorActionLoading = false
+                            showCompleteRideDialog = false
+                            result.onSuccess {
+                                Toast.makeText(context, "Sürüş zorla tamamlandı.", Toast.LENGTH_SHORT).show()
+                                scope.launch { event = viewModel.getEventDetail(eventId) }
+                            }.onFailure { error ->
+                                Toast.makeText(context, error.message ?: "Tamamlanamadı.", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }) {
+                        Text("Zorla")
+                    }
+                    OutlinedButton(onClick = { showCompleteRideDialog = false }) {
+                        Text("Vazgeç")
+                    }
+                }
+            }
+        )
+    }
+
+    if (showMotorJoinSheet && motorDetail != null) {
+        MotorRideJoinSheet(
+            detail = motorDetail,
+            isSubmitting = isMotorProfileSubmitting,
+            onDismiss = { showMotorJoinSheet = false },
+            onSubmit = { request ->
+                isMotorProfileSubmitting = true
+                viewModel.joinMotorRideProfile(eventId, request) { result ->
+                    isMotorProfileSubmitting = false
+                    result.onSuccess {
+                        motorProfileSaved = true
+                        showMotorJoinSheet = false
+                        Toast.makeText(context, "Motor profili kaydedildi.", Toast.LENGTH_SHORT).show()
+                    }.onFailure { error ->
+                        Toast.makeText(context, error.message ?: "Profil kaydedilemedi.", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun MotorRideCompletionCard(
+    summary: com.example.domain.model.CompletionSummary?,
+    isLoading: Boolean
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f)),
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Sürüş Tamamlandı", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary)
+            when {
+                isLoading -> CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                summary == null -> Text("Özet yüklenemedi.", style = MaterialTheme.typography.bodySmall)
+                else -> {
+                    Text("${String.format("%.1f", summary.totalDistanceKm)} km • ${summary.durationMinutes} dk • +${summary.totalXpEarned} XP")
+                    if (summary.earnedBadgeCodes.isNotEmpty()) {
+                        Text("Rozetler: ${summary.earnedBadgeCodes.joinToString()}", style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (summary.newBonds.isNotEmpty()) {
+                        Text(
+                            "Yeni birlikler: ${summary.newBonds.joinToString { it.partnerFullName }}",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MotorRideEventSection(
+    detail: com.example.domain.model.MotorRideDetail,
+    isOrganizer: Boolean,
+    isParticipant: Boolean,
+    approvedParticipant: Boolean,
+    isLiveRide: Boolean,
+    canStartBriefing: Boolean,
+    canStartRide: Boolean,
+    canCompleteRide: Boolean,
+    motorProfileSaved: Boolean,
+    isMotorActionLoading: Boolean,
+    onOpenJoinSheet: () -> Unit,
+    onStartBriefing: () -> Unit,
+    onStartRide: () -> Unit,
+    onCompleteRide: () -> Unit,
+    onOpenLive: () -> Unit
+) {
+    val cameraPositionState = rememberCameraPositionState()
+    LaunchedEffect(detail.startLatitude, detail.startLongitude) {
+        cameraPositionState.move(
+            CameraUpdateFactory.newLatLngZoom(LatLng(detail.startLatitude, detail.startLongitude), 10f)
+        )
+    }
+
+    Text(
+        text = "Motor Sürüşü",
+        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+        color = MaterialTheme.colorScheme.primary
+    )
+    Spacer(modifier = Modifier.height(10.dp))
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)),
+        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(180.dp)
+                    .clip(RoundedCornerShape(16.dp))
+            ) {
+                GoogleMap(
+                    modifier = Modifier.fillMaxSize(),
+                    cameraPositionState = cameraPositionState,
+                    uiSettings = MapUiSettings(zoomControlsEnabled = false, scrollGesturesEnabled = false, zoomGesturesEnabled = false)
+                ) {
+                    Marker(state = MarkerState(LatLng(detail.startLatitude, detail.startLongitude)), title = detail.startLabel)
+                    Marker(state = MarkerState(LatLng(detail.endLatitude, detail.endLongitude)), title = detail.endLabel)
+                    detail.restStops.forEach { stop ->
+                        Marker(state = MarkerState(LatLng(stop.latitude, stop.longitude)), title = stop.name)
+                    }
+                }
+            }
+            Text("${detail.startLabel} → ${detail.endLabel}", fontWeight = FontWeight.SemiBold)
+            Text("Durum: ${detail.sessionStatus}")
+            Text("${String.format("%.1f", detail.totalDistanceKm)} km • ~${detail.estimatedDurationMinutes} dk • ${detail.restStops.size} mola")
+            if (detail.minEngineCc != null || detail.maxEngineCc != null) {
+                Text("CC: ${detail.minEngineCc ?: "—"} – ${detail.maxEngineCc ?: "—"}")
+            }
+            if (detail.allowedBikeTypes.isNotEmpty()) {
+                Text("Motor tipleri: ${detail.allowedBikeTypes.joinToString()}")
+            }
+            if (detail.rulesMarkdown.isNotBlank()) {
+                Text("Kurallar", fontWeight = FontWeight.Bold)
+                Text(detail.rulesMarkdown, style = MaterialTheme.typography.bodySmall)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                if (isOrganizer && canStartBriefing) {
+                    OutlinedButton(
+                        onClick = onStartBriefing,
+                        enabled = !isMotorActionLoading,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Text(if (isMotorActionLoading) "..." else "Brifing Başlat")
+                    }
+                }
+                if (isOrganizer && canStartRide) {
+                    Button(
+                        onClick = onStartRide,
+                        enabled = !isMotorActionLoading,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Text(if (isMotorActionLoading) "..." else "Sürüşü Başlat")
+                    }
+                }
+                if (isOrganizer && canCompleteRide) {
+                    Button(
+                        onClick = onCompleteRide,
+                        enabled = !isMotorActionLoading,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary)
+                    ) {
+                        Text("Sürüşü Bitir")
+                    }
+                }
+                if (isLiveRide && (isParticipant || isOrganizer)) {
+                    Button(
+                        onClick = onOpenLive,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Icon(Icons.Default.Map, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Canlı Harita")
+                    }
+                }
+            }
+            if (isParticipant && approvedParticipant && !motorProfileSaved) {
+                OutlinedButton(onClick = onOpenJoinSheet, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                    Text("Motor Profilini Tamamla")
+                }
             }
         }
     }

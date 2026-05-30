@@ -39,6 +39,7 @@ public sealed class EventService : ServiceBase, IEventService
     private readonly IRepository<PremiumPurchase> _premiumPurchases;
     private readonly IValidator<CreateEventRequest> _createValidator;
     private readonly IValidator<UpdateEventRequest> _updateValidator;
+    private readonly IMotorRideService _motorRideService;
 
     public EventService(IRepository<Event> events, IRepository<Category> categories, IRepository<EventParticipant> participants, IRepository<EventWaitlistEntry> waitlistEntries, IRepository<EventInvitation> invitations,
         IRepository<EventSportDetail> sportDetails, IRepository<Notification> notifications, IRepository<Venue> venues,
@@ -46,7 +47,8 @@ public sealed class EventService : ServiceBase, IEventService
         IChatAutomationService chatAutomationService, INotificationSender notificationSender, IFileStorageService fileStorageService,
         IGamificationEventHandler gamificationEventHandler, IEntitlementService entitlementService, IEventBoostService eventBoostService,
         IRepository<PremiumPurchase> premiumPurchases,
-        IValidator<CreateEventRequest> createValidator, IValidator<UpdateEventRequest> updateValidator)
+        IValidator<CreateEventRequest> createValidator, IValidator<UpdateEventRequest> updateValidator,
+        IMotorRideService motorRideService)
     {
         _events = events;
         _categories = categories;
@@ -71,6 +73,7 @@ public sealed class EventService : ServiceBase, IEventService
         _premiumPurchases = premiumPurchases;
         _createValidator = createValidator;
         _updateValidator = updateValidator;
+        _motorRideService = motorRideService;
     }
 
     public async Task<PagedResult<EventListItemResponse>> GetEventsAsync(EventQueryRequest request, CancellationToken cancellationToken = default)
@@ -276,6 +279,11 @@ public sealed class EventService : ServiceBase, IEventService
                 SkillLevel = request.SportDetails.SkillLevel,
                 VenueId = request.SportDetails.VenueId
             }, cancellationToken);
+        }
+
+        if (request.MotorRideDetails is not null)
+        {
+            await _motorRideService.CreateDetailAsync(evt.Id, request.MotorRideDetails, cancellationToken);
         }
 
         var organizer = await _users.GetByIdAsync(userId, cancellationToken) ?? throw new NotFoundException("Kullanici bulunamadi.");
@@ -799,6 +807,7 @@ public sealed class EventService : ServiceBase, IEventService
         .Include(x => x.Category)
         .Include(x => x.OrganizerUser)
         .Include(x => x.SportDetail).ThenInclude(x => x!.Venue)
+        .Include(x => x.MotorRideDetail!).ThenInclude(x => x.RestStops)
         .Include(x => x.Participants).ThenInclude(x => x.User)
         .Include(x => x.WaitlistEntries);
 
@@ -845,6 +854,7 @@ public sealed class EventService : ServiceBase, IEventService
             VenueId = evt.SportDetail.VenueId,
             VenueName = evt.SportDetail.Venue?.Name
         },
+        MotorRideDetails = _motorRideService.TryMapDetail(evt),
         Participants = evt.Participants.Select(MapParticipant).ToList()
     };
 
