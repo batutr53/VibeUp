@@ -122,6 +122,9 @@ public interface IReviewService
 public interface IComplaintService
 {
     Task<ComplaintResponse> CreateAsync(CreateComplaintRequest request, CancellationToken cancellationToken = default);
+    Task<PagedResult<ComplaintResponse>> GetForAdminAsync(int page, int pageSize, string? status = null, string? targetType = null, CancellationToken cancellationToken = default);
+    Task<ComplaintResponse> GetByIdForAdminAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<ComplaintResponse> UpdateStatusForAdminAsync(Guid id, UpdateComplaintStatusRequest request, CancellationToken cancellationToken = default);
 }
 
 public interface INotificationService
@@ -180,9 +183,17 @@ public interface IAdminService
     Task<PagedResult<EventListItemResponse>> GetEventsAsync(int page, int pageSize, CancellationToken cancellationToken = default);
     Task<PagedResult<VenueListItemResponse>> GetVenuesAsync(int page, int pageSize, string? status = null, CancellationToken cancellationToken = default);
     Task<PagedResult<ReservationResponse>> GetReservationsAsync(int page, int pageSize, CancellationToken cancellationToken = default);
+    Task<PagedResult<AdminAuditLogResponse>> GetAuditLogsAsync(int page, int pageSize, string? action = null, string? targetType = null, CancellationToken cancellationToken = default);
     Task ApproveVenueAsync(Guid id, CancellationToken cancellationToken = default);
     Task RejectVenueAsync(Guid id, RejectVenueRequest request, CancellationToken cancellationToken = default);
     Task BlockUserAsync(Guid id, CancellationToken cancellationToken = default);
+    Task RemovePostAsync(Guid id, AdminModerationActionRequest request, CancellationToken cancellationToken = default);
+    Task RemovePostCommentAsync(Guid id, AdminModerationActionRequest request, CancellationToken cancellationToken = default);
+    Task RemoveChatMessageAsync(Guid id, AdminModerationActionRequest request, CancellationToken cancellationToken = default);
+    Task SuspendClubAsync(Guid id, AdminModerationActionRequest request, CancellationToken cancellationToken = default);
+    Task<PagedResult<AdminReviewResponse>> GetReviewsAsync(int page, int pageSize, string? targetType = null, Guid? targetId = null, CancellationToken cancellationToken = default);
+    Task RemoveReviewAsync(Guid id, AdminModerationActionRequest request, CancellationToken cancellationToken = default);
+    Task<PagedResult<AdminPostCommentResponse>> GetPostCommentsForAdminAsync(int page, int pageSize, CancellationToken cancellationToken = default);
 }
 
 public interface IChatService
@@ -294,8 +305,12 @@ public interface ISocialService
     Task<StoryResponse> ReactStoryAsync(Guid storyId, ReactStoryRequest request, CancellationToken cancellationToken = default);
     Task<ChatRoomDetailResponse> ReplyStoryAsync(Guid storyId, ReplyStoryRequest request, CancellationToken cancellationToken = default);
     Task<PagedResult<ClubResponse>> GetClubsAsync(int page, int pageSize, CancellationToken cancellationToken = default);
+    Task<ClubResponse> GetClubByIdAsync(Guid clubId, CancellationToken cancellationToken = default);
     Task<ClubResponse> CreateClubAsync(CreateClubRequest request, CancellationToken cancellationToken = default);
     Task<ClubResponse> FollowClubAsync(Guid clubId, CancellationToken cancellationToken = default);
     Task<ClubResponse> UnfollowClubAsync(Guid clubId, CancellationToken cancellationToken = default);
     Task<ClubResponse> RequestClubMembershipAsync(Guid clubId, CreateClubJoinRequest request, CancellationToken cancellationToken = default);
+    Task<IReadOnlyCollection<ClubJoinRequestResponse>> GetClubJoinRequestsAsync(Guid clubId, CancellationToken cancellationToken = default);
+    Task<ClubResponse> ApproveClubJoinRequestAsync(Guid clubId, Guid requestId, CancellationToken cancellationToken = default);
+    Task<ClubResponse> RejectClubJoinRequestAsync(Guid clubId, Guid requestId, CancellationToken cancellationToken = default);
 }

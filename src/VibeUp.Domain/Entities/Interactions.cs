@@ -45,6 +45,19 @@ public sealed class Complaint : AuditableEntity
     public ChatMessage? ChatMessage { get; set; }
 }
 
+public sealed class AdminAuditLog : AuditableEntity
+{
+    public Guid AdminUserId { get; set; }
+    public string Action { get; set; } = string.Empty;
+    public string TargetType { get; set; } = string.Empty;
+    public Guid? TargetId { get; set; }
+    public string Summary { get; set; } = string.Empty;
+    public string? Reason { get; set; }
+    public string? MetadataJson { get; set; }
+
+    public User AdminUser { get; set; } = null!;
+}
+
 public sealed class Notification : AuditableEntity
 {
     public Guid UserId { get; set; }

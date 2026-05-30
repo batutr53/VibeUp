@@ -45,6 +45,7 @@ signalr = "8.0.0"
 mapsCompose = "6.1.1"
 playServicesMaps = "19.2.0"
 firebaseMessaging = "24.1.2"
+mlkitBarcodeScanning = "17.3.0"
 
 [libraries]
 signalr = { group = "com.microsoft.signalr", name = "signalr", version.ref = "signalr" }
@@ -101,6 +102,7 @@ androidx-hilt-navigation-compose = { group = "androidx.hilt", name = "hilt-navig
 maps-compose = { group = "com.google.maps.android", name = "maps-compose", version.ref = "mapsCompose" }
 play-services-maps = { group = "com.google.android.gms", name = "play-services-maps", version.ref = "playServicesMaps" }
 firebase-messaging = { group = "com.google.firebase", name = "firebase-messaging", version.ref = "firebaseMessaging" }
+mlkit-barcode-scanning = { group = "com.google.mlkit", name = "barcode-scanning", version.ref = "mlkitBarcodeScanning" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

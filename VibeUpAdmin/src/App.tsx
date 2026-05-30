@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { ApiError, api, getStoredSession } from "./api";
-import type { AdminPage, AdminCategory, Club, EventItem, LoadState, PagedResponse, Post, PostComment, PostLikeUser, PremiumPurchase, PremiumSubscription, Reservation, Review, User, VenueItem } from "./types";
+import type { AdminPage, AdminCategory, AdminAuditLog, AdminPostComment, Club, Complaint, EventItem, LoadState, PagedResponse, Post, PostComment, PostLikeUser, PremiumPurchase, PremiumSubscription, Reservation, Review, User, VenueItem } from "./types";
 import { CategoryIcon } from "./CategoryIcon";
 import { categoryIconLabel, groupCategoryIcons } from "./categoryIcons";
 
@@ -33,17 +33,26 @@ function slugify(value: string) {
     .replace(/^-+|-+$/g, "");
 }
 
-const navItems: Array<{ key: AdminPage; label: string; description: string }> = [
-  { key: "dashboard", label: "Dashboard", description: "Genel durum" },
-  { key: "users", label: "Kullanıcılar", description: "Hesap yönetimi" },
-  { key: "venues", label: "Mekanlar", description: "Onay süreci" },
-  { key: "events", label: "Etkinlikler", description: "Etkinlik takibi" },
-  { key: "reservations", label: "Rezervasyonlar", description: "Ödeme ve durumlar" },
-  { key: "social", label: "Sosyal İçerik", description: "Post, görsel, yorum, beğeni" },
-  { key: "clubs", label: "Kulüpler", description: "Topluluk takibi" },
-  { key: "catalog", label: "Katalog", description: "Kategoriler ve türler" },
-  { key: "reviews", label: "Yorumlar", description: "Saha ve kullanıcı yorumları" },
-  { key: "premium", label: "Premium", description: "Abonelik ve satın almalar" }
+const navItems: Array<{ key: AdminPage; label: string; description: string; icon: string }> = [
+  { key: "dashboard", label: "Dashboard", description: "Genel durum", icon: "dashboard" },
+  { key: "users", label: "Kullanıcılar", description: "Hesap yönetimi", icon: "group" },
+  { key: "venues", label: "Mekanlar", description: "Onay süreci", icon: "storefront" },
+  { key: "events", label: "Etkinlikler", description: "Etkinlik takibi", icon: "event" },
+  { key: "reservations", label: "Rezervasyonlar", description: "Ödeme ve durumlar", icon: "calendar_month" },
+  { key: "social", label: "Sosyal İçerik", description: "Post ve moderasyon", icon: "forum" },
+  { key: "complaints", label: "Şikayetler", description: "Rapor inceleme", icon: "flag" },
+  { key: "audit", label: "Audit Log", description: "İşlem geçmişi", icon: "history" },
+  { key: "clubs", label: "Kulüpler", description: "Topluluk takibi", icon: "groups" },
+  { key: "catalog", label: "Katalog", description: "Kategoriler", icon: "category" },
+  { key: "reviews", label: "Yorumlar", description: "Değerlendirmeler", icon: "rate_review" },
+  { key: "premium", label: "Premium", description: "Abonelikler", icon: "workspace_premium" }
+];
+
+const navGroups: Array<{ title: string; keys: AdminPage[] }> = [
+  { title: "Genel", keys: ["dashboard"] },
+  { title: "Operasyon", keys: ["users", "venues", "events", "reservations"] },
+  { title: "Moderasyon", keys: ["social", "complaints", "audit", "clubs", "reviews"] },
+  { title: "Yönetim", keys: ["catalog", "premium"] }
 ];
 
 function getErrorMessage(error: unknown) {
@@ -102,11 +111,27 @@ function StatusPill({ value }: { value?: string | boolean | null }) {
 function EmptyState({ title, description }: { title: string; description: string }) {
   return (
     <div className="empty-state">
-      <div className="empty-icon">VU</div>
+      <div className="empty-icon" aria-hidden="true">
+        <span className="material-symbols-rounded">inbox</span>
+      </div>
       <h3>{title}</h3>
       <p>{description}</p>
     </div>
   );
+}
+
+function NavIcon({ name }: { name: string }) {
+  return <span className="material-symbols-rounded nav-icon" aria-hidden="true">{name}</span>;
+}
+
+function UserAvatar({ name }: { name: string }) {
+  const initials = name
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
+  return <span className="user-avatar">{initials || "A"}</span>;
 }
 
 function ErrorBanner({ message, onRetry }: { message: string; onRetry?: () => void }) {
@@ -175,12 +200,24 @@ function LoginView({ onAuthenticated }: { onAuthenticated: (user: User) => void 
 
   return (
     <main className="login-shell">
+      <section className="login-showcase" aria-hidden="true">
+        <div className="login-showcase-inner">
+          <span className="brand-mark lg">VU</span>
+          <h2>VibeUp Operasyon Merkezi</h2>
+          <p>Kullanıcıları, mekanları, etkinlikleri ve moderasyon süreçlerini tek panelden yönetin.</p>
+          <ul className="login-features">
+            <li><NavIcon name="verified_user" /> Rol tabanlı güvenli erişim</li>
+            <li><NavIcon name="bolt" /> Anlık moderasyon aksiyonları</li>
+            <li><NavIcon name="insights" /> Canlı operasyon metrikleri</li>
+          </ul>
+        </div>
+      </section>
       <section className="login-card">
         <div>
           <span className="brand-mark">VU</span>
           <p className="eyebrow">VibeUp Yönetim</p>
           <h1>Admin paneline giriş</h1>
-          <p className="muted">Kullanıcı, mekan, etkinlik ve rezervasyon süreçlerini tek yerden yönetin.</p>
+          <p className="muted">Devam etmek için admin hesabınızla oturum açın.</p>
         </div>
 
         {error ? <ErrorBanner message={error} /> : null}
@@ -213,6 +250,14 @@ function App() {
   const [user, setUser] = useState<User | null>(null);
   const [activePage, setActivePage] = useState<AdminPage>("dashboard");
   const [bootState, setBootState] = useState<LoadState>("loading");
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  const activeNav = useMemo(() => navItems.find((item) => item.key === activePage), [activePage]);
+
+  function navigate(page: AdminPage) {
+    setActivePage(page);
+    setSidebarOpen(false);
+  }
 
   useEffect(() => {
     const session = getStoredSession();
@@ -255,7 +300,13 @@ function App() {
   }
 
   return (
-    <div className="admin-layout">
+    <div className={`admin-layout ${sidebarOpen ? "sidebar-open" : ""}`}>
+      <button
+        type="button"
+        className="sidebar-backdrop"
+        aria-label="Menüyü kapat"
+        onClick={() => setSidebarOpen(false)}
+      />
       <aside className="sidebar">
         <div className="sidebar-brand">
           <span className="brand-mark">VU</span>
@@ -264,38 +315,74 @@ function App() {
             <small>Operasyon paneli</small>
           </div>
         </div>
-        <nav>
-          {navItems.map((item) => (
-            <button key={item.key} className={activePage === item.key ? "active" : ""} onClick={() => setActivePage(item.key)}>
-              <span>{item.label}</span>
-              <small>{item.description}</small>
-            </button>
+        <nav className="sidebar-nav">
+          {navGroups.map((group) => (
+            <div className="nav-group" key={group.title}>
+              <span className="nav-group-title">{group.title}</span>
+              {group.keys.map((key) => {
+                const item = navItems.find((nav) => nav.key === key);
+                if (!item) return null;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    className={`nav-item ${activePage === item.key ? "active" : ""}`}
+                    onClick={() => navigate(item.key)}
+                  >
+                    <NavIcon name={item.icon} />
+                    <span className="nav-copy">
+                      <span>{item.label}</span>
+                      <small>{item.description}</small>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           ))}
         </nav>
+        <div className="sidebar-footer">
+          <span className="api-badge">API · {api.baseUrl.replace(/^https?:\/\//, "")}</span>
+        </div>
       </aside>
 
       <div className="content-area">
         <header className="topbar">
-          <div>
-            <p className="eyebrow">Admin</p>
-            <h1>{navItems.find((item) => item.key === activePage)?.label}</h1>
+          <div className="topbar-start">
+            <button
+              type="button"
+              className="icon-button sidebar-toggle"
+              aria-label="Menüyü aç"
+              onClick={() => setSidebarOpen(true)}
+            >
+              <span className="material-symbols-rounded">menu</span>
+            </button>
+            <div>
+              <p className="eyebrow">{activeNav?.description ?? "Yönetim"}</p>
+              <h1>{activeNav?.label ?? "Dashboard"}</h1>
+            </div>
           </div>
           <div className="user-menu">
+            <UserAvatar name={user.fullName} />
             <div>
               <strong>{user.fullName}</strong>
               <small>{user.email}</small>
             </div>
-            <button onClick={logout}>Çıkış</button>
+            <button type="button" className="ghost-button" onClick={logout}>
+              <span className="material-symbols-rounded">logout</span>
+              Çıkış
+            </button>
           </div>
         </header>
 
         <section className="page-content">
-          {activePage === "dashboard" ? <Dashboard onNavigate={setActivePage} /> : null}
+          {activePage === "dashboard" ? <Dashboard onNavigate={navigate} /> : null}
           {activePage === "users" ? <UsersPage /> : null}
           {activePage === "venues" ? <VenuesPage /> : null}
           {activePage === "events" ? <EventsPage /> : null}
           {activePage === "reservations" ? <ReservationsPage /> : null}
           {activePage === "social" ? <SocialModerationPage /> : null}
+          {activePage === "complaints" ? <ComplaintsPage /> : null}
+          {activePage === "audit" ? <AuditLogPage /> : null}
           {activePage === "clubs" ? <ClubsPage /> : null}
           {activePage === "catalog" ? <CatalogPage /> : null}
           {activePage === "reviews" ? <ReviewsPage /> : null}
@@ -358,32 +445,71 @@ function Dashboard({ onNavigate }: { onNavigate: (page: AdminPage) => void }) {
   }
 
   const cards = [
-    { label: "Kullanıcı", value: stats.users, page: "users" as AdminPage },
-    { label: "Etkinlik", value: stats.events, page: "events" as AdminPage },
-    { label: "Mekan", value: stats.venues, page: "venues" as AdminPage },
-    { label: "Onay bekleyen mekan", value: stats.pendingVenues, page: "venues" as AdminPage },
-    { label: "Rezervasyon", value: stats.reservations, page: "reservations" as AdminPage },
-    { label: "Sosyal post", value: stats.posts, page: "social" as AdminPage },
-    { label: "Kulüp", value: stats.clubs, page: "clubs" as AdminPage }
+    { label: "Kullanıcı", value: stats.users, page: "users" as AdminPage, icon: "group", tone: "blue" },
+    { label: "Etkinlik", value: stats.events, page: "events" as AdminPage, icon: "event", tone: "violet" },
+    { label: "Mekan", value: stats.venues, page: "venues" as AdminPage, icon: "storefront", tone: "cyan" },
+    { label: "Onay bekleyen", value: stats.pendingVenues, page: "venues" as AdminPage, icon: "pending_actions", tone: "amber" },
+    { label: "Rezervasyon", value: stats.reservations, page: "reservations" as AdminPage, icon: "calendar_month", tone: "green" },
+    { label: "Sosyal post", value: stats.posts, page: "social" as AdminPage, icon: "forum", tone: "pink" },
+    { label: "Kulüp", value: stats.clubs, page: "clubs" as AdminPage, icon: "groups", tone: "indigo" }
   ];
 
   return (
-    <div className="dashboard-grid">
-      {cards.map((card) => (
-        <button className="stat-card" key={card.label} onClick={() => onNavigate(card.page)}>
-          <span>{card.label}</span>
-          <strong>{state === "loading" ? "..." : card.value.toLocaleString("tr-TR")}</strong>
+    <div className="dashboard-page">
+      <div className="welcome-banner">
+        <div>
+          <p className="eyebrow">Hoş geldiniz</p>
+          <h2>Operasyon özeti</h2>
+          <p className="muted">Platformdaki kritik metrikleri tek bakışta görün ve hızlı aksiyon alın.</p>
+        </div>
+        <button type="button" className="secondary-button" onClick={() => void load()}>
+          <span className="material-symbols-rounded">refresh</span>
+          Yenile
         </button>
-      ))}
-      <div className="panel wide">
-        <h2>Hızlı aksiyonlar</h2>
+      </div>
+      <div className="dashboard-grid">
+        {cards.map((card) => (
+          <button className={`stat-card tone-${card.tone}`} key={card.label} onClick={() => onNavigate(card.page)}>
+            <span className="stat-icon" aria-hidden="true">
+              <span className="material-symbols-rounded">{card.icon}</span>
+            </span>
+            <span className="stat-label">{card.label}</span>
+            <strong>{state === "loading" ? "—" : card.value.toLocaleString("tr-TR")}</strong>
+          </button>
+        ))}
+      </div>
+      <div className="panel wide quick-panel">
+        <div className="panel-header">
+          <div>
+            <h2>Hızlı aksiyonlar</h2>
+            <p>Sık kullanılan moderasyon ve operasyon adımları</p>
+          </div>
+        </div>
         <div className="quick-actions">
-          <button onClick={() => onNavigate("venues")}>Mekan başvurularını incele</button>
-          <button onClick={() => onNavigate("users")}>Kullanıcıları kontrol et</button>
-          <button onClick={() => onNavigate("social")}>Sosyal içerikleri denetle</button>
-          <button onClick={() => onNavigate("clubs")}>Kulüpleri incele</button>
-          <button onClick={() => onNavigate("catalog")}>Kategorileri yönet</button>
-          <button onClick={() => onNavigate("reservations")}>Rezervasyon durumlarına bak</button>
+          <button type="button" className="quick-action" onClick={() => onNavigate("venues")}>
+            <NavIcon name="storefront" />
+            Mekan başvuruları
+          </button>
+          <button type="button" className="quick-action" onClick={() => onNavigate("complaints")}>
+            <NavIcon name="flag" />
+            Şikayetleri incele
+          </button>
+          <button type="button" className="quick-action" onClick={() => onNavigate("social")}>
+            <NavIcon name="forum" />
+            Sosyal içerik
+          </button>
+          <button type="button" className="quick-action" onClick={() => onNavigate("users")}>
+            <NavIcon name="group" />
+            Kullanıcı yönetimi
+          </button>
+          <button type="button" className="quick-action" onClick={() => onNavigate("catalog")}>
+            <NavIcon name="category" />
+            Kategoriler
+          </button>
+          <button type="button" className="quick-action" onClick={() => onNavigate("premium")}>
+            <NavIcon name="workspace_premium" />
+            Premium planlar
+          </button>
         </div>
       </div>
     </div>
@@ -787,21 +913,276 @@ function ReservationsPage() {
   );
 }
 
+function ComplaintsPage() {
+  const [status, setStatus] = useState("");
+  const [targetType, setTargetType] = useState("");
+  const loader = useCallback((page: number) => api.complaints(page, pageSize, status || undefined, targetType || undefined), [status, targetType]);
+  const { page, setPage, state, error, data, reload } = usePagedData(loader, [status, targetType]);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [actionMessage, setActionMessage] = useState("");
+
+  useEffect(() => {
+    setPage(1);
+  }, [status, targetType, setPage]);
+
+  async function updateStatus(complaint: Complaint, nextStatus: string) {
+    setBusyId(complaint.id);
+    setActionMessage("");
+    try {
+      await api.updateComplaintStatus(complaint.id, nextStatus);
+      setActionMessage(`Şikayet ${nextStatus} olarak güncellendi.`);
+      reload();
+    } catch (err) {
+      setActionMessage(getErrorMessage(err));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function moderateTarget(complaint: Complaint) {
+    const reason = window.prompt("Moderasyon gerekçesi", complaint.reason || "Topluluk kuralları ihlali") ?? "";
+    if (reason === "") {
+      return;
+    }
+
+    setBusyId(complaint.id);
+    setActionMessage("");
+    try {
+      if (complaint.targetType === "Post" && complaint.postId) {
+        await api.removePost(complaint.postId, reason);
+      } else if (complaint.targetType === "Comment" && complaint.postCommentId) {
+        await api.removeComment(complaint.postCommentId, reason);
+      } else if (complaint.targetType === "Message" && complaint.chatMessageId) {
+        await api.removeMessage(complaint.chatMessageId, reason);
+      } else if (complaint.targetType === "Club" && complaint.clubId) {
+        await api.suspendClub(complaint.clubId, reason);
+      } else {
+        throw new ApiError("Bu hedef tipi için otomatik moderasyon aksiyonu yok.");
+      }
+
+      await api.updateComplaintStatus(complaint.id, "Resolved", "Moderasyon aksiyonu uygulandı.");
+      setActionMessage("Hedefe moderasyon aksiyonu uygulandı ve şikayet çözüldü.");
+      reload();
+    } catch (err) {
+      setActionMessage(getErrorMessage(err));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  return (
+    <Panel title="Şikayetler" subtitle="Kullanıcı raporlarını inceleyin, durumu güncelleyin ve desteklenen hedeflere moderasyon aksiyonu uygulayın.">
+      <div className="toolbar">
+        <label>
+          Durum
+          <select value={status} onChange={(event) => setStatus(event.target.value)}>
+            <option value="">Tümü</option>
+            <option value="Open">Açık</option>
+            <option value="InReview">İncelemede</option>
+            <option value="Resolved">Çözüldü</option>
+            <option value="Rejected">Reddedildi</option>
+          </select>
+        </label>
+        <label>
+          Hedef
+          <select value={targetType} onChange={(event) => setTargetType(event.target.value)}>
+            <option value="">Tümü</option>
+            <option value="User">Kullanıcı</option>
+            <option value="Post">Post</option>
+            <option value="Comment">Yorum</option>
+            <option value="Message">Mesaj</option>
+            <option value="Club">Kulüp</option>
+            <option value="Event">Etkinlik</option>
+            <option value="Venue">Mekan</option>
+          </select>
+        </label>
+      </div>
+      {actionMessage ? <div className="alert info">{actionMessage}</div> : null}
+      {state === "error" ? <ErrorBanner message={error} onRetry={reload} /> : null}
+      {state === "loading" ? <div className="table-skeleton">Şikayetler yükleniyor...</div> : null}
+      {state === "success" && data ? (
+        <>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Şikayet</th>
+                  <th>Hedef</th>
+                  <th>Açıklama</th>
+                  <th>Durum</th>
+                  <th>Aksiyon</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.items.map((complaint) => {
+                  const canModerate = Boolean(
+                    (complaint.targetType === "Post" && complaint.postId) ||
+                    (complaint.targetType === "Comment" && complaint.postCommentId) ||
+                    (complaint.targetType === "Message" && complaint.chatMessageId) ||
+                    (complaint.targetType === "Club" && complaint.clubId)
+                  );
+
+                  return (
+                    <tr key={complaint.id}>
+                      <td>
+                        <strong>{complaint.reporterFullName}</strong>
+                        <small>{formatDate(complaint.createdAt)} · {complaint.reason}</small>
+                      </td>
+                      <td>
+                        <StatusPill value={complaint.targetType} />
+                        <small>{complaint.targetSummary || "Hedef detayı yok"}</small>
+                      </td>
+                      <td>{complaint.description || "Açıklama yok"}</td>
+                      <td><StatusPill value={complaint.status} /></td>
+                      <td>
+                        <div className="inline-actions">
+                          <button disabled={busyId === complaint.id || complaint.status === "InReview"} onClick={() => updateStatus(complaint, "InReview")}>
+                            İncele
+                          </button>
+                          <button disabled={busyId === complaint.id || !canModerate || complaint.status === "Resolved"} onClick={() => moderateTarget(complaint)}>
+                            Hedefi kaldır
+                          </button>
+                          <button className="danger-button" disabled={busyId === complaint.id || complaint.status === "Rejected"} onClick={() => updateStatus(complaint, "Rejected")}>
+                            Reddet
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {data.items.length === 0 ? <EmptyState title="Şikayet yok" description="Seçili filtrede gösterilecek rapor bulunamadı." /> : null}
+          <Pagination page={page} totalPages={data.totalPages} totalCount={data.totalCount} onPageChange={setPage} />
+        </>
+      ) : null}
+    </Panel>
+  );
+}
+
+function AuditLogPage() {
+  const [action, setAction] = useState("");
+  const [targetType, setTargetType] = useState("");
+  const loader = useCallback((page: number) => api.auditLogs(page, pageSize, action || undefined, targetType || undefined), [action, targetType]);
+  const { page, setPage, state, error, data, reload } = usePagedData<AdminAuditLog>(loader, [action, targetType]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [action, targetType, setPage]);
+
+  return (
+    <Panel title="Audit Log" subtitle="Admin ve moderasyon işlemlerini zaman, hedef ve gerekçeyle takip edin.">
+      <div className="toolbar">
+        <label>
+          Aksiyon
+          <select value={action} onChange={(event) => setAction(event.target.value)}>
+            <option value="">Tümü</option>
+            <option value="ComplaintStatusUpdated">Şikayet durumu</option>
+            <option value="PostRemoved">Post kaldırıldı</option>
+            <option value="CommentRemoved">Yorum kaldırıldı</option>
+            <option value="MessageRemoved">Mesaj kaldırıldı</option>
+            <option value="ClubSuspended">Kulüp kapatıldı</option>
+            <option value="VenueApproved">Mekan onaylandı</option>
+            <option value="VenueRejected">Mekan reddedildi</option>
+            <option value="UserBlocked">Kullanıcı bloklandı</option>
+          </select>
+        </label>
+        <label>
+          Hedef
+          <select value={targetType} onChange={(event) => setTargetType(event.target.value)}>
+            <option value="">Tümü</option>
+            <option value="Complaint">Şikayet</option>
+            <option value="Post">Post</option>
+            <option value="Comment">Yorum</option>
+            <option value="Message">Mesaj</option>
+            <option value="Club">Kulüp</option>
+            <option value="Venue">Mekan</option>
+            <option value="User">Kullanıcı</option>
+          </select>
+        </label>
+      </div>
+      {state === "error" ? <ErrorBanner message={error} onRetry={reload} /> : null}
+      {state === "loading" ? <div className="table-skeleton">Audit kayıtları yükleniyor...</div> : null}
+      {state === "success" && data ? (
+        <>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Zaman</th>
+                  <th>Admin</th>
+                  <th>Aksiyon</th>
+                  <th>Hedef</th>
+                  <th>Özet</th>
+                  <th>Gerekçe</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.items.map((item) => (
+                  <tr key={item.id}>
+                    <td>{formatDate(item.createdAt)}</td>
+                    <td>
+                      <strong>{item.adminFullName}</strong>
+                      <small>{item.adminUserId}</small>
+                    </td>
+                    <td><StatusPill value={item.action} /></td>
+                    <td>
+                      {item.targetType}
+                      <small>{item.targetId ?? "Hedef yok"}</small>
+                    </td>
+                    <td>{item.summary}</td>
+                    <td>{item.reason || "-"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {data.items.length === 0 ? <EmptyState title="Audit kaydı yok" description="Seçili filtrede gösterilecek işlem geçmişi bulunamadı." /> : null}
+          <Pagination page={page} totalPages={data.totalPages} totalCount={data.totalCount} onPageChange={setPage} />
+        </>
+      ) : null}
+    </Panel>
+  );
+}
+
 function SocialModerationPage() {
   const [scope, setScope] = useState("all");
   const loader = useCallback((page: number) => api.socialFeed(page, pageSize, scope), [scope]);
   const { page, setPage, state, error, data, reload } = usePagedData(loader, [scope]);
   const [selectedPost, setSelectedPost] = useState<Post | null>(null);
+  const [actionMessage, setActionMessage] = useState("");
+  const [busyPostId, setBusyPostId] = useState<string | null>(null);
 
   useEffect(() => {
     setPage(1);
   }, [scope, setPage]);
 
+  async function removePost(post: Post) {
+    const reason = window.prompt("Kaldırma gerekçesi (opsiyonel):", "Topluluk kuralları ihlali") ?? "";
+    if (!window.confirm(`${post.authorFullName} adlı kullanıcının gönderisi kaldırılsın mı?`)) {
+      return;
+    }
+
+    setBusyPostId(post.id);
+    setActionMessage("");
+    try {
+      await api.removePost(post.id, reason);
+      setActionMessage("Gönderi kaldırıldı.");
+      if (selectedPost?.id === post.id) {
+        setSelectedPost(null);
+      }
+      reload();
+    } catch (err) {
+      setActionMessage(getErrorMessage(err));
+    } finally {
+      setBusyPostId(null);
+    }
+  }
+
   return (
     <Panel title="Sosyal İçerik" subtitle="Postları, medya/görselleri, yorumları ve beğenileri tek ekrandan inceleyin.">
-      <div className="alert warning">
-        <span>Backend şu an post/görsel/yorum silme veya kulüp kapatma için admin endpoint sunmuyor. Riskli içerikte mevcut müdahale: kullanıcıyı Kullanıcılar ekranından bloklamak.</span>
-      </div>
+      {actionMessage ? <div className="alert info">{actionMessage}</div> : null}
       <div className="toolbar">
         <label>
           Feed kapsamı
@@ -846,7 +1227,9 @@ function SocialModerationPage() {
                 </div>
                 <div className="actions">
                   <button onClick={() => setSelectedPost(post)}>Yorum ve beğenileri aç</button>
-                  <button className="danger-button" disabled title="Backend admin silme endpointi gerekli">İçeriği kaldır</button>
+                  <button className="danger-button" disabled={busyPostId === post.id} onClick={() => removePost(post)}>
+                    {busyPostId === post.id ? "Kaldırılıyor..." : "İçeriği kaldır"}
+                  </button>
                 </div>
               </article>
             ))}
@@ -855,16 +1238,17 @@ function SocialModerationPage() {
           <Pagination page={page} totalPages={data.totalPages} totalCount={data.totalCount} onPageChange={setPage} />
         </>
       ) : null}
-      {selectedPost ? <PostDetailModal post={selectedPost} onClose={() => setSelectedPost(null)} /> : null}
+      {selectedPost ? <PostDetailModal post={selectedPost} onClose={() => setSelectedPost(null)} onCommentRemoved={reload} /> : null}
     </Panel>
   );
 }
 
-function PostDetailModal({ post, onClose }: { post: Post; onClose: () => void }) {
+function PostDetailModal({ post, onClose, onCommentRemoved }: { post: Post; onClose: () => void; onCommentRemoved?: () => void }) {
   const [comments, setComments] = useState<PostComment[]>([]);
   const [likes, setLikes] = useState<PostLikeUser[]>([]);
   const [state, setState] = useState<LoadState>("loading");
   const [error, setError] = useState("");
+  const [busyCommentId, setBusyCommentId] = useState<string | null>(null);
 
   useEffect(() => {
     setState("loading");
@@ -880,6 +1264,24 @@ function PostDetailModal({ post, onClose }: { post: Post; onClose: () => void })
         setState("error");
       });
   }, [post.id]);
+
+  async function removeComment(comment: PostComment) {
+    const reason = window.prompt("Kaldırma gerekçesi (opsiyonel):", "Topluluk kuralları ihlali") ?? "";
+    if (!window.confirm(`${comment.fullName} adlı kullanıcının yorumu kaldırılsın mı?`)) {
+      return;
+    }
+
+    setBusyCommentId(comment.id);
+    try {
+      await api.removeComment(comment.id, reason);
+      setComments((current) => current.filter((item) => item.id !== comment.id));
+      onCommentRemoved?.();
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setBusyCommentId(null);
+    }
+  }
 
   return (
     <div className="modal-backdrop" role="presentation">
@@ -900,7 +1302,12 @@ function PostDetailModal({ post, onClose }: { post: Post; onClose: () => void })
               {comments.length === 0 ? <p className="muted">Yorum yok.</p> : null}
               {comments.map((comment) => (
                 <div className="detail-item" key={comment.id}>
-                  <strong>{comment.fullName}</strong>
+                  <div className="card-title-row">
+                    <strong>{comment.fullName}</strong>
+                    <button className="danger-button" disabled={busyCommentId === comment.id} onClick={() => removeComment(comment)}>
+                      {busyCommentId === comment.id ? "..." : "Kaldır"}
+                    </button>
+                  </div>
                   <p>{comment.text}</p>
                   <small>{formatDate(comment.createdAt)}</small>
                 </div>
@@ -926,12 +1333,31 @@ function PostDetailModal({ post, onClose }: { post: Post; onClose: () => void })
 function ClubsPage() {
   const loader = useCallback((page: number) => api.clubs(page, pageSize), []);
   const { page, setPage, state, error, data, reload } = usePagedData(loader);
+  const [actionMessage, setActionMessage] = useState("");
+  const [busyClubId, setBusyClubId] = useState<string | null>(null);
+
+  async function suspendClub(club: Club) {
+    const reason = window.prompt("Kapatma gerekçesi (opsiyonel):", "Topluluk kuralları ihlali") ?? "";
+    if (!window.confirm(`"${club.name}" kulübü kapatılsın mı?`)) {
+      return;
+    }
+
+    setBusyClubId(club.id);
+    setActionMessage("");
+    try {
+      await api.suspendClub(club.id, reason);
+      setActionMessage(`"${club.name}" kapatıldı.`);
+      reload();
+    } catch (err) {
+      setActionMessage(getErrorMessage(err));
+    } finally {
+      setBusyClubId(null);
+    }
+  }
 
   return (
     <Panel title="Kulüpler" subtitle="Kulüp kartlarını, sahiplerini, takipçi/üye sayılarını ve görsellerini inceleyin.">
-      <div className="alert warning">
-        <span>Kulüp kapatma, sahip değiştirme veya üyelik yönetimi için backend admin endpointi bulunmuyor; bu ekran şu an izleme ve kanıt toplama amaçlıdır.</span>
-      </div>
+      {actionMessage ? <div className="alert info">{actionMessage}</div> : null}
       {state === "error" ? <ErrorBanner message={error} onRetry={reload} /> : null}
       {state === "loading" ? <div className="table-skeleton">Kulüpler yükleniyor...</div> : null}
       {state === "success" && data ? (
@@ -952,7 +1378,9 @@ function ClubsPage() {
                     <span>{club.chatRoomId ? "Chat var" : "Chat yok"}</span>
                   </div>
                   <small>Owner: {club.ownerUserId}</small>
-                  <button className="danger-button" disabled title="Backend admin kulüp kapatma endpointi gerekli">Kulübü kapat</button>
+                  <button className="danger-button" disabled={busyClubId === club.id} onClick={() => suspendClub(club)}>
+                    {busyClubId === club.id ? "Kapatılıyor..." : "Kulübü kapat"}
+                  </button>
                 </div>
               </article>
             ))}
@@ -1266,65 +1694,235 @@ function CategoryFormModal({
 }
 
 function ReviewsPage() {
+  const [tab, setTab] = useState<"ratings" | "post-comments">("ratings");
+  const [mode, setMode] = useState<"all" | "target">("all");
   const [targetType, setTargetType] = useState<"venue" | "user">("venue");
   const [targetId, setTargetId] = useState("");
+  const [targetApplied, setTargetApplied] = useState(false);
+  const [page, setPage] = useState(1);
   const [reviews, setReviews] = useState<Review[]>([]);
-  const [state, setState] = useState<LoadState>("idle");
+  const [postComments, setPostComments] = useState<AdminPostComment[]>([]);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
+  const [state, setState] = useState<LoadState>("loading");
   const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [busyReviewId, setBusyReviewId] = useState<string | null>(null);
+  const [busyCommentId, setBusyCommentId] = useState<string | null>(null);
 
-  async function loadReviews(event: FormEvent) {
-    event.preventDefault();
-    if (!targetId.trim()) {
-      return;
-    }
-
+  const loadReviews = useCallback(async () => {
     setState("loading");
     setError("");
     try {
-      const result = targetType === "venue" ? await api.venueReviews(targetId.trim()) : await api.userReviews(targetId.trim());
-      setReviews(result);
+      if (tab === "post-comments") {
+        const result = await api.adminPostComments(page, pageSize);
+        setPostComments(result.items ?? []);
+        setReviews([]);
+        setTotalPages(result.totalPages);
+        setTotalCount(result.totalCount);
+        setState("success");
+        return;
+      }
+
+      if (mode === "target" && !targetApplied) {
+        setReviews([]);
+        setPostComments([]);
+        setTotalPages(1);
+        setTotalCount(0);
+        setState("success");
+        return;
+      }
+
+      if (mode === "target" && !targetId.trim()) {
+        setReviews([]);
+        setPostComments([]);
+        setTotalPages(1);
+        setTotalCount(0);
+        setState("success");
+        return;
+      }
+
+      const result = mode === "all" || !targetApplied
+        ? await api.adminReviews(page, pageSize)
+        : await api.adminReviews(page, pageSize, targetType, targetId.trim());
+      setReviews(result.items ?? []);
+      setPostComments([]);
+      setTotalPages(result.totalPages);
+      setTotalCount(result.totalCount);
       setState("success");
     } catch (err) {
       setError(getErrorMessage(err));
       setState("error");
     }
+  }, [mode, page, tab, targetApplied, targetId, targetType]);
+
+  useEffect(() => {
+    void loadReviews();
+  }, [loadReviews]);
+
+  useEffect(() => {
+    setPage(1);
+    setMessage("");
+    setError("");
+    if (tab === "post-comments") {
+      setMode("all");
+      setTargetApplied(false);
+    }
+  }, [tab]);
+
+  async function handleSearch(event: FormEvent) {
+    event.preventDefault();
+    setPage(1);
+    setMode("target");
+    setTargetApplied(true);
+  }
+
+  async function removeReview(review: Review) {
+    const reason = window.prompt("Kaldırma gerekçesi (opsiyonel):", "Uygunsuz değerlendirme") ?? "";
+    if (!window.confirm(`${review.reviewerName} adlı kullanıcının yorumu kaldırılsın mı?`)) {
+      return;
+    }
+
+    setBusyReviewId(review.id);
+    setMessage("");
+    try {
+      await api.removeReview(review.id, reason);
+      setMessage("Değerlendirme kaldırıldı.");
+      await loadReviews();
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setBusyReviewId(null);
+    }
+  }
+
+  async function removePostComment(comment: AdminPostComment) {
+    const reason = window.prompt("Kaldırma gerekçesi (opsiyonel):", "Topluluk kuralları ihlali") ?? "";
+    if (!window.confirm(`${comment.fullName} adlı kullanıcının post yorumu kaldırılsın mı?`)) {
+      return;
+    }
+
+    setBusyCommentId(comment.id);
+    setMessage("");
+    try {
+      await api.removeComment(comment.id, reason);
+      setMessage("Post yorumu kaldırıldı.");
+      await loadReviews();
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setBusyCommentId(null);
+    }
   }
 
   return (
-    <Panel title="Yorumlar ve Değerlendirmeler" subtitle="Saha/mekan veya kullanıcı ID'si ile yorumları görüntüleyin.">
-      <div className="alert warning">
-        <span>Backend genel yorum listesi veya yorum silme endpointi sunmuyor. Bu nedenle ID bazlı görüntüleme yapılır; silme için backend admin endpointi gerekir.</span>
-      </div>
-      <form className="toolbar" onSubmit={loadReviews}>
+    <Panel title="Yorumlar" subtitle="Mekan/kullanıcı değerlendirmeleri ile sosyal post yorumlarını buradan yönetin.">
+      {message ? <div className="alert info">{message}</div> : null}
+      <div className="toolbar">
         <label>
-          Hedef
-          <select value={targetType} onChange={(event) => setTargetType(event.target.value as "venue" | "user")}>
-            <option value="venue">Saha/Mekan</option>
-            <option value="user">Kullanıcı</option>
+          İçerik türü
+          <select value={tab} onChange={(event) => setTab(event.target.value as "ratings" | "post-comments")}>
+            <option value="ratings">Değerlendirmeler (puan + yorum)</option>
+            <option value="post-comments">Post yorumları</option>
           </select>
         </label>
-        <label className="grow">
-          {targetType === "venue" ? "Mekan ID" : "Kullanıcı ID"}
-          <input value={targetId} onChange={(event) => setTargetId(event.target.value)} placeholder="UUID girin" />
-        </label>
-        <button className="primary-button">Yorumları getir</button>
-      </form>
-      {state === "error" ? <ErrorBanner message={error} /> : null}
+        {tab === "ratings" ? (
+          <label>
+            Görünüm
+            <select
+              value={mode}
+              onChange={(event) => {
+                const nextMode = event.target.value as "all" | "target";
+                setMode(nextMode);
+                setPage(1);
+                setTargetApplied(false);
+              }}
+            >
+              <option value="all">Tüm değerlendirmeler</option>
+              <option value="target">Hedef ID ile filtrele</option>
+            </select>
+          </label>
+        ) : null}
+      </div>
+      {tab === "ratings" && mode === "target" ? (
+        <form className="toolbar" onSubmit={handleSearch}>
+          <label>
+            Hedef
+            <select value={targetType} onChange={(event) => setTargetType(event.target.value as "venue" | "user")}>
+              <option value="venue">Saha/Mekan</option>
+              <option value="user">Kullanıcı</option>
+            </select>
+          </label>
+          <label className="grow">
+            {targetType === "venue" ? "Mekan ID" : "Kullanıcı ID"}
+            <input value={targetId} onChange={(event) => setTargetId(event.target.value)} placeholder="UUID girin" />
+          </label>
+          <button className="primary-button" type="submit">Filtrele</button>
+        </form>
+      ) : null}
+      {tab === "ratings" && mode === "target" && !targetApplied ? (
+        <div className="alert info">Filtre uygulamak için hedef ID girip Filtrele butonuna basın.</div>
+      ) : null}
+      {state === "error" ? <ErrorBanner message={error} onRetry={loadReviews} /> : null}
       {state === "loading" ? <div className="table-skeleton">Yorumlar yükleniyor...</div> : null}
-      {state === "success" ? (
-        <div className="cards-grid">
-          {reviews.map((review) => (
-            <article className="detail-item review-card" key={review.id}>
-              <div className="card-title-row">
-                <strong>{review.reviewerName}</strong>
-                <StatusPill value={`${review.rating}/5`} />
-              </div>
-              <p>{review.comment}</p>
-              <small>{formatDate(review.createdAt)} · Reviewer: {review.reviewerUserId}</small>
-            </article>
-          ))}
-          {reviews.length === 0 ? <EmptyState title="Yorum yok" description="Bu hedef için yorum bulunamadı." /> : null}
-        </div>
+      {state === "success" && tab === "ratings" ? (
+        <>
+          <div className="cards-grid">
+            {reviews.map((review) => (
+              <article className="detail-item review-card" key={review.id}>
+                <div className="card-title-row">
+                  <strong>{review.reviewerName}</strong>
+                  <StatusPill value={`${review.rating}/5`} />
+                </div>
+                <p>{review.comment}</p>
+                <small>
+                  {formatDate(review.createdAt)}
+                  {review.venueName ? ` · Mekan: ${review.venueName}` : review.reviewedUserName ? ` · Kullanıcı: ${review.reviewedUserName}` : review.eventTitle ? ` · Etkinlik: ${review.eventTitle}` : ""}
+                </small>
+                <div className="actions-row">
+                  <button className="danger-button" disabled={busyReviewId === review.id} onClick={() => removeReview(review)}>
+                    {busyReviewId === review.id ? "Kaldırılıyor..." : "Değerlendirmeyi kaldır"}
+                  </button>
+                </div>
+              </article>
+            ))}
+            {reviews.length === 0 && !(mode === "target" && !targetApplied) ? (
+              <EmptyState title="Değerlendirme yok" description="Henüz mekan, kullanıcı veya etkinlik değerlendirmesi bulunmuyor." />
+            ) : null}
+          </div>
+          {reviews.length > 0 || mode === "all" || targetApplied ? (
+            <Pagination page={page} totalPages={totalPages} totalCount={totalCount} onPageChange={setPage} />
+          ) : null}
+        </>
+      ) : null}
+      {state === "success" && tab === "post-comments" ? (
+        <>
+          <div className="cards-grid">
+            {postComments.map((comment) => (
+              <article className="detail-item review-card" key={comment.id}>
+                <div className="card-title-row">
+                  <strong>{comment.fullName}</strong>
+                  <StatusPill value="Post yorumu" />
+                </div>
+                <p>{comment.text}</p>
+                <small>
+                  {formatDate(comment.createdAt)}
+                  {comment.postAuthorName ? ` · Gönderi sahibi: ${comment.postAuthorName}` : ""}
+                  {comment.postTextPreview ? ` · "${comment.postTextPreview}"` : ""}
+                </small>
+                <div className="actions-row">
+                  <button className="danger-button" disabled={busyCommentId === comment.id} onClick={() => removePostComment(comment)}>
+                    {busyCommentId === comment.id ? "Kaldırılıyor..." : "Yorumu kaldır"}
+                  </button>
+                </div>
+              </article>
+            ))}
+            {postComments.length === 0 ? (
+              <EmptyState title="Post yorumu yok" description="Sosyal gönderilere yapılmış yorum bulunmuyor." />
+            ) : null}
+          </div>
+          <Pagination page={page} totalPages={totalPages} totalCount={totalCount} onPageChange={setPage} />
+        </>
       ) : null}
     </Panel>
   );

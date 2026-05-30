@@ -809,7 +809,9 @@ public sealed class EventService : ServiceBase, IEventService
         FullName = participant.User.FullName,
         AvatarUrl = participant.User.AvatarUrl,
         Status = participant.Status.ToString(),
-        JoinedAt = participant.JoinedAt
+    JoinedAt = participant.JoinedAt,
+    CheckedInAt = participant.CheckedInAt,
+    IsCheckedIn = participant.CheckedInAt.HasValue
     };
 
     private EventDetailResponse MapEventDetail(Event evt) => new()

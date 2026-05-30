@@ -57,6 +57,16 @@ public sealed class PremiumController : BaseApiController
     }
 
     [Authorize]
+    [HttpPost("checkout")]
+    public async Task<ActionResult<ApiResponse<PremiumCheckoutResponse>>> CreateCheckout([FromBody] CreatePremiumCheckoutRequest request, CancellationToken cancellationToken)
+        => OkResponse(await _premiumFacade.CreateCheckoutAsync(request, cancellationToken), "Checkout oturumu olusturuldu");
+
+    [Authorize]
+    [HttpPost("checkout/complete")]
+    public async Task<ActionResult<ApiResponse<PremiumCheckoutResponse>>> CompleteCheckout([FromBody] CompletePremiumCheckoutRequest request, CancellationToken cancellationToken)
+        => OkResponse(await _premiumFacade.CompleteCheckoutAsync(request, cancellationToken), "Odeme tamamlandi");
+
+    [Authorize]
     [HttpPost("mock/subscribe")]
     public async Task<ActionResult<ApiResponse<object?>>> MockSubscribe([FromBody] MockSubscribeRequest request, CancellationToken cancellationToken)
     {

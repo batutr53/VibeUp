@@ -1,7 +1,9 @@
 import type {
   ApiResponse,
+  AdminAuditLog,
   AuthResponse,
   Club,
+  Complaint,
   EventItem,
   PagedResponse,
   Post,
@@ -15,7 +17,8 @@ import type {
   VenueItem,
   AdminCategory,
   CreateCategoryPayload,
-  UpdateCategoryPayload
+  UpdateCategoryPayload,
+  AdminPostComment
 } from "./types";
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? "http://localhost:5023").replace(/\/$/, "");
@@ -248,6 +251,35 @@ export const api = {
   postLikes: (postId: string, page = 1, pageSize = 50) =>
     request<PagedResponse<PostLikeUser>>(withPagination(`/api/social/posts/${postId}/likes`, page, pageSize)),
   clubs: (page: number, pageSize: number) => request<PagedResponse<Club>>(withPagination("/api/social/clubs", page, pageSize)),
+  complaints: (page: number, pageSize: number, status?: string, targetType?: string) =>
+    request<PagedResponse<Complaint>>(withPagination("/api/admin/complaints", page, pageSize, { status, targetType })),
+  updateComplaintStatus: (id: string, status: string, note?: string) =>
+    request<Complaint>(`/api/admin/complaints/${id}/status`, {
+      method: "POST",
+      body: JSON.stringify({ status, note })
+    }),
+  removePost: (id: string, reason?: string) =>
+    request<void>(`/api/admin/posts/${id}/remove`, {
+      method: "POST",
+      body: JSON.stringify({ reason })
+    }),
+  removeComment: (id: string, reason?: string) =>
+    request<void>(`/api/admin/comments/${id}/remove`, {
+      method: "POST",
+      body: JSON.stringify({ reason })
+    }),
+  removeMessage: (id: string, reason?: string) =>
+    request<void>(`/api/admin/messages/${id}/remove`, {
+      method: "POST",
+      body: JSON.stringify({ reason })
+    }),
+  suspendClub: (id: string, reason?: string) =>
+    request<void>(`/api/admin/clubs/${id}/suspend`, {
+      method: "POST",
+      body: JSON.stringify({ reason })
+    }),
+  auditLogs: (page: number, pageSize: number, action?: string, targetType?: string) =>
+    request<PagedResponse<AdminAuditLog>>(withPagination("/api/admin/audit-logs", page, pageSize, { action, targetType })),
   venueReviews: (venueId: string) => request<Review[]>(`/api/reviews/venue/${venueId}`),
   userReviews: (userId: string) => request<Review[]>(`/api/reviews/user/${userId}`),
   approveVenue: (id: string) =>
@@ -316,5 +348,14 @@ export const api = {
   deactivateCategory: (id: string) =>
     request<void>(`/api/admin/categories/${id}/deactivate`, {
       method: "POST"
+    }),
+  adminReviews: (page: number, pageSize: number, targetType?: string, targetId?: string) =>
+    request<PagedResponse<Review>>(withPagination("/api/admin/reviews", page, pageSize, { targetType, targetId })),
+  adminPostComments: (page: number, pageSize: number) =>
+    request<PagedResponse<AdminPostComment>>(withPagination("/api/admin/post-comments", page, pageSize)),
+  removeReview: (id: string, reason?: string) =>
+    request<void>(`/api/admin/reviews/${id}/remove`, {
+      method: "POST",
+      body: JSON.stringify({ reason })
     })
 };

@@ -361,3 +361,6 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+
+# Local secrets (Firebase service account, etc.)
+src/VibeUp.Api/secrets/*.json

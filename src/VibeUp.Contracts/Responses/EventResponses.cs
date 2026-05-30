@@ -88,4 +88,6 @@ public sealed class EventParticipantResponse
     public string? AvatarUrl { get; set; }
     public string Status { get; set; } = string.Empty;
     public DateTime JoinedAt { get; set; }
+    public DateTime? CheckedInAt { get; set; }
+    public bool IsCheckedIn { get; set; }
 }

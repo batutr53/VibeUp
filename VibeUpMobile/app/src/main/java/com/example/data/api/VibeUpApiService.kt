@@ -1,8 +1,11 @@
 package com.example.data.api
 
 import com.example.domain.model.Event
+import com.example.domain.model.EventAdvancedStats
 import com.example.domain.model.EventCategory
 import com.example.domain.model.Club
+import com.example.domain.model.ClubJoinRequest
+import com.example.domain.model.ClubMember
 import com.example.domain.model.AppNotification
 import com.example.domain.model.Badge
 import com.example.domain.model.Complaint
@@ -148,6 +151,18 @@ interface VibeUpApiService {
 
     @POST("api/events/{id}/join")
     suspend fun joinEvent(@Path("id") id: String): ApiResponse<EventParticipantResponseDto>
+
+    @POST("api/events/{id}/approve-participant/{participantId}")
+    suspend fun approveEventParticipant(
+        @Path("id") id: String,
+        @Path("participantId") participantId: String
+    ): ApiResponse<EventParticipantResponseDto>
+
+    @POST("api/events/{id}/reject-participant/{participantId}")
+    suspend fun rejectEventParticipant(
+        @Path("id") id: String,
+        @Path("participantId") participantId: String
+    ): ApiResponse<EventParticipantResponseDto>
 
     @POST("api/events/{id}/cancel-join")
     suspend fun cancelJoinEvent(@Path("id") id: String): ApiResponse<Any?>
@@ -399,6 +414,21 @@ interface VibeUpApiService {
     @GET("api/events/{eventId}/organizer/premium")
     suspend fun getEventOrganizerPremium(@Path("eventId") eventId: String): ApiResponse<EventOrganizerPremiumCapabilitiesResponseDto>
 
+    @GET("api/premium/{eventId}/organizer/stats/advanced")
+    suspend fun getEventAdvancedStats(@Path("eventId") eventId: String): ApiResponse<EventAdvancedStatsResponseDto>
+
+    @POST("api/premium/{eventId}/check-in/{participantUserId}")
+    suspend fun performEventQrCheckIn(
+        @Path("eventId") eventId: String,
+        @Path("participantUserId") participantUserId: String
+    ): ApiResponse<EventCheckInResponseDto>
+
+    @POST("api/premium/{eventId}/ai-assistant")
+    suspend fun generateEventAiContent(
+        @Path("eventId") eventId: String,
+        @Body request: AiEventAssistantRequestDto
+    ): ApiResponse<String>
+
     @GET("api/clubs/{clubId}/premium")
     suspend fun getClubPremiumSummary(@Path("clubId") clubId: String): ApiResponse<ClubPremiumSummaryResponseDto>
 
@@ -500,6 +530,9 @@ interface VibeUpApiService {
         @Query("pageSize") pageSize: Int = 30
     ): ApiResponse<PagedResponseDto<ClubResponseDto>>
 
+    @GET("api/social/clubs/{clubId}")
+    suspend fun getClubById(@Path("clubId") clubId: String): ApiResponse<ClubResponseDto>
+
     @POST("api/social/clubs")
     suspend fun createClub(@Body request: CreateClubRequestDto): ApiResponse<ClubResponseDto>
 
@@ -511,6 +544,15 @@ interface VibeUpApiService {
 
     @POST("api/social/clubs/{clubId}/join-request")
     suspend fun requestClubMembership(@Path("clubId") clubId: String, @Body request: CreateClubJoinRequestDto): ApiResponse<ClubResponseDto>
+
+    @GET("api/social/clubs/{clubId}/join-requests")
+    suspend fun getClubJoinRequests(@Path("clubId") clubId: String): ApiResponse<List<ClubJoinRequestResponseDto>>
+
+    @POST("api/social/clubs/{clubId}/join-requests/{requestId}/approve")
+    suspend fun approveClubJoinRequest(@Path("clubId") clubId: String, @Path("requestId") requestId: String): ApiResponse<ClubResponseDto>
+
+    @POST("api/social/clubs/{clubId}/join-requests/{requestId}/reject")
+    suspend fun rejectClubJoinRequest(@Path("clubId") clubId: String, @Path("requestId") requestId: String): ApiResponse<ClubResponseDto>
 
     // Reviews
     @GET("api/reviews/venue/{venueId}")
@@ -1166,7 +1208,21 @@ data class EventParticipantResponseDto(
     val fullName: String,
     val avatarUrl: String?,
     val status: String,
-    val joinedAt: String
+    val joinedAt: String,
+    val checkedInAt: String? = null,
+    val isCheckedIn: Boolean = false
+)
+
+data class EventCheckInResponseDto(
+    val participantUserId: String,
+    val eventId: String,
+    val checkedInAt: String,
+    val alreadyCheckedIn: Boolean = false
+)
+
+data class AiEventAssistantRequestDto(
+    val prompt: String,
+    val mode: String = "announcement"
 )
 
 data class TeamMemberResponseDto(
@@ -1742,6 +1798,18 @@ data class EventOrganizerPremiumCapabilitiesResponseDto(
     val currentPlanCode: String
 )
 
+data class EventAdvancedStatsResponseDto(
+    val totalParticipants: Int,
+    val approved: Int,
+    val pending: Int,
+    val rejected: Int,
+    val cancelled: Int,
+    val checkedIn: Int,
+    val noShow: Int,
+    val approvalRate: Double,
+    val checkInRate: Double
+)
+
 data class ClubResponseDto(
     val id: String,
     val ownerUserId: String,
@@ -1755,7 +1823,34 @@ data class ClubResponseDto(
     val memberCount: Int,
     val chatRoomId: String?,
     val isFollowedByCurrentUser: Boolean,
-    val isMember: Boolean
+    val isMember: Boolean,
+    val hasPendingJoinRequest: Boolean = false,
+    val canManageMembers: Boolean = false,
+    val currentUserMembershipRole: String? = null,
+    val members: List<ClubMemberResponseDto> = emptyList(),
+    val pendingJoinRequests: List<ClubJoinRequestResponseDto> = emptyList()
+)
+
+data class ClubMemberResponseDto(
+    val userId: String,
+    val fullName: String,
+    val username: String?,
+    val avatarUrl: String?,
+    val role: String,
+    val joinedAt: String
+)
+
+data class ClubJoinRequestResponseDto(
+    val id: String,
+    val clubId: String,
+    val userId: String,
+    val fullName: String,
+    val username: String?,
+    val avatarUrl: String?,
+    val message: String?,
+    val status: String,
+    val requestedAt: String,
+    val respondedAt: String?
 )
 
 fun UserResponseDto.toDomain() = User(
@@ -2021,7 +2116,9 @@ fun EventDetailResponseDto.toDomain() = Event(
     status = status.toUiEventStatus(),
     sportDetails = sportDetails?.toDomain(),
     participants = participants.map { it.toDomain() },
-    participantIds = participants.map { it.userId },
+    participantIds = participants
+        .filter { it.status.equals("Approved", ignoreCase = true) }
+        .map { it.userId },
     waitlistCount = waitlistCount,
     isInWaitlistByCurrentUser = isInWaitlistByCurrentUser,
     distanceKm = distanceKm,
@@ -2033,11 +2130,14 @@ fun EventDetailResponseDto.toDomain() = Event(
 )
 
 fun EventParticipantResponseDto.toDomain() = EventParticipantSummary(
+    id = id,
     userId = userId,
     fullName = fullName,
     avatarUrl = ApiConfig.resolveNullableMediaUrl(avatarUrl),
     status = status,
-    joinedAt = joinedAt.toDisplayDateTime()
+    joinedAt = joinedAt.toDisplayDateTime(),
+    checkedInAt = checkedInAt?.toDisplayDateTime(),
+    isCheckedIn = isCheckedIn
 )
 
 fun SportDetailsResponseDto.toDomain() = SportDetails(
@@ -2512,6 +2612,18 @@ fun EventOrganizerPremiumCapabilitiesResponseDto.toDomain() = EventOrganizerPrem
     currentPlanCode = currentPlanCode
 )
 
+fun EventAdvancedStatsResponseDto.toDomain() = EventAdvancedStats(
+    totalParticipants = totalParticipants,
+    approved = approved,
+    pending = pending,
+    rejected = rejected,
+    cancelled = cancelled,
+    checkedIn = checkedIn,
+    noShow = noShow,
+    approvalRate = approvalRate,
+    checkInRate = checkInRate
+)
+
 fun PostCommentResponseDto.toDomain() = PostComment(
     id = id,
     postId = postId,
@@ -2554,7 +2666,34 @@ fun ClubResponseDto.toDomain() = Club(
     memberCount = memberCount,
     chatRoomId = chatRoomId,
     isFollowedByCurrentUser = isFollowedByCurrentUser,
-    isMember = isMember
+    isMember = isMember,
+    hasPendingJoinRequest = hasPendingJoinRequest,
+    canManageMembers = canManageMembers,
+    currentUserMembershipRole = currentUserMembershipRole,
+    members = members.map { it.toDomain() },
+    pendingJoinRequests = pendingJoinRequests.map { it.toDomain() }
+)
+
+fun ClubMemberResponseDto.toDomain() = ClubMember(
+    userId = userId,
+    fullName = fullName,
+    username = username,
+    avatarUrl = ApiConfig.resolveNullableMediaUrl(avatarUrl),
+    role = role,
+    joinedAt = joinedAt.toDisplayDateTime()
+)
+
+fun ClubJoinRequestResponseDto.toDomain() = ClubJoinRequest(
+    id = id,
+    clubId = clubId,
+    userId = userId,
+    fullName = fullName,
+    username = username,
+    avatarUrl = ApiConfig.resolveNullableMediaUrl(avatarUrl),
+    message = message,
+    status = status,
+    requestedAt = requestedAt.toDisplayDateTime(),
+    respondedAt = respondedAt?.toDisplayDateTime()
 )
 
 fun NotificationResponseDto.toDomain() = AppNotification(

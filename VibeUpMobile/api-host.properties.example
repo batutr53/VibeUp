@@ -1,0 +1,4 @@
+# PC'nin Wi-Fi IP adresi — telefon ayni agda API'ye erisir.
+# Kopyala: api-host.properties  |  Guncelle: scripts/sync-mobile-api-host.ps1
+host=192.168.1.7
+port=5023

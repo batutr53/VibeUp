@@ -338,7 +338,34 @@ data class Club(
     val memberCount: Int,
     val chatRoomId: String? = null,
     val isFollowedByCurrentUser: Boolean,
-    val isMember: Boolean
+    val isMember: Boolean,
+    val hasPendingJoinRequest: Boolean = false,
+    val canManageMembers: Boolean = false,
+    val currentUserMembershipRole: String? = null,
+    val members: List<ClubMember> = emptyList(),
+    val pendingJoinRequests: List<ClubJoinRequest> = emptyList()
+)
+
+data class ClubMember(
+    val userId: String,
+    val fullName: String,
+    val username: String? = null,
+    val avatarUrl: String? = null,
+    val role: String,
+    val joinedAt: String
+)
+
+data class ClubJoinRequest(
+    val id: String,
+    val clubId: String,
+    val userId: String,
+    val fullName: String,
+    val username: String? = null,
+    val avatarUrl: String? = null,
+    val message: String? = null,
+    val status: String,
+    val requestedAt: String,
+    val respondedAt: String? = null
 )
 
 data class AppNotification(
@@ -383,11 +410,14 @@ data class EventCategory(
 )
 
 data class EventParticipantSummary(
+    val id: String = "",
     val userId: String,
     val fullName: String,
     val avatarUrl: String? = null,
     val status: String,
-    val joinedAt: String
+    val joinedAt: String,
+    val checkedInAt: String? = null,
+    val isCheckedIn: Boolean = false
 )
 
 data class Event(
@@ -851,4 +881,16 @@ data class EventOrganizerPremiumCapabilities(
     val isBoosted: Boolean = false,
     val boostEndsAt: String? = null,
     val currentPlanCode: String = "free"
+)
+
+data class EventAdvancedStats(
+    val totalParticipants: Int = 0,
+    val approved: Int = 0,
+    val pending: Int = 0,
+    val rejected: Int = 0,
+    val cancelled: Int = 0,
+    val checkedIn: Int = 0,
+    val noShow: Int = 0,
+    val approvalRate: Double = 0.0,
+    val checkInRate: Double = 0.0
 )

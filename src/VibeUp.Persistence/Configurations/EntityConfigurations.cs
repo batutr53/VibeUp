@@ -236,6 +236,22 @@ public sealed class ComplaintConfiguration : IEntityTypeConfiguration<Complaint>
     }
 }
 
+public sealed class AdminAuditLogConfiguration : IEntityTypeConfiguration<AdminAuditLog>
+{
+    public void Configure(EntityTypeBuilder<AdminAuditLog> builder)
+    {
+        builder.Property(x => x.Action).HasMaxLength(100).IsRequired();
+        builder.Property(x => x.TargetType).HasMaxLength(100).IsRequired();
+        builder.Property(x => x.Summary).HasMaxLength(500).IsRequired();
+        builder.Property(x => x.Reason).HasMaxLength(1000);
+        builder.Property(x => x.MetadataJson).HasColumnType("jsonb");
+        builder.HasIndex(x => x.AdminUserId);
+        builder.HasIndex(x => new { x.TargetType, x.TargetId });
+        builder.HasIndex(x => x.CreatedAt);
+        builder.HasOne(x => x.AdminUser).WithMany().HasForeignKey(x => x.AdminUserId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
 public sealed class NotificationConfiguration : IEntityTypeConfiguration<Notification>
 {
     public void Configure(EntityTypeBuilder<Notification> builder)

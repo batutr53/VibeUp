@@ -191,6 +191,11 @@ public sealed class SocialController : BaseApiController
     public async Task<ActionResult<ApiResponse<PagedResponse<ClubResponse>>>> Clubs([FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken cancellationToken = default)
         => OkResponse((await _socialService.GetClubsAsync(page, pageSize, cancellationToken)).ToResponse(), "Kulupler getirildi");
 
+    [HttpGet("clubs/{clubId:guid}")]
+    [AllowAnonymous]
+    public async Task<ActionResult<ApiResponse<ClubResponse>>> ClubDetail(Guid clubId, CancellationToken cancellationToken)
+        => OkResponse(await _socialService.GetClubByIdAsync(clubId, cancellationToken), "Kulup getirildi");
+
     [HttpPost("clubs")]
     public async Task<ActionResult<ApiResponse<ClubResponse>>> CreateClub([FromBody] CreateClubRequest request, CancellationToken cancellationToken)
         => CreatedResponse(await _socialService.CreateClubAsync(request, cancellationToken), "Kulup olusturuldu");
@@ -206,4 +211,16 @@ public sealed class SocialController : BaseApiController
     [HttpPost("clubs/{clubId:guid}/join-request")]
     public async Task<ActionResult<ApiResponse<ClubResponse>>> JoinClub(Guid clubId, [FromBody] CreateClubJoinRequest request, CancellationToken cancellationToken)
         => OkResponse(await _socialService.RequestClubMembershipAsync(clubId, request, cancellationToken), "Kulup uyelik islemi tamamlandi");
+
+    [HttpGet("clubs/{clubId:guid}/join-requests")]
+    public async Task<ActionResult<ApiResponse<IReadOnlyCollection<ClubJoinRequestResponse>>>> ClubJoinRequests(Guid clubId, CancellationToken cancellationToken)
+        => OkResponse(await _socialService.GetClubJoinRequestsAsync(clubId, cancellationToken), "Kulup uyelik istekleri getirildi");
+
+    [HttpPost("clubs/{clubId:guid}/join-requests/{requestId:guid}/approve")]
+    public async Task<ActionResult<ApiResponse<ClubResponse>>> ApproveClubJoinRequest(Guid clubId, Guid requestId, CancellationToken cancellationToken)
+        => OkResponse(await _socialService.ApproveClubJoinRequestAsync(clubId, requestId, cancellationToken), "Kulup uyelik istegi kabul edildi");
+
+    [HttpPost("clubs/{clubId:guid}/join-requests/{requestId:guid}/reject")]
+    public async Task<ActionResult<ApiResponse<ClubResponse>>> RejectClubJoinRequest(Guid clubId, Guid requestId, CancellationToken cancellationToken)
+        => OkResponse(await _socialService.RejectClubJoinRequestAsync(clubId, requestId, cancellationToken), "Kulup uyelik istegi reddedildi");
 }

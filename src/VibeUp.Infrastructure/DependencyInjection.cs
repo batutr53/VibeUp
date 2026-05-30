@@ -22,6 +22,7 @@ public static class DependencyInjection
         services.Configure<JwtOptions>(jwtSection);
         services.Configure<ChatModuleOptions>(configuration.GetSection(ChatModuleOptions.SectionName));
         services.Configure<PushNotificationOptions>(configuration.GetSection(PushNotificationOptions.SectionName));
+        services.Configure<VerificationCodeSenderOptions>(configuration.GetSection(VerificationCodeSenderOptions.SectionName));
         var jwtOptions = jwtSection.Get<JwtOptions>() ?? new JwtOptions();
 
         services.AddHttpContextAccessor();
@@ -31,6 +32,7 @@ public static class DependencyInjection
         services.AddScoped<IPasswordHasher, BcryptPasswordHasher>();
         services.AddScoped<IJwtTokenService, JwtTokenService>();
         services.AddScoped<IFileStorageService, LocalPlaceholderFileStorageService>();
+        services.AddScoped<IVerificationCodeSender, VerificationCodeSender>();
         services.AddScoped<INotificationSender, NotificationSender>();
         services.AddScoped<IChatRealtimeNotifier, ChatRealtimeNotifier>();
 

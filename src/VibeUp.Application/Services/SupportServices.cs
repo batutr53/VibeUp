@@ -368,13 +368,26 @@ public sealed class ComplaintService : ServiceBase, IComplaintService
     private readonly IRepository<Complaint> _complaints;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUserService _currentUserService;
+    private readonly IRepository<Notification> _notifications;
+    private readonly IRepository<AdminAuditLog> _auditLogs;
+    private readonly INotificationSender _notificationSender;
     private readonly IValidator<CreateComplaintRequest> _validator;
 
-    public ComplaintService(IRepository<Complaint> complaints, IUnitOfWork unitOfWork, ICurrentUserService currentUserService, IValidator<CreateComplaintRequest> validator)
+    public ComplaintService(
+        IRepository<Complaint> complaints,
+        IUnitOfWork unitOfWork,
+        ICurrentUserService currentUserService,
+        IRepository<Notification> notifications,
+        IRepository<AdminAuditLog> auditLogs,
+        INotificationSender notificationSender,
+        IValidator<CreateComplaintRequest> validator)
     {
         _complaints = complaints;
         _unitOfWork = unitOfWork;
         _currentUserService = currentUserService;
+        _notifications = notifications;
+        _auditLogs = auditLogs;
+        _notificationSender = notificationSender;
         _validator = validator;
     }
 
@@ -400,7 +413,145 @@ public sealed class ComplaintService : ServiceBase, IComplaintService
 
         await _complaints.AddAsync(complaint, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
-        return complaint.Adapt<ComplaintResponse>();
+        return await MapComplaintAsync(complaint.Id, cancellationToken);
+    }
+
+    public async Task<PagedResult<ComplaintResponse>> GetForAdminAsync(int page, int pageSize, string? status = null, string? targetType = null, CancellationToken cancellationToken = default)
+    {
+        RequireRole(_currentUserService, nameof(UserRole.Admin));
+        var query = _complaints.Query().AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(status) && Enum.TryParse<ComplaintStatus>(status, true, out var parsedStatus))
+        {
+            query = query.Where(x => x.Status == parsedStatus);
+        }
+        if (!string.IsNullOrWhiteSpace(targetType) && Enum.TryParse<ReportTargetType>(targetType, true, out var parsedTargetType))
+        {
+            query = query.Where(x => x.TargetType == parsedTargetType);
+        }
+
+        var total = await query.CountAsync(cancellationToken);
+        var ids = await query
+            .OrderByDescending(x => x.CreatedAt)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(x => x.Id)
+            .ToListAsync(cancellationToken);
+
+        var items = new List<ComplaintResponse>();
+        foreach (var id in ids)
+        {
+            items.Add(await MapComplaintAsync(id, cancellationToken));
+        }
+
+        return new PagedResult<ComplaintResponse>
+        {
+            Items = items,
+            Page = page,
+            PageSize = pageSize,
+            TotalCount = total
+        };
+    }
+
+    public async Task<ComplaintResponse> GetByIdForAdminAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        RequireRole(_currentUserService, nameof(UserRole.Admin));
+        return await MapComplaintAsync(id, cancellationToken);
+    }
+
+    public async Task<ComplaintResponse> UpdateStatusForAdminAsync(Guid id, UpdateComplaintStatusRequest request, CancellationToken cancellationToken = default)
+    {
+        RequireRole(_currentUserService, nameof(UserRole.Admin));
+        var complaint = await _complaints.GetByIdAsync(id, cancellationToken) ?? throw new NotFoundException("Sikayet bulunamadi.");
+        var previousStatus = complaint.Status.ToString();
+        complaint.Status = EnumParser.ParseOrThrow<ComplaintStatus>(request.Status, "Status");
+        complaint.UpdatedAt = DateTime.UtcNow;
+        _complaints.Update(complaint);
+        await _auditLogs.AddAsync(new AdminAuditLog
+        {
+            AdminUserId = RequireUserId(_currentUserService),
+            Action = "ComplaintStatusUpdated",
+            TargetType = "Complaint",
+            TargetId = complaint.Id,
+            Summary = $"Sikayet durumu {previousStatus} -> {complaint.Status} olarak guncellendi.",
+            Reason = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim()
+        }, cancellationToken);
+
+        if (complaint.Status is ComplaintStatus.Resolved or ComplaintStatus.Rejected)
+        {
+            var title = complaint.Status == ComplaintStatus.Resolved ? "Sikayetin incelendi" : "Sikayetin kapatildi";
+            var body = string.IsNullOrWhiteSpace(request.Note)
+                ? "Moderasyon ekibi sikayetini degerlendirdi."
+                : request.Note.Trim();
+            await _notifications.AddAsync(new Notification { UserId = complaint.ReporterUserId, Title = title, Body = body, Type = "ComplaintUpdated" }, cancellationToken);
+            await _notificationSender.SendAsync(complaint.ReporterUserId, title, body, "ComplaintUpdated", new Dictionary<string, string> { ["complaintId"] = complaint.Id.ToString() }, cancellationToken);
+        }
+
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return await MapComplaintAsync(id, cancellationToken);
+    }
+
+    private async Task<ComplaintResponse> MapComplaintAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var complaint = await _complaints.Query()
+            .AsNoTracking()
+            .Include(x => x.ReporterUser)
+            .Include(x => x.TargetUser)
+            .Include(x => x.Event)
+            .Include(x => x.Venue)
+            .Include(x => x.Post)
+            .Include(x => x.PostComment)
+            .Include(x => x.Club)
+            .Include(x => x.ChatRoom)
+            .Include(x => x.ChatMessage)
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
+            ?? throw new NotFoundException("Sikayet bulunamadi.");
+
+        return new ComplaintResponse
+        {
+            Id = complaint.Id,
+            ReporterUserId = complaint.ReporterUserId,
+            ReporterFullName = complaint.ReporterUser.FullName,
+            ReporterAvatarUrl = complaint.ReporterUser.AvatarUrl,
+            TargetType = complaint.TargetType.ToString(),
+            TargetUserId = complaint.TargetUserId,
+            EventId = complaint.EventId,
+            VenueId = complaint.VenueId,
+            PostId = complaint.PostId,
+            PostCommentId = complaint.PostCommentId,
+            ClubId = complaint.ClubId,
+            ChatRoomId = complaint.ChatRoomId,
+            ChatMessageId = complaint.ChatMessageId,
+            Reason = complaint.Reason,
+            Description = complaint.Description,
+            Status = complaint.Status.ToString(),
+            TargetSummary = BuildTargetSummary(complaint),
+            CreatedAt = complaint.CreatedAt,
+            UpdatedAt = complaint.UpdatedAt
+        };
+    }
+
+    private static string BuildTargetSummary(Complaint complaint)
+        => complaint.TargetType switch
+        {
+            ReportTargetType.User => complaint.TargetUser?.FullName ?? complaint.TargetUserId?.ToString() ?? "Kullanici",
+            ReportTargetType.Post => Shorten(complaint.Post?.Text) ?? complaint.PostId?.ToString() ?? "Gonderi",
+            ReportTargetType.Comment => Shorten(complaint.PostComment?.Text) ?? complaint.PostCommentId?.ToString() ?? "Yorum",
+            ReportTargetType.Message => Shorten(complaint.ChatMessage?.Text) ?? complaint.ChatMessageId?.ToString() ?? "Mesaj",
+            ReportTargetType.Club => complaint.Club?.Name ?? complaint.ClubId?.ToString() ?? "Kulup",
+            ReportTargetType.Event => complaint.Event?.Title ?? complaint.EventId?.ToString() ?? "Etkinlik",
+            ReportTargetType.Venue => complaint.Venue?.Name ?? complaint.VenueId?.ToString() ?? "Mekan",
+            _ => "Hedef"
+        };
+
+    private static string? Shorten(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        var trimmed = value.Trim();
+        return trimmed.Length <= 80 ? trimmed : $"{trimmed[..77]}...";
     }
 }
 
@@ -1374,6 +1525,12 @@ public sealed class AdminService : ServiceBase, IAdminService
     private readonly IRepository<EventParticipant> _participants;
     private readonly IRepository<VenueSlot> _slots;
     private readonly IRepository<Notification> _notifications;
+    private readonly IRepository<Post> _posts;
+    private readonly IRepository<PostComment> _postComments;
+    private readonly IRepository<ChatMessage> _chatMessages;
+    private readonly IRepository<Club> _clubs;
+    private readonly IRepository<Review> _reviews;
+    private readonly IRepository<AdminAuditLog> _auditLogs;
     private readonly INotificationSender _notificationSender;
     private readonly IValidator<RejectVenueRequest> _rejectVenueValidator;
 
@@ -1385,6 +1542,12 @@ public sealed class AdminService : ServiceBase, IAdminService
         IRepository<EventParticipant> participants,
         IRepository<VenueSlot> slots,
         IRepository<Notification> notifications,
+        IRepository<Post> posts,
+        IRepository<PostComment> postComments,
+        IRepository<ChatMessage> chatMessages,
+        IRepository<Club> clubs,
+        IRepository<Review> reviews,
+        IRepository<AdminAuditLog> auditLogs,
         IUnitOfWork unitOfWork,
         ICurrentUserService currentUserService,
         INotificationSender notificationSender,
@@ -1397,6 +1560,12 @@ public sealed class AdminService : ServiceBase, IAdminService
         _participants = participants;
         _slots = slots;
         _notifications = notifications;
+        _posts = posts;
+        _postComments = postComments;
+        _chatMessages = chatMessages;
+        _clubs = clubs;
+        _reviews = reviews;
+        _auditLogs = auditLogs;
         _unitOfWork = unitOfWork;
         _currentUserService = currentUserService;
         _notificationSender = notificationSender;
@@ -1507,6 +1676,41 @@ public sealed class AdminService : ServiceBase, IAdminService
         return new PagedResult<ReservationResponse> { Items = items, Page = page, PageSize = pageSize, TotalCount = total };
     }
 
+    public async Task<PagedResult<AdminAuditLogResponse>> GetAuditLogsAsync(int page, int pageSize, string? action = null, string? targetType = null, CancellationToken cancellationToken = default)
+    {
+        RequireRole(_currentUserService, nameof(UserRole.Admin));
+        IQueryable<AdminAuditLog> query = _auditLogs.Query().AsNoTracking().Include(x => x.AdminUser);
+        if (!string.IsNullOrWhiteSpace(action))
+        {
+            query = query.Where(x => x.Action == action);
+        }
+        if (!string.IsNullOrWhiteSpace(targetType))
+        {
+            query = query.Where(x => x.TargetType == targetType);
+        }
+
+        var total = await query.CountAsync(cancellationToken);
+        var items = await query.OrderByDescending(x => x.CreatedAt)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(x => new AdminAuditLogResponse
+            {
+                Id = x.Id,
+                AdminUserId = x.AdminUserId,
+                AdminFullName = x.AdminUser.FullName,
+                Action = x.Action,
+                TargetType = x.TargetType,
+                TargetId = x.TargetId,
+                Summary = x.Summary,
+                Reason = x.Reason,
+                MetadataJson = x.MetadataJson,
+                CreatedAt = x.CreatedAt
+            })
+            .ToListAsync(cancellationToken);
+
+        return new PagedResult<AdminAuditLogResponse> { Items = items, Page = page, PageSize = pageSize, TotalCount = total };
+    }
+
     public async Task ApproveVenueAsync(Guid id, CancellationToken cancellationToken = default)
     {
         RequireRole(_currentUserService, nameof(UserRole.Admin));
@@ -1531,6 +1735,7 @@ public sealed class AdminService : ServiceBase, IAdminService
             Body = $"{venue.Name} artik yayinda. Slot acip rezervasyon alabilirsiniz.",
             Type = "VenueApproved"
         }, cancellationToken);
+        await AddAuditLogAsync("VenueApproved", "Venue", venue.Id, $"{venue.Name} onaylandi.", null, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         await _notificationSender.SendAsync(
             venue.OwnerUserId,
@@ -1562,6 +1767,7 @@ public sealed class AdminService : ServiceBase, IAdminService
             Body = $"{venue.Name} icin ek kanit gerekiyor. Not: {venue.VerificationNote}",
             Type = "VenueRejected"
         }, cancellationToken);
+        await AddAuditLogAsync("VenueRejected", "Venue", venue.Id, $"{venue.Name} reddedildi.", request.Reason, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         await _notificationSender.SendAsync(
             venue.OwnerUserId,
@@ -1578,6 +1784,277 @@ public sealed class AdminService : ServiceBase, IAdminService
         var user = await _users.GetByIdAsync(id, cancellationToken) ?? throw new NotFoundException("Kullanici bulunamadi.");
         user.IsActive = false;
         _users.Update(user);
+        await AddAuditLogAsync("UserBlocked", "User", user.Id, $"{user.FullName} bloklandi.", null, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
     }
+
+    public async Task RemovePostAsync(Guid id, AdminModerationActionRequest request, CancellationToken cancellationToken = default)
+    {
+        RequireRole(_currentUserService, nameof(UserRole.Admin));
+        var post = await _posts.GetByIdAsync(id, cancellationToken) ?? throw new NotFoundException("Gonderi bulunamadi.");
+        post.IsDeleted = true;
+        post.DeletedAt = DateTime.UtcNow;
+        post.UpdatedAt = DateTime.UtcNow;
+        _posts.Update(post);
+        await AddAuditLogAsync("PostRemoved", "Post", post.Id, "Gonderi kaldirildi.", request.Reason, cancellationToken);
+        await NotifyModerationAsync(post.AuthorUserId, "Gonderin kaldirildi", request.Reason, "PostRemoved", new Dictionary<string, string> { ["postId"] = post.Id.ToString() }, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task RemovePostCommentAsync(Guid id, AdminModerationActionRequest request, CancellationToken cancellationToken = default)
+    {
+        RequireRole(_currentUserService, nameof(UserRole.Admin));
+        var comment = await _postComments.Query().Include(x => x.Post).FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
+            ?? throw new NotFoundException("Yorum bulunamadi.");
+        comment.IsDeleted = true;
+        comment.DeletedAt = DateTime.UtcNow;
+        comment.UpdatedAt = DateTime.UtcNow;
+        if (comment.Post is not null)
+        {
+            comment.Post.CommentCount = Math.Max(0, comment.Post.CommentCount - 1);
+            _posts.Update(comment.Post);
+        }
+        _postComments.Update(comment);
+        await AddAuditLogAsync("CommentRemoved", "Comment", comment.Id, "Yorum kaldirildi.", request.Reason, cancellationToken);
+        await NotifyModerationAsync(comment.UserId, "Yorumun kaldirildi", request.Reason, "CommentRemoved", new Dictionary<string, string> { ["commentId"] = comment.Id.ToString() }, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task RemoveChatMessageAsync(Guid id, AdminModerationActionRequest request, CancellationToken cancellationToken = default)
+    {
+        RequireRole(_currentUserService, nameof(UserRole.Admin));
+        var message = await _chatMessages.GetByIdAsync(id, cancellationToken) ?? throw new NotFoundException("Mesaj bulunamadi.");
+        message.IsDeleted = true;
+        message.DeletedAt = DateTime.UtcNow;
+        message.Text = "Bu mesaj moderasyon tarafindan kaldirildi.";
+        _chatMessages.Update(message);
+        await AddAuditLogAsync("MessageRemoved", "Message", message.Id, "Mesaj kaldirildi.", request.Reason, cancellationToken);
+        if (message.SenderUserId.HasValue)
+        {
+            await NotifyModerationAsync(message.SenderUserId.Value, "Mesajin kaldirildi", request.Reason, "MessageRemoved", new Dictionary<string, string> { ["chatRoomId"] = message.ChatRoomId.ToString() }, cancellationToken);
+        }
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task SuspendClubAsync(Guid id, AdminModerationActionRequest request, CancellationToken cancellationToken = default)
+    {
+        RequireRole(_currentUserService, nameof(UserRole.Admin));
+        var club = await _clubs.GetByIdAsync(id, cancellationToken) ?? throw new NotFoundException("Kulup bulunamadi.");
+        club.IsDeleted = true;
+        club.DeletedAt = DateTime.UtcNow;
+        club.UpdatedAt = DateTime.UtcNow;
+        _clubs.Update(club);
+        await AddAuditLogAsync("ClubSuspended", "Club", club.Id, $"{club.Name} kapatildi.", request.Reason, cancellationToken);
+        await NotifyModerationAsync(club.OwnerUserId, "Kulubun kapatildi", request.Reason, "ClubSuspended", new Dictionary<string, string> { ["clubId"] = club.Id.ToString() }, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<PagedResult<AdminReviewResponse>> GetReviewsAsync(int page, int pageSize, string? targetType = null, Guid? targetId = null, CancellationToken cancellationToken = default)
+    {
+        RequireRole(_currentUserService, nameof(UserRole.Admin));
+        var query = _reviews.Query().AsNoTracking().Where(x => !x.IsDeleted);
+
+        if (targetId.HasValue)
+        {
+            query = targetType?.ToLowerInvariant() switch
+            {
+                "venue" => query.Where(x => x.VenueId == targetId.Value),
+                "user" => query.Where(x => x.ReviewedUserId == targetId.Value),
+                _ => query.Where(x => x.VenueId == targetId.Value || x.ReviewedUserId == targetId.Value)
+            };
+        }
+
+        var total = await query.CountAsync(cancellationToken);
+        var rows = await query
+            .OrderByDescending(x => x.CreatedAt)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(x => new
+            {
+                x.Id,
+                x.ReviewerUserId,
+                x.ReviewedUserId,
+                x.VenueId,
+                x.EventId,
+                x.Rating,
+                x.Comment,
+                x.CreatedAt
+            })
+            .ToListAsync(cancellationToken);
+
+        if (rows.Count == 0)
+        {
+            return new PagedResult<AdminReviewResponse> { Items = Array.Empty<AdminReviewResponse>(), Page = page, PageSize = pageSize, TotalCount = total };
+        }
+
+        var userIds = rows.Select(x => x.ReviewerUserId)
+            .Concat(rows.Where(x => x.ReviewedUserId.HasValue).Select(x => x.ReviewedUserId!.Value))
+            .Distinct()
+            .ToList();
+        var venueIds = rows.Where(x => x.VenueId.HasValue).Select(x => x.VenueId!.Value).Distinct().ToList();
+        var eventIds = rows.Where(x => x.EventId.HasValue).Select(x => x.EventId!.Value).Distinct().ToList();
+
+        var userNames = await _users.Query().AsNoTracking()
+            .Where(u => userIds.Contains(u.Id))
+            .ToDictionaryAsync(u => u.Id, u => u.FullName, cancellationToken);
+        var venueNames = venueIds.Count == 0
+            ? new Dictionary<Guid, string>()
+            : await _venues.Query().AsNoTracking()
+                .Where(v => venueIds.Contains(v.Id))
+                .ToDictionaryAsync(v => v.Id, v => v.Name, cancellationToken);
+        var eventTitles = eventIds.Count == 0
+            ? new Dictionary<Guid, string>()
+            : await _events.Query().AsNoTracking()
+                .Where(e => eventIds.Contains(e.Id))
+                .ToDictionaryAsync(e => e.Id, e => e.Title, cancellationToken);
+
+        var items = rows.Select(row => new AdminReviewResponse
+        {
+            Id = row.Id,
+            ReviewerUserId = row.ReviewerUserId,
+            ReviewerName = userNames.GetValueOrDefault(row.ReviewerUserId, "Bilinmeyen"),
+            ReviewedUserId = row.ReviewedUserId,
+            ReviewedUserName = row.ReviewedUserId.HasValue ? userNames.GetValueOrDefault(row.ReviewedUserId.Value) : null,
+            VenueId = row.VenueId,
+            VenueName = row.VenueId.HasValue ? venueNames.GetValueOrDefault(row.VenueId.Value) : null,
+            EventId = row.EventId,
+            EventTitle = row.EventId.HasValue ? eventTitles.GetValueOrDefault(row.EventId.Value) : null,
+            Rating = row.Rating,
+            Comment = row.Comment,
+            CreatedAt = row.CreatedAt
+        }).ToList();
+
+        return new PagedResult<AdminReviewResponse> { Items = items, Page = page, PageSize = pageSize, TotalCount = total };
+    }
+
+    public async Task<PagedResult<AdminPostCommentResponse>> GetPostCommentsForAdminAsync(int page, int pageSize, CancellationToken cancellationToken = default)
+    {
+        RequireRole(_currentUserService, nameof(UserRole.Admin));
+        var query = _postComments.Query().AsNoTracking().Where(x => !x.IsDeleted);
+
+        var total = await query.CountAsync(cancellationToken);
+        var rows = await query
+            .OrderByDescending(x => x.CreatedAt)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(x => new
+            {
+                x.Id,
+                x.PostId,
+                x.UserId,
+                x.Text,
+                x.ParentCommentId,
+                x.CreatedAt
+            })
+            .ToListAsync(cancellationToken);
+
+        if (rows.Count == 0)
+        {
+            return new PagedResult<AdminPostCommentResponse> { Items = Array.Empty<AdminPostCommentResponse>(), Page = page, PageSize = pageSize, TotalCount = total };
+        }
+
+        var userIds = rows.Select(x => x.UserId).Distinct().ToList();
+        var postIds = rows.Select(x => x.PostId).Distinct().ToList();
+
+        var userNames = await _users.Query().AsNoTracking()
+            .Where(u => userIds.Contains(u.Id))
+            .ToDictionaryAsync(u => u.Id, u => u.FullName, cancellationToken);
+        var posts = await _posts.Query().AsNoTracking()
+            .Where(p => postIds.Contains(p.Id))
+            .Select(p => new { p.Id, p.Text, p.AuthorUserId })
+            .ToListAsync(cancellationToken);
+        var postMap = posts.ToDictionary(p => p.Id);
+        var authorIds = posts.Select(p => p.AuthorUserId).Distinct().ToList();
+        var authorNames = authorIds.Count == 0
+            ? new Dictionary<Guid, string>()
+            : await _users.Query().AsNoTracking()
+                .Where(u => authorIds.Contains(u.Id))
+                .ToDictionaryAsync(u => u.Id, u => u.FullName, cancellationToken);
+
+        var items = rows.Select(row =>
+        {
+            postMap.TryGetValue(row.PostId, out var post);
+            return new AdminPostCommentResponse
+            {
+                Id = row.Id,
+                PostId = row.PostId,
+                UserId = row.UserId,
+                FullName = userNames.GetValueOrDefault(row.UserId, "Bilinmeyen"),
+                Text = row.Text,
+                ParentCommentId = row.ParentCommentId,
+                CreatedAt = row.CreatedAt,
+                PostAuthorName = post is null ? null : authorNames.GetValueOrDefault(post.AuthorUserId),
+                PostTextPreview = post?.Text is { Length: > 0 } text
+                    ? (text.Length > 120 ? text[..120] + "…" : text)
+                    : null
+            };
+        }).ToList();
+
+        return new PagedResult<AdminPostCommentResponse> { Items = items, Page = page, PageSize = pageSize, TotalCount = total };
+    }
+
+    public async Task RemoveReviewAsync(Guid id, AdminModerationActionRequest request, CancellationToken cancellationToken = default)
+    {
+        RequireRole(_currentUserService, nameof(UserRole.Admin));
+        var review = await _reviews.Query().Include(x => x.Venue).Include(x => x.ReviewedUser)
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
+            ?? throw new NotFoundException("Yorum bulunamadi.");
+
+        review.IsDeleted = true;
+        review.DeletedAt = DateTime.UtcNow;
+        review.UpdatedAt = DateTime.UtcNow;
+        _reviews.Update(review);
+
+        if (review.VenueId.HasValue)
+        {
+            var venue = review.Venue ?? await _venues.GetByIdAsync(review.VenueId.Value, cancellationToken);
+            if (venue is not null)
+            {
+                var average = await _reviews.Query()
+                    .Where(x => x.VenueId == review.VenueId && !x.IsDeleted)
+                    .Select(x => (decimal?)x.Rating)
+                    .AverageAsync(cancellationToken);
+                venue.Rating = average ?? 0;
+                _venues.Update(venue);
+            }
+        }
+
+        if (review.ReviewedUserId.HasValue)
+        {
+            var user = review.ReviewedUser ?? await _users.GetByIdAsync(review.ReviewedUserId.Value, cancellationToken);
+            if (user is not null)
+            {
+                var average = await _reviews.Query()
+                    .Where(x => x.ReviewedUserId == review.ReviewedUserId && !x.IsDeleted)
+                    .Select(x => (decimal?)x.Rating)
+                    .AverageAsync(cancellationToken);
+                user.Rating = average ?? 0;
+                _users.Update(user);
+            }
+        }
+
+        await AddAuditLogAsync("ReviewRemoved", "Review", review.Id, "Degerlendirme kaldirildi.", request.Reason, cancellationToken);
+        await NotifyModerationAsync(review.ReviewerUserId, "Degerlendirmen kaldirildi", request.Reason, "ReviewRemoved", new Dictionary<string, string> { ["reviewId"] = review.Id.ToString() }, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+    }
+
+    private async Task NotifyModerationAsync(Guid userId, string title, string? reason, string type, IDictionary<string, string> data, CancellationToken cancellationToken)
+    {
+        var body = string.IsNullOrWhiteSpace(reason)
+            ? "Icerik moderasyon kurallari nedeniyle kaldirildi."
+            : $"Icerik moderasyon kurallari nedeniyle kaldirildi. Gerekce: {reason.Trim()}";
+        await _notifications.AddAsync(new Notification { UserId = userId, Title = title, Body = body, Type = type }, cancellationToken);
+        await _notificationSender.SendAsync(userId, title, body, type, data, cancellationToken);
+    }
+
+    private async Task AddAuditLogAsync(string action, string targetType, Guid? targetId, string summary, string? reason, CancellationToken cancellationToken)
+        => await _auditLogs.AddAsync(new AdminAuditLog
+        {
+            AdminUserId = RequireUserId(_currentUserService),
+            Action = action,
+            TargetType = targetType,
+            TargetId = targetId,
+            Summary = summary,
+            Reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim()
+        }, cancellationToken);
 }

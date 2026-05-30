@@ -71,6 +71,16 @@ public sealed class PremiumSummaryResponse
     public Dictionary<string, object?> Entitlements { get; set; } = new();
 }
 
+public sealed class PremiumCheckoutResponse
+{
+    public string Provider { get; set; } = string.Empty;
+    public string ProviderPaymentId { get; set; } = string.Empty;
+    public string CheckoutUrl { get; set; } = string.Empty;
+    public decimal Amount { get; set; }
+    public string Currency { get; set; } = "TRY";
+    public string Status { get; set; } = string.Empty;
+}
+
 public sealed class CanUseFeatureResponse
 {
     public string FeatureCode { get; set; } = string.Empty;

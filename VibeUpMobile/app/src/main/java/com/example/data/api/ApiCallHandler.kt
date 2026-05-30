@@ -26,7 +26,7 @@ object ApiCallHandler {
                 "İstek zaman aşımına uğradı. Lütfen tekrar dene. (Zaman Aşımı)"
             }
             is IOException -> {
-                "Sunucuya ulaşılamadı. İnternet bağlantını kontrol et. (${throwable.localizedMessage ?: throwable.javaClass.simpleName})"
+                "Sunucuya ulaşılamadı (${ApiConfig.BASE_URL}). Telefon ve bilgisayar aynı Wi-Fi ağında olmalı. API'nin çalıştığından emin ol. (${throwable.localizedMessage ?: throwable.javaClass.simpleName})"
             }
             is HttpException -> {
                 val code = throwable.code()

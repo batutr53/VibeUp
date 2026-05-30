@@ -13,11 +13,13 @@ public sealed class AdminController : BaseApiController
 {
     private readonly IAdminService _adminService;
     private readonly ICategoryService _categoryService;
+    private readonly IComplaintService _complaintService;
 
-    public AdminController(IAdminService adminService, ICategoryService categoryService)
+    public AdminController(IAdminService adminService, ICategoryService categoryService, IComplaintService complaintService)
     {
         _adminService = adminService;
         _categoryService = categoryService;
+        _complaintService = complaintService;
     }
 
     [HttpGet("users")]
@@ -40,6 +42,15 @@ public sealed class AdminController : BaseApiController
     public async Task<ActionResult<ApiResponse<PagedResponse<ReservationResponse>>>> Reservations([FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken cancellationToken = default)
         => OkResponse((await _adminService.GetReservationsAsync(page, pageSize, cancellationToken)).ToResponse(), "Liste getirildi");
 
+    [HttpGet("audit-logs")]
+    public async Task<ActionResult<ApiResponse<PagedResponse<AdminAuditLogResponse>>>> AuditLogs(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20,
+        [FromQuery] string? action = null,
+        [FromQuery] string? targetType = null,
+        CancellationToken cancellationToken = default)
+        => OkResponse((await _adminService.GetAuditLogsAsync(page, pageSize, action, targetType, cancellationToken)).ToResponse(), "Audit kayitlari getirildi");
+
     [HttpPost("venues/{id:guid}/approve")]
     public async Task<ActionResult<ApiResponse<object?>>> ApproveVenue(Guid id, CancellationToken cancellationToken)
     {
@@ -59,6 +70,74 @@ public sealed class AdminController : BaseApiController
     {
         await _adminService.BlockUserAsync(id, cancellationToken);
         return OkResponse<object?>(null, "Kullanici bloklandi");
+    }
+
+    [HttpGet("complaints")]
+    public async Task<ActionResult<ApiResponse<PagedResponse<ComplaintResponse>>>> Complaints(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20,
+        [FromQuery] string? status = null,
+        [FromQuery] string? targetType = null,
+        CancellationToken cancellationToken = default)
+        => OkResponse((await _complaintService.GetForAdminAsync(page, pageSize, status, targetType, cancellationToken)).ToResponse(), "Sikayetler getirildi");
+
+    [HttpGet("complaints/{id:guid}")]
+    public async Task<ActionResult<ApiResponse<ComplaintResponse>>> ComplaintDetail(Guid id, CancellationToken cancellationToken)
+        => OkResponse(await _complaintService.GetByIdForAdminAsync(id, cancellationToken), "Sikayet getirildi");
+
+    [HttpPost("complaints/{id:guid}/status")]
+    public async Task<ActionResult<ApiResponse<ComplaintResponse>>> UpdateComplaintStatus(Guid id, [FromBody] UpdateComplaintStatusRequest request, CancellationToken cancellationToken)
+        => OkResponse(await _complaintService.UpdateStatusForAdminAsync(id, request, cancellationToken), "Sikayet durumu guncellendi");
+
+    [HttpPost("posts/{id:guid}/remove")]
+    public async Task<ActionResult<ApiResponse<object?>>> RemovePost(Guid id, [FromBody] AdminModerationActionRequest request, CancellationToken cancellationToken)
+    {
+        await _adminService.RemovePostAsync(id, request, cancellationToken);
+        return OkResponse<object?>(null, "Gonderi kaldirildi");
+    }
+
+    [HttpPost("comments/{id:guid}/remove")]
+    public async Task<ActionResult<ApiResponse<object?>>> RemovePostComment(Guid id, [FromBody] AdminModerationActionRequest request, CancellationToken cancellationToken)
+    {
+        await _adminService.RemovePostCommentAsync(id, request, cancellationToken);
+        return OkResponse<object?>(null, "Yorum kaldirildi");
+    }
+
+    [HttpPost("messages/{id:guid}/remove")]
+    public async Task<ActionResult<ApiResponse<object?>>> RemoveChatMessage(Guid id, [FromBody] AdminModerationActionRequest request, CancellationToken cancellationToken)
+    {
+        await _adminService.RemoveChatMessageAsync(id, request, cancellationToken);
+        return OkResponse<object?>(null, "Mesaj kaldirildi");
+    }
+
+    [HttpPost("clubs/{id:guid}/suspend")]
+    public async Task<ActionResult<ApiResponse<object?>>> SuspendClub(Guid id, [FromBody] AdminModerationActionRequest request, CancellationToken cancellationToken)
+    {
+        await _adminService.SuspendClubAsync(id, request, cancellationToken);
+        return OkResponse<object?>(null, "Kulup kapatildi");
+    }
+
+    [HttpGet("reviews")]
+    public async Task<ActionResult<ApiResponse<PagedResponse<AdminReviewResponse>>>> Reviews(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20,
+        [FromQuery] string? targetType = null,
+        [FromQuery] Guid? targetId = null,
+        CancellationToken cancellationToken = default)
+        => OkResponse((await _adminService.GetReviewsAsync(page, pageSize, targetType, targetId, cancellationToken)).ToResponse(), "Yorumlar getirildi");
+
+    [HttpGet("post-comments")]
+    public async Task<ActionResult<ApiResponse<PagedResponse<AdminPostCommentResponse>>>> PostComments(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20,
+        CancellationToken cancellationToken = default)
+        => OkResponse((await _adminService.GetPostCommentsForAdminAsync(page, pageSize, cancellationToken)).ToResponse(), "Post yorumlari getirildi");
+
+    [HttpPost("reviews/{id:guid}/remove")]
+    public async Task<ActionResult<ApiResponse<object?>>> RemoveReview(Guid id, [FromBody] AdminModerationActionRequest request, CancellationToken cancellationToken)
+    {
+        await _adminService.RemoveReviewAsync(id, request, cancellationToken);
+        return OkResponse<object?>(null, "Yorum kaldirildi");
     }
 
     [HttpGet("categories")]

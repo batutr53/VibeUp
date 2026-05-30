@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.VibeUpApp
 import com.example.domain.model.Event
+import com.example.domain.model.EventAdvancedStats
 import com.example.domain.model.EventOrganizerPremiumCapabilities
 import com.example.domain.repository.NetworkResult
 import com.example.presentation.components.CategoryIcon
@@ -31,6 +32,7 @@ import com.example.presentation.components.TrustScoreBadge
 import com.example.presentation.components.getCategoryColor
 import com.example.presentation.viewmodel.AppViewModel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -45,6 +47,7 @@ fun EventDetailScreen(
 ) {
     val context = LocalContext.current
     val appContainer = (context.applicationContext as VibeUpApp).container
+    val scope = rememberCoroutineScope()
     val currentUser by viewModel.currentUser.collectAsState()
     val joinStatus by viewModel.joinStatus.collectAsState()
     val inviteCandidates by viewModel.inviteCandidates.collectAsState()
@@ -62,6 +65,16 @@ fun EventDetailScreen(
     var eventLoadError by remember(eventId) { mutableStateOf<String?>(null) }
     var isChatLoading by remember(eventId) { mutableStateOf(true) }
     var organizerPremium by remember(eventId) { mutableStateOf<EventOrganizerPremiumCapabilities?>(null) }
+    var announcementText by remember(eventId) { mutableStateOf("") }
+    var pinAnnouncement by remember(eventId) { mutableStateOf(true) }
+    var isSendingAnnouncement by remember(eventId) { mutableStateOf(false) }
+    var showCheckInDialog by remember(eventId) { mutableStateOf(false) }
+    var showQrScanner by remember(eventId) { mutableStateOf(false) }
+    var checkInPayload by remember(eventId) { mutableStateOf("") }
+    var advancedStats by remember(eventId) { mutableStateOf<EventAdvancedStats?>(null) }
+    var aiPrompt by remember(eventId) { mutableStateOf("") }
+    var aiResult by remember(eventId) { mutableStateOf<String?>(null) }
+    var isGeneratingAi by remember(eventId) { mutableStateOf(false) }
 
     LaunchedEffect(eventId, joinStatus) {
         isEventLoading = true
@@ -128,7 +141,14 @@ fun EventDetailScreen(
     LaunchedEffect(eventId, isOrganizer) {
         if (isOrganizer) {
             viewModel.loadEventOrganizerPremium(eventId) { result ->
-                result.onSuccess { organizerPremium = it }
+                result.onSuccess {
+                    organizerPremium = it
+                    if (it.advancedStats) {
+                        viewModel.loadEventAdvancedStats(eventId) { statsResult ->
+                            statsResult.onSuccess { stats -> advancedStats = stats }
+                        }
+                    }
+                }
             }
         }
     }
@@ -603,6 +623,87 @@ fun EventDetailScreen(
                         capabilities = organizerPremium,
                         onOpenPremium = onOpenPremium
                     )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    OrganizerManagementPanel(
+                        event = eventDetail,
+                        announcementText = announcementText,
+                        onAnnouncementTextChange = { announcementText = it.take(1000) },
+                        pinAnnouncement = pinAnnouncement,
+                        onPinAnnouncementChange = { pinAnnouncement = it },
+                        isSendingAnnouncement = isSendingAnnouncement,
+                        canSendAnnouncement = chatRoomId != null,
+                        qrCheckInEnabled = organizerPremium?.qrCheckIn == true,
+                        advancedStats = advancedStats,
+                        advancedStatsEnabled = organizerPremium?.advancedStats == true,
+                        noShowAnalysisEnabled = organizerPremium?.noShowAnalysis == true,
+                        aiAssistantEnabled = organizerPremium?.aiEventAssistant == true,
+                        aiPrompt = aiPrompt,
+                        aiResult = aiResult,
+                        isGeneratingAi = isGeneratingAi,
+                        onAiPromptChange = { aiPrompt = it.take(400) },
+                        onOpenPremium = onOpenPremium,
+                        onApproveParticipant = { participantId ->
+                            viewModel.approveEventParticipant(eventDetail.id, participantId) { result ->
+                                result.onSuccess { event = it }
+                            }
+                        },
+                        onRejectParticipant = { participantId ->
+                            viewModel.rejectEventParticipant(eventDetail.id, participantId) { result ->
+                                result.onSuccess { event = it }
+                            }
+                        },
+                        onSendAnnouncement = {
+                            val roomId = chatRoomId
+                            val text = announcementText.trim()
+                            if (roomId != null && text.isNotBlank()) {
+                                isSendingAnnouncement = true
+                                scope.launch {
+                                    when (val result = appContainer.chatRepository.createAnnouncement(roomId, text, pinAnnouncement)) {
+                                        is NetworkResult.Success -> {
+                                            announcementText = ""
+                                            Toast.makeText(context, "Duyuru gönderildi.", Toast.LENGTH_SHORT).show()
+                                        }
+                                        is NetworkResult.Error -> Toast.makeText(context, result.message, Toast.LENGTH_SHORT).show()
+                                        NetworkResult.Loading -> Unit
+                                    }
+                                    isSendingAnnouncement = false
+                                }
+                            }
+                        },
+                        onCheckInParticipant = { participantUserId ->
+                            viewModel.performEventQrCheckIn(eventDetail.id, participantUserId) { result ->
+                                result.onSuccess {
+                                    event = it
+                                    viewModel.loadEventAdvancedStats(eventDetail.id) { statsResult ->
+                                        statsResult.onSuccess { stats -> advancedStats = stats }
+                                    }
+                                }
+                            }
+                        },
+                        onOpenQrScanner = {
+                            showQrScanner = true
+                        },
+                        onOpenManualCheckIn = {
+                            checkInPayload = ""
+                            showCheckInDialog = true
+                        },
+                        onGenerateAi = {
+                            val prompt = aiPrompt.trim()
+                            if (prompt.isNotBlank()) {
+                                isGeneratingAi = true
+                                viewModel.generateEventAiContent(eventDetail.id, prompt, "announcement") { result ->
+                                    result.fold(
+                                        onSuccess = { generated ->
+                                            aiResult = generated
+                                            announcementText = generated
+                                        },
+                                        onFailure = { Toast.makeText(context, it.message ?: "AI içerik üretilemedi.", Toast.LENGTH_SHORT).show() }
+                                    )
+                                    isGeneratingAi = false
+                                }
+                            }
+                        }
+                    )
                 }
 
                 if (eventDetail.friendsGoing.friendsCount > 0) {
@@ -745,7 +846,11 @@ fun EventDetailScreen(
                                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium)
                                     )
                                     Text(
-                                        text = participant.status,
+                                        text = if (participant.isCheckedIn) {
+                                            "Check-in: ${participant.checkedInAt ?: "tamamlandı"}"
+                                        } else {
+                                            participant.status
+                                        },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
                                     )
@@ -762,6 +867,78 @@ fun EventDetailScreen(
                 Spacer(modifier = Modifier.height(40.dp))
             }
         }
+    }
+
+    if (showQrScanner) {
+        EventQrScannerSheet(
+            onDismiss = { showQrScanner = false },
+            onPayloadScanned = { payload ->
+                val participantUserId = parseCheckInUserId(payload)
+                if (participantUserId.isNullOrBlank()) {
+                    Toast.makeText(context, "Geçerli bir QR içeriği okunamadı.", Toast.LENGTH_SHORT).show()
+                } else {
+                    viewModel.performEventQrCheckIn(eventDetail.id, participantUserId) { result ->
+                        result.fold(
+                            onSuccess = {
+                                event = it
+                                viewModel.loadEventAdvancedStats(eventDetail.id) { statsResult ->
+                                    statsResult.onSuccess { stats -> advancedStats = stats }
+                                }
+                                showQrScanner = false
+                            },
+                            onFailure = {
+                                Toast.makeText(context, it.message ?: "Check-in başarısız.", Toast.LENGTH_SHORT).show()
+                            }
+                        )
+                    }
+                }
+            }
+        )
+    }
+
+    if (showCheckInDialog) {
+        AlertDialog(
+            onDismissRequest = { showCheckInDialog = false },
+            title = { Text("QR Check-in") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("QR payload, kullanıcı ID veya VibeUp check-in linkini yapıştır.")
+                    OutlinedTextField(
+                        value = checkInPayload,
+                        onValueChange = { checkInPayload = it.take(300) },
+                        label = { Text("QR içeriği") },
+                        minLines = 3,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val participantUserId = parseCheckInUserId(checkInPayload)
+                    if (participantUserId.isNullOrBlank()) {
+                        Toast.makeText(context, "Geçerli bir QR içeriği gir.", Toast.LENGTH_SHORT).show()
+                    } else {
+                        viewModel.performEventQrCheckIn(eventDetail.id, participantUserId) { result ->
+                            result.onSuccess {
+                                event = it
+                                viewModel.loadEventAdvancedStats(eventDetail.id) { statsResult ->
+                                    statsResult.onSuccess { stats -> advancedStats = stats }
+                                }
+                                showCheckInDialog = false
+                                checkInPayload = ""
+                            }
+                        }
+                    }
+                }) {
+                    Text("Check-in Yap")
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { showCheckInDialog = false }) {
+                    Text("Vazgeç")
+                }
+            }
+        )
     }
 
     if (showInviteSheet) {
@@ -949,6 +1126,368 @@ fun EventDetailScreen(
             }
         }
     }
+}
+
+@Composable
+private fun OrganizerManagementPanel(
+    event: Event,
+    announcementText: String,
+    onAnnouncementTextChange: (String) -> Unit,
+    pinAnnouncement: Boolean,
+    onPinAnnouncementChange: (Boolean) -> Unit,
+    isSendingAnnouncement: Boolean,
+    canSendAnnouncement: Boolean,
+    qrCheckInEnabled: Boolean,
+    advancedStats: EventAdvancedStats?,
+    advancedStatsEnabled: Boolean,
+    noShowAnalysisEnabled: Boolean,
+    aiAssistantEnabled: Boolean,
+    aiPrompt: String,
+    aiResult: String?,
+    isGeneratingAi: Boolean,
+    onAiPromptChange: (String) -> Unit,
+    onOpenPremium: () -> Unit,
+    onApproveParticipant: (String) -> Unit,
+    onRejectParticipant: (String) -> Unit,
+    onSendAnnouncement: () -> Unit,
+    onCheckInParticipant: (String) -> Unit,
+    onOpenQrScanner: () -> Unit,
+    onOpenManualCheckIn: () -> Unit,
+    onGenerateAi: () -> Unit
+) {
+    val approvedParticipants = event.participants.filter { it.status.equals("Approved", ignoreCase = true) }
+    val pendingParticipants = event.participants.filter { it.status.equals("Pending", ignoreCase = true) }
+    val rejectedParticipants = event.participants.filter { it.status.equals("Rejected", ignoreCase = true) }
+    val checkedInCount = approvedParticipants.count { it.isCheckedIn }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(22.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Groups, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Organizer Pro Panel", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                    Text(
+                        text = "${approvedParticipants.size} onaylı • $checkedInCount check-in • ${event.waitlistCount} sırada",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OrganizerMetricChip("Doluluk", "${event.currentParticipants}/${event.maxParticipants}", Modifier.weight(1f))
+                OrganizerMetricChip("Bekleyen", pendingParticipants.size.toString(), Modifier.weight(1f))
+                OrganizerMetricChip("Geldi", checkedInCount.toString(), Modifier.weight(1f))
+            }
+
+            Text("Gelişmiş İstatistikler", fontWeight = FontWeight.Bold)
+            if (!advancedStatsEnabled) {
+                Text(
+                    text = "Doluluk, check-in oranı ve no-show analizi Organizer Pro ile açılır.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedButton(onClick = onOpenPremium, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.CheckCircle, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("İstatistikleri Aç")
+                }
+            } else {
+                val stats = advancedStats ?: EventAdvancedStats(
+                    totalParticipants = event.participants.size,
+                    approved = approvedParticipants.size,
+                    pending = pendingParticipants.size,
+                    rejected = rejectedParticipants.size,
+                    checkedIn = checkedInCount,
+                    noShow = approvedParticipants.count { !it.isCheckedIn },
+                    approvalRate = if (event.participants.isEmpty()) 0.0 else approvedParticipants.size * 100.0 / event.participants.size,
+                    checkInRate = if (approvedParticipants.isEmpty()) 0.0 else checkedInCount * 100.0 / approvedParticipants.size
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OrganizerProgressRow("Onay oranı", stats.approvalRate)
+                    OrganizerProgressRow("Check-in oranı", stats.checkInRate)
+                    if (noShowAnalysisEnabled) {
+                        OrganizerMetricChip("No-show riski", stats.noShow.toString(), Modifier.fillMaxWidth())
+                    }
+                }
+            }
+
+            Text("QR Check-in", fontWeight = FontWeight.Bold)
+            if (!qrCheckInEnabled) {
+                Text(
+                    text = "QR check-in Organizer Pro ile açılır.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedButton(onClick = onOpenPremium, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.Lock, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Organizer Pro'ya Geç")
+                }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(onClick = onOpenQrScanner, modifier = Modifier.weight(1f), shape = RoundedCornerShape(16.dp)) {
+                        Icon(Icons.Default.QrCodeScanner, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("QR Tara")
+                    }
+                    OutlinedButton(onClick = onOpenManualCheckIn, modifier = Modifier.weight(1f), shape = RoundedCornerShape(16.dp)) {
+                        Text("Kod Gir")
+                    }
+                }
+                val nextParticipants = approvedParticipants.filterNot { it.isCheckedIn }.take(5)
+                if (nextParticipants.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        nextParticipants.forEach { participant ->
+                            CheckInParticipantRow(
+                                participantName = participant.fullName,
+                                qrPayload = buildCheckInPayload(event.id, participant.userId),
+                                onCheckIn = { onCheckInParticipant(participant.userId) }
+                            )
+                        }
+                    }
+                } else {
+                    Text(
+                        text = if (approvedParticipants.isEmpty()) "Henüz onaylı katılımcı yok." else "Tüm onaylı katılımcılar check-in yaptı.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Text("Onay Bekleyen Katılımcılar", fontWeight = FontWeight.Bold)
+            if (pendingParticipants.isEmpty()) {
+                Text(
+                    text = "Şu an onay bekleyen katılımcı yok.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pendingParticipants.forEach { participant ->
+                        ParticipantApprovalRow(
+                            name = participant.fullName,
+                            joinedAt = participant.joinedAt,
+                            onApprove = { onApproveParticipant(participant.id) },
+                            onReject = { onRejectParticipant(participant.id) }
+                        )
+                    }
+                }
+            }
+
+            Divider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+
+            Text("AI Etkinlik Asistanı", fontWeight = FontWeight.Bold)
+            if (!aiAssistantEnabled) {
+                Text(
+                    text = "Duyuru ve açıklama taslaklarını AI ile üretmek için Organizer Pro gerekir.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedButton(onClick = onOpenPremium, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.Lock, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("AI Asistanı Aç")
+                }
+            } else {
+                OutlinedTextField(
+                    value = aiPrompt,
+                    onValueChange = onAiPromptChange,
+                    enabled = !isGeneratingAi,
+                    label = { Text("AI prompt") },
+                    placeholder = { Text("Örn: Maç öncesi motivasyon duyurusu yaz") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Button(
+                    onClick = onGenerateAi,
+                    enabled = aiPrompt.isNotBlank() && !isGeneratingAi,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    if (isGeneratingAi) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Spacer(modifier = Modifier.width(8.dp))
+                    } else {
+                        Icon(Icons.Default.Star, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    Text("Duyuru Taslağı Üret")
+                }
+                aiResult?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
+                            .padding(12.dp)
+                    )
+                }
+            }
+
+            Text("Toplu Duyuru", fontWeight = FontWeight.Bold)
+            Text(
+                text = if (canSendAnnouncement) {
+                    "Katılımcı sohbetine sabitlenebilir duyuru gönder."
+                } else {
+                    "Duyuru göndermek için etkinlik sohbetinin oluşması gerekiyor."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            OutlinedTextField(
+                value = announcementText,
+                onValueChange = onAnnouncementTextChange,
+                enabled = canSendAnnouncement && !isSendingAnnouncement,
+                label = { Text("Duyuru metni") },
+                minLines = 3,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(
+                    checked = pinAnnouncement,
+                    onCheckedChange = onPinAnnouncementChange,
+                    enabled = canSendAnnouncement && !isSendingAnnouncement
+                )
+                Text("Sohbette sabitle", style = MaterialTheme.typography.bodySmall)
+            }
+            Button(
+                onClick = onSendAnnouncement,
+                enabled = canSendAnnouncement && announcementText.isNotBlank() && !isSendingAnnouncement,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                if (isSendingAnnouncement) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    Spacer(modifier = Modifier.width(8.dp))
+                } else {
+                    Icon(Icons.Default.Send, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
+                Text("Duyuruyu Gönder", fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun OrganizerMetricChip(label: String, value: String, modifier: Modifier = Modifier) {
+    Surface(
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+        shape = RoundedCornerShape(14.dp),
+        modifier = modifier
+    ) {
+        Column(modifier = Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(value, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun OrganizerProgressRow(label: String, percent: Double) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+            Text("${percent.toInt()}%", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+        }
+        LinearProgressIndicator(
+            progress = { (percent / 100.0).coerceIn(0.0, 1.0).toFloat() },
+            modifier = Modifier.fillMaxWidth(),
+            color = MaterialTheme.colorScheme.primary,
+            trackColor = MaterialTheme.colorScheme.surfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun ParticipantApprovalRow(
+    name: String,
+    joinedAt: String,
+    onApprove: () -> Unit,
+    onReject: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(name.take(1), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+        }
+        Spacer(modifier = Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(name, fontWeight = FontWeight.Bold)
+            Text(joinedAt, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        IconButton(onClick = onReject) {
+            Icon(Icons.Default.Close, contentDescription = "Reddet", tint = MaterialTheme.colorScheme.error)
+        }
+        IconButton(onClick = onApprove) {
+            Icon(Icons.Default.CheckCircle, contentDescription = "Onayla", tint = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
+@Composable
+private fun CheckInParticipantRow(
+    participantName: String,
+    qrPayload: String,
+    onCheckIn: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f), RoundedCornerShape(14.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(participantName, fontWeight = FontWeight.Bold)
+                Text(
+                    text = qrPayload,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            FilledTonalButton(onClick = onCheckIn) {
+                Text("Geldi")
+            }
+        }
+    }
+}
+
+private fun buildCheckInPayload(eventId: String, participantUserId: String): String =
+    "vibeup://event-checkin?eventId=$eventId&userId=$participantUserId"
+
+private fun parseCheckInUserId(payload: String): String? {
+    val normalized = payload.trim()
+    if (normalized.isBlank()) return null
+
+    val userIdFromQuery = Regex("""(?:userId|participantUserId)=([0-9a-fA-F-]{36})""")
+        .find(normalized)
+        ?.groupValues
+        ?.getOrNull(1)
+    if (!userIdFromQuery.isNullOrBlank()) return userIdFromQuery
+
+    return Regex("""^[0-9a-fA-F-]{36}$""").takeIf { it.matches(normalized) }?.let { normalized }
 }
 
 @Composable

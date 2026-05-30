@@ -3,6 +3,7 @@ package com.example.data.preference
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -25,7 +26,14 @@ class SessionManager(private val context: Context) {
         private val KEY_AUTH_TOKEN = stringPreferencesKey("auth_token")
         private val KEY_REFRESH_TOKEN = stringPreferencesKey("refresh_token")
         private val KEY_INSTALLATION_ID = stringPreferencesKey("installation_id")
+        private val KEY_REMEMBER_ME = booleanPreferencesKey("remember_me")
+        private val KEY_REMEMBERED_LOGIN = stringPreferencesKey("remembered_login_id")
     }
+
+    data class RememberMeSettings(
+        val rememberMe: Boolean = true,
+        val loginId: String? = null
+    )
 
     val userFlow: Flow<User?> = context.dataStore.data.map { preferences ->
         val json = preferences[KEY_USER_JSON]
@@ -90,6 +98,32 @@ class SessionManager(private val context: Context) {
             preferences.remove(KEY_USER_JSON)
             preferences.remove(KEY_AUTH_TOKEN)
             preferences.remove(KEY_REFRESH_TOKEN)
+        }
+    }
+
+    suspend fun hasActiveSession(): Boolean {
+        val prefs = context.dataStore.data.firstOrNull() ?: return false
+        val token = prefs[KEY_AUTH_TOKEN]
+        val userJson = prefs[KEY_USER_JSON]
+        return !token.isNullOrBlank() && !userJson.isNullOrBlank()
+    }
+
+    suspend fun getRememberMeSettings(): RememberMeSettings {
+        val prefs = context.dataStore.data.firstOrNull()
+        return RememberMeSettings(
+            rememberMe = prefs?.get(KEY_REMEMBER_ME) ?: true,
+            loginId = prefs?.get(KEY_REMEMBERED_LOGIN)
+        )
+    }
+
+    suspend fun saveRememberMeSettings(rememberMe: Boolean, loginId: String?) {
+        context.dataStore.edit { preferences ->
+            preferences[KEY_REMEMBER_ME] = rememberMe
+            if (rememberMe && !loginId.isNullOrBlank()) {
+                preferences[KEY_REMEMBERED_LOGIN] = loginId.trim()
+            } else {
+                preferences.remove(KEY_REMEMBERED_LOGIN)
+            }
         }
     }
 }

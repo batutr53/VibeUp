@@ -9,9 +9,6 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -23,7 +20,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
 import com.example.domain.validation.BirthDateInputFormatter
 import com.example.domain.validation.EmailOrPhoneInputFormatter
 import com.example.domain.validation.EventDateInputFormatter
@@ -34,6 +30,8 @@ import com.example.domain.validation.TimeInputFormatter
 import com.example.ui.theme.isCompactWidth
 import java.util.Calendar
 import java.util.TimeZone
+
+private val phoneSignificantChar: (Char) -> Boolean = { it.isDigit() || it == '+' }
 
 @Composable
 fun AppPhoneField(
@@ -46,13 +44,15 @@ fun AppPhoneField(
 ) {
     AppTextField(
         value = value,
-        onValueChange = { onValueChange(PhoneInputFormatter.format(it)) },
+        onValueChange = onValueChange,
         label = label,
         placeholder = placeholder,
         errorText = errorText,
         leadingIcon = Icons.Default.Phone,
         keyboardType = KeyboardType.Phone,
-        modifier = modifier
+        modifier = modifier,
+        valueFormatter = PhoneInputFormatter::format,
+        significantChar = phoneSignificantChar
     )
 }
 
@@ -68,14 +68,16 @@ fun AppEmailOrPhoneField(
 ) {
     AppTextField(
         value = value,
-        onValueChange = { onValueChange(EmailOrPhoneInputFormatter.format(it)) },
+        onValueChange = onValueChange,
         label = label,
         placeholder = placeholder,
         errorText = errorText,
         leadingIcon = leadingIcon,
         keyboardType = if (value.contains('@')) KeyboardType.Email else KeyboardType.Phone,
         maxLength = 100,
-        modifier = modifier
+        modifier = modifier,
+        valueFormatter = EmailOrPhoneInputFormatter::format,
+        significantChar = EmailOrPhoneInputFormatter::isSignificant
     )
 }
 
@@ -120,7 +122,7 @@ fun AppBirthDateField(
 
     AppTextField(
         value = value,
-        onValueChange = { onValueChange(BirthDateInputFormatter.format(it)) },
+        onValueChange = onValueChange,
         label = label,
         placeholder = placeholder,
         errorText = errorText,
@@ -129,7 +131,8 @@ fun AppBirthDateField(
         modifier = modifier,
         trailingIcon = Icons.Default.CalendarMonth,
         onTrailingIconClick = { showPicker = true },
-        supportingText = if (isCompactWidth()) "Takvim veya elle: 30061995" else "Elle yazabilir veya takvimden seçebilirsiniz."
+        supportingText = if (isCompactWidth()) "Takvim veya elle: 30061995" else "Elle yazabilir veya takvimden seçebilirsiniz.",
+        valueFormatter = BirthDateInputFormatter::format
     )
 }
 
@@ -179,7 +182,7 @@ fun AppEventDateField(
 
     AppTextField(
         value = value,
-        onValueChange = { onValueChange(EventDateInputFormatter.format(it)) },
+        onValueChange = onValueChange,
         label = label,
         placeholder = placeholder,
         errorText = errorText,
@@ -188,7 +191,8 @@ fun AppEventDateField(
         modifier = modifier,
         trailingIcon = Icons.Default.CalendarMonth,
         onTrailingIconClick = { showPicker = true },
-        supportingText = if (isCompactWidth()) "GG.AA.YYYY" else "GG.AA.YYYY — 30061995 yazınca otomatik biçimlenir."
+        supportingText = if (isCompactWidth()) "GG.AA.YYYY" else "GG.AA.YYYY — 30061995 yazınca otomatik biçimlenir.",
+        valueFormatter = EventDateInputFormatter::format
     )
 }
 
@@ -203,14 +207,15 @@ fun AppTimeField(
 ) {
     AppTextField(
         value = value,
-        onValueChange = { onValueChange(TimeInputFormatter.format(it)) },
+        onValueChange = onValueChange,
         label = label,
         placeholder = placeholder,
         errorText = errorText,
         leadingIcon = Icons.Default.Schedule,
         keyboardType = KeyboardType.Number,
         modifier = modifier,
-        supportingText = if (isCompactWidth()) null else "SS:DD — 2000 yazınca 20:00 olur."
+        supportingText = if (isCompactWidth()) null else "SS:DD — 2000 yazınca 20:00 olur.",
+        valueFormatter = TimeInputFormatter::format
     )
 }
 
@@ -225,13 +230,15 @@ fun AppPriceField(
 ) {
     AppTextField(
         value = value,
-        onValueChange = { onValueChange(PriceInputFormatter.format(it)) },
+        onValueChange = onValueChange,
         label = label,
         placeholder = placeholder,
         errorText = errorText,
         keyboardType = KeyboardType.Decimal,
         modifier = modifier,
-        supportingText = "Ücretsiz bırakmak için boş bırakın."
+        supportingText = "Ücretsiz bırakmak için boş bırakın.",
+        valueFormatter = PriceInputFormatter::format,
+        significantChar = { it.isDigit() || it == ',' }
     )
 }
 
@@ -248,12 +255,13 @@ fun AppIntegerField(
 ) {
     AppTextField(
         value = value,
-        onValueChange = { onValueChange(IntegerInputFormatter.format(it, maxDigits)) },
+        onValueChange = onValueChange,
         label = label,
         placeholder = placeholder,
         errorText = errorText,
         leadingIcon = leadingIcon,
         keyboardType = KeyboardType.Number,
-        modifier = modifier
+        modifier = modifier,
+        valueFormatter = { IntegerInputFormatter.format(it, maxDigits) }
     )
 }

@@ -6,6 +6,7 @@ using VibeUp.Contracts.Responses;
 using VibeUp.Domain.Entities;
 using VibeUp.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
+using System.Text.Json;
 
 namespace VibeUp.Application.Services;
 
@@ -190,26 +191,41 @@ public sealed class PremiumFacadeService : ServiceBase, IPremiumFacadeService
     private readonly ICurrentUserService _currentUserService;
     private readonly ISubscriptionService _subscriptionService;
     private readonly IPlanService _planService;
+    private readonly IRepository<SubscriptionPlan> _plans;
+    private readonly IRepository<PaymentProviderTransaction> _providerTransactions;
+    private readonly IPaymentProvider _paymentProvider;
     private readonly IEntitlementService _entitlementService;
     private readonly IUsageLimitService _usageLimitService;
     private readonly IPremiumPurchaseService _purchaseService;
+    private readonly IUnitOfWork _unitOfWork;
+    private readonly IDateTimeProvider _dateTimeProvider;
     private readonly IPremiumOptions _options;
 
     public PremiumFacadeService(
         ICurrentUserService currentUserService,
         ISubscriptionService subscriptionService,
         IPlanService planService,
+        IRepository<SubscriptionPlan> plans,
+        IRepository<PaymentProviderTransaction> providerTransactions,
+        IPaymentProvider paymentProvider,
         IEntitlementService entitlementService,
         IUsageLimitService usageLimitService,
         IPremiumPurchaseService purchaseService,
+        IUnitOfWork unitOfWork,
+        IDateTimeProvider dateTimeProvider,
         IPremiumOptions options)
     {
         _currentUserService = currentUserService;
         _subscriptionService = subscriptionService;
         _planService = planService;
+        _plans = plans;
+        _providerTransactions = providerTransactions;
+        _paymentProvider = paymentProvider;
         _entitlementService = entitlementService;
         _usageLimitService = usageLimitService;
         _purchaseService = purchaseService;
+        _unitOfWork = unitOfWork;
+        _dateTimeProvider = dateTimeProvider;
         _options = options;
     }
 
@@ -240,6 +256,94 @@ public sealed class PremiumFacadeService : ServiceBase, IPremiumFacadeService
             Entitlements = entitlements,
             Usage = Array.Empty<UsageCounterResponse>()
         };
+    }
+
+    public async Task<PremiumCheckoutResponse> CreateCheckoutAsync(CreatePremiumCheckoutRequest request, CancellationToken cancellationToken = default)
+    {
+        var userId = RequireUserId(_currentUserService);
+        var plan = await _plans.Query().AsNoTracking().FirstOrDefaultAsync(x => x.Code == request.PlanCode && x.IsActive, cancellationToken)
+            ?? throw new NotFoundException("Plan bulunamadi.");
+        var yearly = string.Equals(request.BillingPeriod, "Yearly", StringComparison.OrdinalIgnoreCase);
+        var amount = yearly ? plan.PriceYearly : plan.PriceMonthly;
+        if (!amount.HasValue || amount.Value <= 0)
+        {
+            throw new BusinessException("Bu plan icin checkout olusturulamaz.");
+        }
+
+        var metadata = new Dictionary<string, string>
+        {
+            ["type"] = "premium_subscription",
+            ["planCode"] = plan.Code,
+            ["billingPeriod"] = yearly ? "Yearly" : "Monthly"
+        };
+        if (request.ClubId.HasValue)
+        {
+            metadata["clubId"] = request.ClubId.Value.ToString();
+        }
+
+        var providerPaymentId = await _paymentProvider.CreateCheckoutSessionAsync(userId, $"{plan.Name} aboneligi", amount.Value, plan.Currency, metadata, cancellationToken);
+        await _providerTransactions.AddAsync(new PaymentProviderTransaction
+        {
+            UserId = userId,
+            Provider = PaymentProvider.Mock,
+            TransactionType = PaymentTransactionType.Subscription,
+            ProviderTransactionId = providerPaymentId,
+            Amount = amount.Value,
+            Currency = plan.Currency,
+            Status = PaymentProviderTransactionStatus.Pending,
+            RawRequestJson = JsonSerializer.Serialize(metadata),
+            CreatedAt = _dateTimeProvider.UtcNow
+        }, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return new PremiumCheckoutResponse
+        {
+            Provider = PaymentProvider.Mock.ToString(),
+            ProviderPaymentId = providerPaymentId,
+            CheckoutUrl = $"/checkout/mock/{providerPaymentId}",
+            Amount = amount.Value,
+            Currency = plan.Currency,
+            Status = PaymentProviderTransactionStatus.Pending.ToString()
+        };
+    }
+
+    public async Task<PremiumCheckoutResponse> CompleteCheckoutAsync(CompletePremiumCheckoutRequest request, CancellationToken cancellationToken = default)
+    {
+        var transaction = await _providerTransactions.Query().FirstOrDefaultAsync(x => x.ProviderTransactionId == request.ProviderPaymentId, cancellationToken)
+            ?? throw new NotFoundException("Odeme islemi bulunamadi.");
+        if (transaction.Status == PaymentProviderTransactionStatus.Succeeded)
+        {
+            return MapCheckout(transaction);
+        }
+
+        var verified = await _paymentProvider.VerifyPaymentAsync(request.ProviderPaymentId, cancellationToken);
+        if (!verified)
+        {
+            transaction.Status = PaymentProviderTransactionStatus.Failed;
+            transaction.UpdatedAt = _dateTimeProvider.UtcNow;
+            _providerTransactions.Update(transaction);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            throw new BusinessException("Odeme dogrulanamadi.");
+        }
+
+        var metadata = string.IsNullOrWhiteSpace(transaction.RawRequestJson)
+            ? new Dictionary<string, string>()
+            : JsonSerializer.Deserialize<Dictionary<string, string>>(transaction.RawRequestJson) ?? new Dictionary<string, string>();
+        var planCode = metadata.GetValueOrDefault("planCode") ?? throw new BusinessException("Odeme plan bilgisi eksik.");
+        if (metadata.TryGetValue("clubId", out var clubIdValue) && Guid.TryParse(clubIdValue, out var clubId))
+        {
+            await _subscriptionService.AssignManualClubSubscriptionAsync(clubId, planCode, null, null, cancellationToken);
+        }
+        else if (transaction.UserId.HasValue)
+        {
+            await _subscriptionService.AssignManualSubscriptionAsync(transaction.UserId.Value, planCode, null, null, cancellationToken);
+        }
+
+        transaction.Status = PaymentProviderTransactionStatus.Succeeded;
+        transaction.UpdatedAt = _dateTimeProvider.UtcNow;
+        _providerTransactions.Update(transaction);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return MapCheckout(transaction);
     }
 
     public async Task MockSubscribeAsync(string planCode, CancellationToken cancellationToken = default)
@@ -293,6 +397,17 @@ public sealed class PremiumFacadeService : ServiceBase, IPremiumFacadeService
             throw new ForbiddenException("Mock odeme bu ortamda kapali.");
         }
     }
+
+    private static PremiumCheckoutResponse MapCheckout(PaymentProviderTransaction transaction)
+        => new()
+        {
+            Provider = transaction.Provider.ToString(),
+            ProviderPaymentId = transaction.ProviderTransactionId ?? string.Empty,
+            CheckoutUrl = string.IsNullOrWhiteSpace(transaction.ProviderTransactionId) ? string.Empty : $"/checkout/mock/{transaction.ProviderTransactionId}",
+            Amount = transaction.Amount,
+            Currency = transaction.Currency,
+            Status = transaction.Status.ToString()
+        };
 }
 
 public sealed class AdminPremiumService : ServiceBase, IAdminPremiumService
@@ -404,6 +519,7 @@ public sealed class EventOrganizerPremiumService : ServiceBase, IEventOrganizerP
     private readonly ICurrentUserService _currentUserService;
     private readonly IGamificationEventHandler _gamificationEventHandler;
     private readonly IDateTimeProvider _dateTimeProvider;
+    private readonly IUnitOfWork _unitOfWork;
 
     public EventOrganizerPremiumService(
         IRepository<Event> events,
@@ -413,7 +529,8 @@ public sealed class EventOrganizerPremiumService : ServiceBase, IEventOrganizerP
         IEventBoostService eventBoostService,
         ICurrentUserService currentUserService,
         IGamificationEventHandler gamificationEventHandler,
-        IDateTimeProvider dateTimeProvider)
+        IDateTimeProvider dateTimeProvider,
+        IUnitOfWork unitOfWork)
     {
         _events = events;
         _participants = participants;
@@ -423,6 +540,7 @@ public sealed class EventOrganizerPremiumService : ServiceBase, IEventOrganizerP
         _currentUserService = currentUserService;
         _gamificationEventHandler = gamificationEventHandler;
         _dateTimeProvider = dateTimeProvider;
+        _unitOfWork = unitOfWork;
     }
 
     public async Task<EventOrganizerPremiumCapabilitiesResponse> GetCapabilitiesAsync(Guid eventId, CancellationToken cancellationToken = default)
@@ -472,7 +590,12 @@ public sealed class EventOrganizerPremiumService : ServiceBase, IEventOrganizerP
             pending = participants.Count(x => x.Status == EventParticipantStatus.Pending),
             rejected = participants.Count(x => x.Status == EventParticipantStatus.Rejected),
             cancelled = participants.Count(x => x.Status == EventParticipantStatus.Cancelled),
-            approvalRate = participants.Count == 0 ? 0 : Math.Round(participants.Count(x => x.Status == EventParticipantStatus.Approved) * 100.0 / participants.Count, 1)
+            checkedIn = participants.Count(x => x.CheckedInAt.HasValue),
+            noShow = participants.Count(x => x.Status == EventParticipantStatus.Approved && !x.CheckedInAt.HasValue),
+            approvalRate = participants.Count == 0 ? 0 : Math.Round(participants.Count(x => x.Status == EventParticipantStatus.Approved) * 100.0 / participants.Count, 1),
+            checkInRate = participants.Count(x => x.Status == EventParticipantStatus.Approved) == 0
+                ? 0
+                : Math.Round(participants.Count(x => x.CheckedInAt.HasValue) * 100.0 / participants.Count(x => x.Status == EventParticipantStatus.Approved), 1)
         };
     }
 
@@ -483,7 +606,7 @@ public sealed class EventOrganizerPremiumService : ServiceBase, IEventOrganizerP
         await _entitlementService.EnsureCanUseFeatureAsync(userId, PremiumFeatureCodes.EventParticipantExport, cancellationToken);
 
         var rows = await _participants.Query().AsNoTracking().Include(x => x.User).Where(x => x.EventId == eventId).ToListAsync(cancellationToken);
-        return string.Join('\n', rows.Select(x => $"{x.User.FullName},{x.User.Email},{x.Status},{x.JoinedAt:O}"));
+        return string.Join('\n', rows.Select(x => $"{x.User.FullName},{x.User.Email},{x.Status},{x.JoinedAt:O},{x.CheckedInAt:O}"));
     }
 
     public async Task<string> GenerateAiContentAsync(Guid eventId, AiEventAssistantRequest request, CancellationToken cancellationToken = default)
@@ -510,8 +633,22 @@ public sealed class EventOrganizerPremiumService : ServiceBase, IEventOrganizerP
 
         var participant = await _participants.Query().FirstOrDefaultAsync(x => x.EventId == eventId && x.UserId == participantUserId, cancellationToken)
             ?? throw new NotFoundException("Katilimci bulunamadi.");
-        await _gamificationEventHandler.OnEventCheckInAsync(participantUserId, eventId, cancellationToken);
-        return new { participantUserId, eventId, checkedInAt = _dateTimeProvider.UtcNow };
+        if (participant.Status != EventParticipantStatus.Approved)
+        {
+            throw new BusinessException("Sadece onayli katilimcilar check-in yapabilir.");
+        }
+
+        var wasAlreadyCheckedIn = participant.CheckedInAt.HasValue;
+        var checkedInAt = participant.CheckedInAt ?? _dateTimeProvider.UtcNow;
+        if (!wasAlreadyCheckedIn)
+        {
+            participant.CheckedInAt = checkedInAt;
+            _participants.Update(participant);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            await _gamificationEventHandler.OnEventCheckInAsync(participantUserId, eventId, cancellationToken);
+        }
+
+        return new { participantUserId, eventId, checkedInAt, alreadyCheckedIn = wasAlreadyCheckedIn };
     }
 
     private async Task EnsureOrganizerAsync(Guid eventId, Guid userId, CancellationToken cancellationToken)
@@ -528,8 +665,8 @@ public sealed class PremiumOptions : IPremiumOptions
 
 public sealed class MockPaymentProvider : IPaymentProvider
 {
-    public Task<string> CreateCheckoutSessionAsync(Guid userId, string planCode, CancellationToken cancellationToken = default)
-        => Task.FromResult($"mock_session_{userId:N}_{planCode}");
+    public Task<string> CreateCheckoutSessionAsync(Guid userId, string description, decimal amount, string currency, IDictionary<string, string> metadata, CancellationToken cancellationToken = default)
+        => Task.FromResult($"mock_session_{userId:N}_{Guid.NewGuid():N}");
 
     public Task<bool> VerifyPaymentAsync(string providerPaymentId, CancellationToken cancellationToken = default)
         => Task.FromResult(providerPaymentId.StartsWith("mock_", StringComparison.OrdinalIgnoreCase));

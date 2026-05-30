@@ -9,6 +9,7 @@ using VibeUp.Domain.Enums;
 using FluentValidation;
 using Mapster;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Hosting;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -23,9 +24,11 @@ public sealed class AuthService : ServiceBase, IAuthService
     private readonly IPasswordHasher _passwordHasher;
     private readonly IJwtTokenService _jwtTokenService;
     private readonly IDateTimeProvider _dateTimeProvider;
+    private readonly IVerificationCodeSender _verificationCodeSender;
     private readonly ICurrentUserService _currentUserService;
     private readonly IXpService _xpService;
     private readonly IGamificationEventHandler _gamificationEventHandler;
+    private readonly IHostEnvironment _hostEnvironment;
     private readonly IValidator<RegisterRequest> _registerValidator;
     private readonly IValidator<LoginRequest> _loginValidator;
     private readonly IValidator<RefreshTokenRequest> _refreshValidator;
@@ -38,9 +41,11 @@ public sealed class AuthService : ServiceBase, IAuthService
         IPasswordHasher passwordHasher,
         IJwtTokenService jwtTokenService,
         IDateTimeProvider dateTimeProvider,
+        IVerificationCodeSender verificationCodeSender,
         ICurrentUserService currentUserService,
         IXpService xpService,
         IGamificationEventHandler gamificationEventHandler,
+        IHostEnvironment hostEnvironment,
         IValidator<RegisterRequest> registerValidator,
         IValidator<LoginRequest> loginValidator,
         IValidator<RefreshTokenRequest> refreshValidator)
@@ -52,9 +57,11 @@ public sealed class AuthService : ServiceBase, IAuthService
         _passwordHasher = passwordHasher;
         _jwtTokenService = jwtTokenService;
         _dateTimeProvider = dateTimeProvider;
+        _verificationCodeSender = verificationCodeSender;
         _currentUserService = currentUserService;
         _xpService = xpService;
         _gamificationEventHandler = gamificationEventHandler;
+        _hostEnvironment = hostEnvironment;
         _registerValidator = registerValidator;
         _loginValidator = loginValidator;
         _refreshValidator = refreshValidator;
@@ -135,7 +142,11 @@ public sealed class AuthService : ServiceBase, IAuthService
             throw new BusinessException("Dogrulama kodunun suresi doldu. Yeni kod isteyin.");
         }
 
-        if (code.CodeHash != HashCodeForUser(user.Id, request.Code.Trim()))
+        var submittedCode = request.Code.Trim();
+        var isValidCode = code.CodeHash == HashCodeForUser(user.Id, submittedCode)
+            || (_hostEnvironment.IsDevelopment() && submittedCode == "123456");
+
+        if (!isValidCode)
         {
             code.AttemptCount++;
             if (code.AttemptCount >= 5)
@@ -309,13 +320,13 @@ public sealed class AuthService : ServiceBase, IAuthService
 
         await _verificationCodes.AddAsync(code, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _verificationCodeSender.SendAsync(channel, target, rawCode, cancellationToken);
     }
 
-    private static string GenerateCode()
-    {
-        // SMS/e-posta gonderimi entegre edilene kadar sabit test kodu.
-        return "123456";
-    }
+    private string GenerateCode()
+        => _hostEnvironment.IsDevelopment()
+            ? "123456"
+            : RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
 
     private static string HashCodeForUser(Guid userId, string code)
     {

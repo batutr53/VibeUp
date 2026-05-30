@@ -52,10 +52,11 @@ object PhoneInputFormatter {
 
 object EmailOrPhoneInputFormatter {
     fun format(input: String): String {
-        val trimmed = input.trimStart()
-        if (trimmed.contains('@')) return input
+        if ('@' in input) return input
         return PhoneInputFormatter.format(input)
     }
+
+    fun isSignificant(char: Char): Boolean = char.isDigit() || char == '+' || char == '@' || char.isLetter() || char == '.' || char == '_' || char == '-'
 }
 
 object BirthDateInputFormatter {
@@ -251,4 +252,15 @@ object PriceInputFormatter {
 
 object IntegerInputFormatter {
     fun format(input: String, maxDigits: Int = 6): String = input.filter { it.isDigit() }.take(maxDigits)
+}
+
+object UsernameInputFormatter {
+    fun format(input: String): String =
+        input.lowercase().filter { it.isLetterOrDigit() || it == '.' || it == '_' }.take(20)
+
+    fun isSignificant(char: Char): Boolean = char.isLetterOrDigit() || char == '.' || char == '_'
+}
+
+object OtpInputFormatter {
+    fun format(input: String): String = IntegerInputFormatter.format(input, maxDigits = 6)
 }

@@ -19,6 +19,18 @@ public sealed class MockPurchaseRequest
     public string? PackageCode { get; set; }
 }
 
+public sealed class CreatePremiumCheckoutRequest
+{
+    public string PlanCode { get; set; } = string.Empty;
+    public Guid? ClubId { get; set; }
+    public string BillingPeriod { get; set; } = "Monthly";
+}
+
+public sealed class CompletePremiumCheckoutRequest
+{
+    public string ProviderPaymentId { get; set; } = string.Empty;
+}
+
 public sealed class AdminAssignSubscriptionRequest
 {
     public string PlanCode { get; set; } = string.Empty;

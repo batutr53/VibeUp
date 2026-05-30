@@ -26,6 +26,11 @@ public interface IFileStorageService
     Task<string?> SaveAsync(Stream stream, string fileName, string folder = "general", string? contentType = null, CancellationToken cancellationToken = default);
 }
 
+public interface IVerificationCodeSender
+{
+    Task SendAsync(string channel, string target, string code, CancellationToken cancellationToken = default);
+}
+
 public interface INotificationSender
 {
     Task SendAsync(

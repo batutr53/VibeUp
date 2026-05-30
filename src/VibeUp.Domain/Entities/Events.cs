@@ -61,6 +61,7 @@ public sealed class EventParticipant : AuditableEntity
     public DateTime JoinedAt { get; set; }
     public DateTime? ApprovedAt { get; set; }
     public DateTime? RejectedAt { get; set; }
+    public DateTime? CheckedInAt { get; set; }
 
     public Event Event { get; set; } = null!;
     public User User { get; set; } = null!;

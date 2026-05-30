@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.BuildConfig
 import com.example.presentation.components.LoadingState
 import com.example.presentation.components.AppAdaptiveFieldRow
 import com.example.presentation.components.appFormWidth
@@ -54,6 +55,18 @@ import com.example.ui.theme.responsiveTitleSizeSp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private data class TestLoginAccount(
+    val label: String,
+    val emailOrPhone: String,
+    val password: String
+)
+
+private val testLoginAccounts = listOf(
+    TestLoginAccount("Kullanıcı", "batuhan@example.com", "Password123!"),
+    TestLoginAccount("Admin", "admin@vibeup.local", "Password123!"),
+    TestLoginAccount("Mekan Sahibi", "owner@vibeup.local", "Password123!")
+)
 
 @Composable
 fun SplashScreen(
@@ -145,12 +158,21 @@ fun LoginScreen(
 ) {
     var emailOrPhone by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var rememberMe by remember { mutableStateOf(true) }
     
     var emailOrPhoneError by remember { mutableStateOf<String?>(null) }
     var passwordError by remember { mutableStateOf<String?>(null) }
     
     val authState by viewModel.authState.collectAsState()
     val screenPadding = responsiveScreenPadding()
+
+    LaunchedEffect(Unit) {
+        val (savedRememberMe, savedLoginId) = viewModel.loadRememberMeLogin()
+        rememberMe = savedRememberMe
+        if (!savedLoginId.isNullOrBlank()) {
+            emailOrPhone = savedLoginId
+        }
+    }
 
     // Real-time validation helper
     fun validate(): Boolean {
@@ -279,15 +301,53 @@ fun LoginScreen(
                 leadingIcon = Icons.Default.VpnKey,
                 keyboardType = KeyboardType.Password,
                 maxLength = 64,
-                modifier = Modifier.padding(bottom = 24.dp)
+                modifier = Modifier.padding(bottom = 8.dp)
             )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Checkbox(
+                    checked = rememberMe,
+                    onCheckedChange = { rememberMe = it }
+                )
+                Text(
+                    text = "Beni hatırla",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.clickable { rememberMe = !rememberMe }
+                )
+            }
+
+            if (BuildConfig.DEBUG) {
+                TestLoginAccountsCard(
+                    accounts = testLoginAccounts,
+                    onSelect = { account ->
+                        emailOrPhone = account.emailOrPhone
+                        password = account.password
+                        rememberMe = true
+                        emailOrPhoneError = null
+                        passwordError = null
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 16.dp)
+                )
+            }
 
             // Submit Button
             com.example.presentation.components.AppPrimaryButton(
                 text = "Giriş Yap",
                 onClick = { 
                     if (validate()) {
-                        viewModel.loginUser(emailOrPhone.trim(), password, onLoginSuccess)
+                        viewModel.loginUser(
+                            emailOrPhone.trim(),
+                            password,
+                            rememberMe,
+                            onLoginSuccess
+                        )
                     }
                 },
                 isLoading = authState == AuthUiState.Loading,
@@ -516,14 +576,22 @@ fun RegisterScreen(
                 }
                 2 -> {
                     Text(
-                        "E-posta doğrulama kodunu gir. Test ortamında kod: 123456",
+                        "E-posta doğrulama kodunu gir. Geliştirme ortamında kod: 123456",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.fillMaxWidth(),
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(Modifier.height(14.dp))
-                    com.example.presentation.components.AppTextField(otpCode, { otpCode = it.filter(Char::isDigit).take(6); formError = null }, "Doğrulama kodu", leadingIcon = Icons.Default.Password, keyboardType = KeyboardType.Number, modifier = Modifier.padding(bottom = 16.dp))
+                    com.example.presentation.components.AppTextField(
+                        value = otpCode,
+                        onValueChange = { otpCode = it; formError = null },
+                        label = "Doğrulama kodu",
+                        leadingIcon = Icons.Default.Password,
+                        keyboardType = KeyboardType.Number,
+                        modifier = Modifier.padding(bottom = 16.dp),
+                        valueFormatter = com.example.domain.validation.OtpInputFormatter::format
+                    )
                     com.example.presentation.components.AppPrimaryButton("Doğrula", {
                         if (otpCode.length == 6) viewModel.verifyRegisterCode(contact, otpCode) { step = 3 } else formError = "6 haneli kodu girin."
                     }, isLoading = isLoading, enabled = !isLoading, modifier = Modifier.fillMaxWidth())
@@ -560,7 +628,16 @@ fun RegisterScreen(
                             Text(if (avatarUrl.isBlank()) "Fotoğraf ekle" else "Değiştir")
                         }
                     }
-                    com.example.presentation.components.AppTextField(username, { username = it.lowercase().filter { c -> c.isLetterOrDigit() || c == '.' || c == '_' }; formError = null }, "Kullanıcı adı", errorText = if (usernameAvailable == true) "Uygun" else null, leadingIcon = Icons.Default.AlternateEmail, modifier = Modifier.padding(bottom = 14.dp))
+                    com.example.presentation.components.AppTextField(
+                        value = username,
+                        onValueChange = { username = it; formError = null },
+                        label = "Kullanıcı adı",
+                        errorText = if (usernameAvailable == true) "Uygun" else null,
+                        leadingIcon = Icons.Default.AlternateEmail,
+                        modifier = Modifier.padding(bottom = 14.dp),
+                        valueFormatter = com.example.domain.validation.UsernameInputFormatter::format,
+                        significantChar = com.example.domain.validation.UsernameInputFormatter::isSignificant
+                    )
                     com.example.presentation.components.AppBirthDateField(
                         value = birthDate,
                         onValueChange = { birthDate = it; formError = null },
@@ -569,13 +646,14 @@ fun RegisterScreen(
                         leadingIcon = Icons.Default.Cake,
                         modifier = Modifier.padding(bottom = 14.dp)
                     )
-                    com.example.presentation.components.AppAdaptiveFieldRow(
-                        first = {
-                            com.example.presentation.components.AppTextField(city, { city = it; formError = null }, "Şehir", leadingIcon = Icons.Default.LocationCity)
-                        },
-                        second = {
-                            com.example.presentation.components.AppTextField(district, { district = it }, "İlçe (opsiyonel)", leadingIcon = Icons.Default.Place)
-                        }
+                    com.example.presentation.components.AppProvinceDistrictSelectRow(
+                        province = city,
+                        onProvinceChange = { city = it; formError = null },
+                        district = district,
+                        onDistrictChange = { district = it },
+                        districtOptional = true,
+                        provinceError = if (formError == "Şehir zorunlu.") formError else null,
+                        useFilledStyle = true
                     )
                     Spacer(Modifier.height(16.dp))
                     com.example.presentation.components.AppPrimaryButton("Profili kaydet", {
@@ -661,6 +739,69 @@ fun RegisterScreen(
                 }
             } else {
                 TextButton(onClick = { step = (step - 1).coerceAtLeast(1) }, enabled = !isLoading) { Text("Geri") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TestLoginAccountsCard(
+    accounts: List<TestLoginAccount>,
+    onSelect: (TestLoginAccount) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+        ),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+                text = "Test hesapları (geliştirme)",
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                text = "Şifre: Password123!",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
+            )
+            accounts.forEach { account ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { onSelect(account) }
+                        .padding(vertical = 8.dp, horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Person,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = account.label,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium)
+                        )
+                        Text(
+                            text = account.emailOrPhone,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Default.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }

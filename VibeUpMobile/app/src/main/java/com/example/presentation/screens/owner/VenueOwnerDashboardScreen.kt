@@ -568,6 +568,19 @@ private fun VenueOwnerDashboardContent(
                         val endIso = buildUtcIso(selectedSlotDate, slotEndHour)
                         onCreateOwnerSlot(venueId, startIso, endIso, price, selectedSlotDate.toString())
                     },
+                    onCreatePeakSlots = {
+                        val venueId = selectedOwnerVenueId ?: return@SlotOperationsCard
+                        val price = slotPrice.toDoubleOrNull() ?: return@SlotOperationsCard
+                        listOf("18:00" to "19:00", "19:00" to "20:00", "20:00" to "21:00").forEach { (start, end) ->
+                            onCreateOwnerSlot(
+                                venueId,
+                                buildUtcIso(selectedSlotDate, start),
+                                buildUtcIso(selectedSlotDate, end),
+                                price,
+                                selectedSlotDate.toString()
+                            )
+                        }
+                    },
                     onToggleSlot = { slot ->
                         val venueId = selectedOwnerVenueId ?: return@SlotOperationsCard
                         if (!slot.isReserved) {
@@ -717,6 +730,7 @@ private fun SlotOperationsCard(
     onSlotEndChange: (String) -> Unit,
     onSlotPriceChange: (String) -> Unit,
     onCreateSlot: () -> Unit,
+    onCreatePeakSlots: () -> Unit,
     onToggleSlot: (VenueSlot) -> Unit
 ) {
     Card(
@@ -787,6 +801,16 @@ private fun SlotOperationsCard(
                 Icon(Icons.Default.Add, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text("Hızlı Slot Oluştur")
+            }
+
+            OutlinedButton(
+                onClick = onCreatePeakSlots,
+                enabled = selectedVenueId != null,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.CalendarMonth, contentDescription = null)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Akşam Paketini Oluştur (18-21)")
             }
 
             if (slots.isEmpty()) {

@@ -174,16 +174,62 @@ export type Club = {
   isMember: boolean;
 };
 
+export type Complaint = {
+  id: string;
+  reporterUserId: string;
+  reporterFullName: string;
+  reporterAvatarUrl?: string | null;
+  targetType: string;
+  targetUserId?: string | null;
+  eventId?: string | null;
+  venueId?: string | null;
+  postId?: string | null;
+  postCommentId?: string | null;
+  clubId?: string | null;
+  chatRoomId?: string | null;
+  chatMessageId?: string | null;
+  reason: string;
+  description: string;
+  status: string;
+  targetSummary: string;
+  createdAt: string;
+  updatedAt?: string | null;
+};
+
+export type AdminAuditLog = {
+  id: string;
+  adminUserId: string;
+  adminFullName: string;
+  action: string;
+  targetType: string;
+  targetId?: string | null;
+  summary: string;
+  reason?: string | null;
+  metadataJson?: string | null;
+  createdAt: string;
+};
+
 export type Review = {
   id: string;
   reviewerUserId: string;
   reviewerName: string;
+  reviewedUserId?: string | null;
+  reviewedUserName?: string | null;
+  venueId?: string | null;
+  venueName?: string | null;
+  eventId?: string | null;
+  eventTitle?: string | null;
   rating: number;
   comment: string;
   createdAt: string;
 };
 
-export type AdminPage = "dashboard" | "users" | "venues" | "events" | "reservations" | "social" | "clubs" | "reviews" | "premium" | "catalog";
+export type AdminPostComment = PostComment & {
+  postAuthorName?: string | null;
+  postTextPreview?: string | null;
+};
+
+export type AdminPage = "dashboard" | "users" | "venues" | "events" | "reservations" | "social" | "complaints" | "audit" | "clubs" | "reviews" | "premium" | "catalog";
 
 export type AdminCategory = {
   id: string;

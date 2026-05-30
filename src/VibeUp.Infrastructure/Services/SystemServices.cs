@@ -52,12 +52,65 @@ public sealed class LocalPlaceholderFileStorageService : IFileStorageService
     }
 }
 
+public sealed class VerificationCodeSender : IVerificationCodeSender
+{
+    private readonly VerificationCodeSenderOptions _options;
+    private readonly ILogger<VerificationCodeSender> _logger;
+
+    public VerificationCodeSender(IOptions<VerificationCodeSenderOptions> options, ILogger<VerificationCodeSender> logger)
+    {
+        _options = options.Value;
+        _logger = logger;
+    }
+
+    public Task SendAsync(string channel, string target, string code, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(target))
+        {
+            _logger.LogWarning("Verification code target is empty for channel {Channel}", channel);
+            return Task.CompletedTask;
+        }
+
+        if (!_options.Enabled)
+        {
+            _logger.LogInformation("Verification code generated for {Channel} target {Target}. Delivery disabled in configuration.", channel, MaskTarget(target));
+            if (_options.LogCodeWhenDisabled)
+            {
+                _logger.LogWarning("Development verification code for {Target}: {Code}", MaskTarget(target), code);
+            }
+            return Task.CompletedTask;
+        }
+
+        // Provider integration point: SMTP/SMS clients should be wired here from configuration.
+        _logger.LogInformation("Verification code delivery requested for {Channel} target {Target}", channel, MaskTarget(target));
+        return Task.CompletedTask;
+    }
+
+    private static string MaskTarget(string target)
+    {
+        if (target.Length <= 4)
+        {
+            return "***";
+        }
+
+        return $"{target[..2]}***{target[^2..]}";
+    }
+}
+
+public sealed class VerificationCodeSenderOptions
+{
+    public const string SectionName = "VerificationCodes";
+    public bool Enabled { get; set; }
+    public bool LogCodeWhenDisabled { get; set; } = true;
+}
+
 public sealed class NotificationSender : INotificationSender
 {
     private static readonly string[] FirebaseScopes = ["https://www.googleapis.com/auth/firebase.messaging"];
     private readonly IRepository<DeviceToken> _deviceTokens;
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly PushNotificationOptions _options;
+    private readonly IWebHostEnvironment _environment;
     private readonly ILogger<NotificationSender> _logger;
     private GoogleCredential? _credential;
     private string? _projectId;
@@ -67,11 +120,13 @@ public sealed class NotificationSender : INotificationSender
         IRepository<DeviceToken> deviceTokens,
         IHttpClientFactory httpClientFactory,
         IOptions<PushNotificationOptions> options,
+        IWebHostEnvironment environment,
         ILogger<NotificationSender> logger)
     {
         _deviceTokens = deviceTokens;
         _httpClientFactory = httpClientFactory;
         _options = options.Value;
+        _environment = environment;
         _logger = logger;
     }
 
@@ -83,7 +138,7 @@ public sealed class NotificationSender : INotificationSender
         IDictionary<string, string>? data = null,
         CancellationToken cancellationToken = default)
     {
-        if (!_options.Enabled || string.IsNullOrWhiteSpace(_options.ServiceAccountJsonPath))
+        if (!_options.Enabled)
         {
             return;
         }
@@ -103,8 +158,19 @@ public sealed class NotificationSender : INotificationSender
             return;
         }
 
-        var accessToken = await GetAccessTokenAsync(cancellationToken);
-        var projectId = await GetProjectIdAsync(cancellationToken);
+        string accessToken;
+        string projectId;
+        try
+        {
+            accessToken = await GetAccessTokenAsync(cancellationToken);
+            projectId = await GetProjectIdAsync(cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Push notification credentials unavailable for user {UserId}", userId);
+            return;
+        }
+
         var client = _httpClientFactory.CreateClient(nameof(NotificationSender));
 
         try
@@ -191,10 +257,9 @@ public sealed class NotificationSender : INotificationSender
                 return _credential;
             }
 
-            var path = _options.ServiceAccountJsonPath;
-            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            if (!TryResolveServiceAccountPath(out var path))
             {
-                throw new FileNotFoundException("Firebase service account json bulunamadi.", path);
+                throw new FileNotFoundException("Firebase service account json bulunamadi.", _options.ServiceAccountJsonPath);
             }
 
             await using var stream = File.OpenRead(path);
@@ -229,7 +294,11 @@ public sealed class NotificationSender : INotificationSender
                 return _projectId;
             }
 
-            var path = _options.ServiceAccountJsonPath;
+            if (!TryResolveServiceAccountPath(out var path))
+            {
+                throw new FileNotFoundException("Firebase service account json bulunamadi.", _options.ServiceAccountJsonPath);
+            }
+
             using var document = JsonDocument.Parse(await File.ReadAllTextAsync(path, cancellationToken));
             _projectId = document.RootElement.GetProperty("project_id").GetString()
                 ?? throw new InvalidOperationException("Firebase project_id okunamadi.");
@@ -239,6 +308,80 @@ public sealed class NotificationSender : INotificationSender
         {
             _credentialLock.Release();
         }
+    }
+
+    private bool TryResolveServiceAccountPath(out string resolvedPath)
+    {
+        foreach (var candidate in EnumerateServiceAccountCandidates())
+        {
+            if (File.Exists(candidate))
+            {
+                resolvedPath = candidate;
+                return true;
+            }
+        }
+
+        resolvedPath = string.Empty;
+        return false;
+    }
+
+    private IEnumerable<string> EnumerateServiceAccountCandidates()
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var candidate in new[]
+        {
+            _options.ServiceAccountJsonPath,
+            "secrets/vibeup-f9620-6e48c1ce1f26.json",
+            "secrets/firebase-admin.json"
+        })
+        {
+            if (TryAddResolvedCandidate(candidate, seen, out var resolved))
+            {
+                yield return resolved;
+            }
+        }
+
+        var secretsDirectory = Path.Combine(_environment.ContentRootPath, "secrets");
+        if (Directory.Exists(secretsDirectory))
+        {
+            foreach (var file in Directory.EnumerateFiles(secretsDirectory, "*.json"))
+            {
+                if (seen.Add(file))
+                {
+                    yield return file;
+                }
+            }
+        }
+
+        var mobileRoot = Path.GetFullPath(Path.Combine(_environment.ContentRootPath, "..", "..", "VibeUpMobile"));
+        foreach (var candidate in new[]
+        {
+            Path.Combine(mobileRoot, "firebase-admin.json"),
+            Path.Combine(mobileRoot, "app", "firebase-admin.json"),
+            Path.Combine(mobileRoot, "app", "vibeup-f9620-6e48c1ce1f26.json")
+        })
+        {
+            if (seen.Add(candidate))
+            {
+                yield return candidate;
+            }
+        }
+    }
+
+    private bool TryAddResolvedCandidate(string? path, HashSet<string> seen, out string resolved)
+    {
+        resolved = string.Empty;
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return false;
+        }
+
+        resolved = Path.IsPathRooted(path)
+            ? path
+            : Path.Combine(_environment.ContentRootPath, path);
+
+        return seen.Add(resolved);
     }
 }
 

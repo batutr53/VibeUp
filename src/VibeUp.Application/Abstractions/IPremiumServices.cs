@@ -89,7 +89,7 @@ public interface IPremiumNotificationService
 
 public interface IPaymentProvider
 {
-    Task<string> CreateCheckoutSessionAsync(Guid userId, string planCode, CancellationToken cancellationToken = default);
+    Task<string> CreateCheckoutSessionAsync(Guid userId, string description, decimal amount, string currency, IDictionary<string, string> metadata, CancellationToken cancellationToken = default);
     Task<bool> VerifyPaymentAsync(string providerPaymentId, CancellationToken cancellationToken = default);
 }
 
@@ -97,6 +97,8 @@ public interface IPremiumFacadeService
 {
     Task<PremiumSummaryResponse> GetMyPremiumSummaryAsync(CancellationToken cancellationToken = default);
     Task<ClubPremiumSummaryResponse> GetClubPremiumSummaryAsync(Guid clubId, CancellationToken cancellationToken = default);
+    Task<PremiumCheckoutResponse> CreateCheckoutAsync(CreatePremiumCheckoutRequest request, CancellationToken cancellationToken = default);
+    Task<PremiumCheckoutResponse> CompleteCheckoutAsync(CompletePremiumCheckoutRequest request, CancellationToken cancellationToken = default);
     Task MockSubscribeAsync(string planCode, CancellationToken cancellationToken = default);
     Task MockClubSubscribeAsync(Guid clubId, string planCode, CancellationToken cancellationToken = default);
     Task<PremiumPurchaseResponse> MockPurchaseAsync(MockPurchaseRequest request, CancellationToken cancellationToken = default);

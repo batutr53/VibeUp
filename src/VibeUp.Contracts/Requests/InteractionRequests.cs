@@ -23,3 +23,14 @@ public sealed class CreateComplaintRequest
     public string Reason { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
 }
+
+public sealed class UpdateComplaintStatusRequest
+{
+    public string Status { get; set; } = "InReview";
+    public string? Note { get; set; }
+}
+
+public sealed class AdminModerationActionRequest
+{
+    public string? Reason { get; set; }
+}

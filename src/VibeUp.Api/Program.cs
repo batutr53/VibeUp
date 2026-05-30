@@ -22,6 +22,12 @@ if (string.IsNullOrWhiteSpace(builder.Configuration["Jwt:Secret"]))
     builder.Configuration["Jwt:Secret"] = Environment.GetEnvironmentVariable("VIBEUP_JWT_SECRET") ?? "super-secret-key-change-this-in-production-123456";
 }
 
+var firebaseServiceAccountPath = Environment.GetEnvironmentVariable("VIBEUP_FIREBASE_SERVICE_ACCOUNT_JSON");
+if (!string.IsNullOrWhiteSpace(firebaseServiceAccountPath))
+{
+    builder.Configuration["PushNotifications:ServiceAccountJsonPath"] = firebaseServiceAccountPath;
+}
+
 builder.Host.AddInfrastructureLogging(builder.Configuration);
 
 builder.Services.AddApplication();
@@ -60,6 +66,43 @@ builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection(JwtOptio
 builder.Services.AddRateLimiter(_ => { });
 
 var app = builder.Build();
+
+var pushEnabled = builder.Configuration.GetValue<bool>("PushNotifications:Enabled");
+var pushJsonPath = builder.Configuration["PushNotifications:ServiceAccountJsonPath"];
+if (pushEnabled && !string.IsNullOrWhiteSpace(pushJsonPath))
+{
+    var candidatePaths = new List<string>();
+    if (Path.IsPathRooted(pushJsonPath))
+    {
+        candidatePaths.Add(pushJsonPath);
+    }
+    else
+    {
+        candidatePaths.Add(Path.Combine(builder.Environment.ContentRootPath, pushJsonPath));
+    }
+
+    candidatePaths.Add(Path.Combine(builder.Environment.ContentRootPath, "secrets", "vibeup-f9620-6e48c1ce1f26.json"));
+    candidatePaths.Add(Path.Combine(builder.Environment.ContentRootPath, "secrets", "firebase-admin.json"));
+
+    var secretsDirectory = Path.Combine(builder.Environment.ContentRootPath, "secrets");
+    if (Directory.Exists(secretsDirectory))
+    {
+        candidatePaths.AddRange(Directory.EnumerateFiles(secretsDirectory, "*.json"));
+    }
+
+    var resolvedPushJsonPath = candidatePaths.FirstOrDefault(File.Exists);
+    if (resolvedPushJsonPath is null)
+    {
+        Log.Warning(
+            "Firebase service account json bulunamadi. Push bildirimleri gonderilemez. Beklenen konum: {Path}",
+            Path.Combine(builder.Environment.ContentRootPath, "secrets", "vibeup-f9620-6e48c1ce1f26.json"));
+    }
+    else if (!string.Equals(resolvedPushJsonPath, candidatePaths[0], StringComparison.OrdinalIgnoreCase))
+    {
+        builder.Configuration["PushNotifications:ServiceAccountJsonPath"] = resolvedPushJsonPath;
+        Log.Information("Firebase service account json bulundu: {Path}", resolvedPushJsonPath);
+    }
+}
 
 app.UseSerilogRequestLogging();
 app.UseMiddleware<RequestResponseLoggingMiddleware>();

@@ -7,7 +7,9 @@ import kotlinx.coroutines.flow.StateFlow
 interface AppRepository {
     // Session / Auth
     val currentUserState: StateFlow<User?>
-    suspend fun login(emailOrPhone: String, password: String): Result<User>
+    suspend fun hasActiveSession(): Boolean
+    suspend fun getRememberMeSettings(): Pair<Boolean, String?>
+    suspend fun login(emailOrPhone: String, password: String, rememberMe: Boolean = true): Result<User>
     suspend fun register(firstName: String, lastName: String, email: String, phone: String, password: String, confirmPassword: String, acceptTerms: Boolean): Result<User>
     suspend fun verifyCode(emailOrPhone: String, code: String): Result<User>
     suspend fun resendCode(emailOrPhone: String): Result<Unit>
@@ -31,7 +33,11 @@ interface AppRepository {
     suspend fun createEvent(event: Event): Result<Event>
     suspend fun updateEventCover(eventId: String, byteArray: ByteArray, fileName: String): Result<Event>
     suspend fun joinEvent(eventId: String, userId: String): Result<Event>
+    suspend fun approveEventParticipant(eventId: String, participantId: String): Result<Event>
+    suspend fun rejectEventParticipant(eventId: String, participantId: String): Result<Event>
+    suspend fun performEventQrCheckIn(eventId: String, participantUserId: String): Result<Event>
     suspend fun joinEventWaitlist(eventId: String): Result<Event>
+    suspend fun generateEventAiContent(eventId: String, prompt: String, mode: String = "announcement"): Result<String>
     suspend fun leaveEventWaitlist(eventId: String): Result<Event>
     suspend fun searchUsers(query: String, page: Int = 1, pageSize: Int = 20): Result<List<User>>
     suspend fun getUserById(userId: String): Result<User>
@@ -52,6 +58,7 @@ interface AppRepository {
     suspend fun inviteToEvent(eventId: String, invitedUserId: String, message: String?): Result<EventInvitation>
     suspend fun inviteUsersToEvent(eventId: String, userIds: List<String>, message: String?): Result<List<EventInvitation>>
     suspend fun createEventShareLink(eventId: String, message: String? = null): Result<EventShareLink>
+    suspend fun getEventAdvancedStats(eventId: String): Result<EventAdvancedStats>
 
     // Social
     val socialFeedState: StateFlow<List<SocialPost>>
@@ -83,9 +90,13 @@ interface AppRepository {
     suspend fun rejectFollowRequest(requestId: String): Result<Unit>
     suspend fun getBlockedUsers(): Result<List<User>>
     suspend fun refreshClubs(): Result<Unit>
+    suspend fun getClubById(clubId: String): Result<Club>
     suspend fun createClub(name: String, description: String, visibility: String = "Public"): Result<Club>
     suspend fun followClub(clubId: String, followed: Boolean): Result<Club>
     suspend fun requestClubMembership(clubId: String, message: String? = null): Result<Club>
+    suspend fun getClubJoinRequests(clubId: String): Result<List<ClubJoinRequest>>
+    suspend fun approveClubJoinRequest(clubId: String, requestId: String): Result<Club>
+    suspend fun rejectClubJoinRequest(clubId: String, requestId: String): Result<Club>
     suspend fun refreshNotifications(): Result<Unit>
     suspend fun markNotificationAsRead(notificationId: String): Result<Unit>
     suspend fun createComplaint(targetType: String, targetId: String, reason: String, description: String): Result<Complaint>

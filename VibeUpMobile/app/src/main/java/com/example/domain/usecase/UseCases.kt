@@ -5,8 +5,11 @@ import com.example.domain.repository.AppRepository
 import kotlinx.coroutines.flow.StateFlow
 
 class LoginUseCase(private val repository: AppRepository) {
-    suspend operator fun invoke(emailOrPhone: String, password: String): Result<User> =
-        repository.login(emailOrPhone, password)
+    suspend operator fun invoke(
+        emailOrPhone: String,
+        password: String,
+        rememberMe: Boolean = true
+    ): Result<User> = repository.login(emailOrPhone, password, rememberMe)
 }
 
 class RegisterUseCase(private val repository: AppRepository) {

@@ -37,6 +37,7 @@ public sealed class VibeUpDbContext : DbContext, IUnitOfWork
     public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
     public DbSet<Review> Reviews => Set<Review>();
     public DbSet<Complaint> Complaints => Set<Complaint>();
+    public DbSet<AdminAuditLog> AdminAuditLogs => Set<AdminAuditLog>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<DeviceToken> DeviceTokens => Set<DeviceToken>();
     public DbSet<EventInvitation> EventInvitations => Set<EventInvitation>();
@@ -159,6 +160,7 @@ public sealed class VibeUpDbContext : DbContext, IUnitOfWork
         modelBuilder.Entity<ClubFollow>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<ClubMember>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<ClubJoinRequest>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<AdminAuditLog>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<BadgeDefinition>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<UserBadge>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<UserGamificationStats>().HasQueryFilter(x => !x.IsDeleted);

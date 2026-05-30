@@ -61,6 +61,19 @@ public sealed class PostCommentResponse
     public DateTime CreatedAt { get; set; }
 }
 
+public sealed class AdminPostCommentResponse
+{
+    public Guid Id { get; set; }
+    public Guid PostId { get; set; }
+    public Guid UserId { get; set; }
+    public string FullName { get; set; } = string.Empty;
+    public string Text { get; set; } = string.Empty;
+    public Guid? ParentCommentId { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public string? PostAuthorName { get; set; }
+    public string? PostTextPreview { get; set; }
+}
+
 public sealed class PostLikeUserResponse
 {
     public Guid UserId { get; set; }
@@ -107,4 +120,33 @@ public sealed class ClubResponse
     public Guid? ChatRoomId { get; set; }
     public bool IsFollowedByCurrentUser { get; set; }
     public bool IsMember { get; set; }
+    public bool HasPendingJoinRequest { get; set; }
+    public bool CanManageMembers { get; set; }
+    public string? CurrentUserMembershipRole { get; set; }
+    public IReadOnlyCollection<ClubMemberResponse> Members { get; set; } = Array.Empty<ClubMemberResponse>();
+    public IReadOnlyCollection<ClubJoinRequestResponse> PendingJoinRequests { get; set; } = Array.Empty<ClubJoinRequestResponse>();
+}
+
+public sealed class ClubMemberResponse
+{
+    public Guid UserId { get; set; }
+    public string FullName { get; set; } = string.Empty;
+    public string? Username { get; set; }
+    public string? AvatarUrl { get; set; }
+    public string Role { get; set; } = string.Empty;
+    public DateTime JoinedAt { get; set; }
+}
+
+public sealed class ClubJoinRequestResponse
+{
+    public Guid Id { get; set; }
+    public Guid ClubId { get; set; }
+    public Guid UserId { get; set; }
+    public string FullName { get; set; } = string.Empty;
+    public string? Username { get; set; }
+    public string? AvatarUrl { get; set; }
+    public string? Message { get; set; }
+    public string Status { get; set; } = string.Empty;
+    public DateTime RequestedAt { get; set; }
+    public DateTime? RespondedAt { get; set; }
 }

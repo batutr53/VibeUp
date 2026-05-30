@@ -135,15 +135,33 @@ class AppViewModel(
     fun checkSession(onNavigate: (Boolean) -> Unit) {
         viewModelScope.launch {
             kotlinx.coroutines.delay(1200) // sleek cinematic splash feel
-            onNavigate(currentUser.value != null)
+            val (rememberMe, _) = appRepository.getRememberMeSettings()
+            val hasSession = appRepository.hasActiveSession()
+            if (hasSession && rememberMe) {
+                onNavigate(true)
+            } else {
+                if (hasSession) {
+                    logoutUseCase()
+                }
+                onNavigate(false)
+            }
         }
     }
 
+    suspend fun loadRememberMeLogin(): Pair<Boolean, String?> {
+        return appRepository.getRememberMeSettings()
+    }
+
     // 2. Auth Flow
-    fun loginUser(emailOrPhone: String, password: String, onSuccess: () -> Unit) {
+    fun loginUser(
+        emailOrPhone: String,
+        password: String,
+        rememberMe: Boolean,
+        onSuccess: () -> Unit
+    ) {
         _authState.value = AuthUiState.Loading
         viewModelScope.launch {
-            val result = loginUseCase(emailOrPhone, password)
+            val result = loginUseCase(emailOrPhone, password, rememberMe)
             result.fold(
                 onSuccess = {
                     _authState.value = AuthUiState.Success(it)
@@ -349,6 +367,14 @@ class AppViewModel(
         }
     }
 
+    fun loadEventAdvancedStats(eventId: String, onResult: (Result<EventAdvancedStats>) -> Unit) {
+        viewModelScope.launch {
+            val result = appRepository.getEventAdvancedStats(eventId)
+            _lastPaywall.value = appRepository.lastPaywall
+            onResult(result)
+        }
+    }
+
     fun createNewEvent(event: Event, onResult: (Result<Event>) -> Unit) {
         viewModelScope.launch {
             val result = createEventUseCase(event)
@@ -373,6 +399,47 @@ class AppViewModel(
             } else {
                 _joinStatus.value = result.exceptionOrNull()?.message ?: "İşlem gerçekleştirilemedi."
             }
+        }
+    }
+
+    fun approveEventParticipant(eventId: String, participantId: String, onResult: (Result<Event>) -> Unit = {}) {
+        viewModelScope.launch {
+            val result = appRepository.approveEventParticipant(eventId, participantId)
+            _joinStatus.value = result.fold(
+                onSuccess = { "Katılımcı onaylandı." },
+                onFailure = { it.message ?: "Katılımcı onaylanamadı." }
+            )
+            onResult(result)
+        }
+    }
+
+    fun rejectEventParticipant(eventId: String, participantId: String, onResult: (Result<Event>) -> Unit = {}) {
+        viewModelScope.launch {
+            val result = appRepository.rejectEventParticipant(eventId, participantId)
+            _joinStatus.value = result.fold(
+                onSuccess = { "Katılımcı reddedildi." },
+                onFailure = { it.message ?: "Katılımcı reddedilemedi." }
+            )
+            onResult(result)
+        }
+    }
+
+    fun performEventQrCheckIn(eventId: String, participantUserId: String, onResult: (Result<Event>) -> Unit = {}) {
+        viewModelScope.launch {
+            val result = appRepository.performEventQrCheckIn(eventId, participantUserId)
+            _joinStatus.value = result.fold(
+                onSuccess = { "Check-in tamamlandı." },
+                onFailure = { it.message ?: "Check-in tamamlanamadı." }
+            )
+            onResult(result)
+        }
+    }
+
+    fun generateEventAiContent(eventId: String, prompt: String, mode: String = "announcement", onResult: (Result<String>) -> Unit = {}) {
+        viewModelScope.launch {
+            val result = appRepository.generateEventAiContent(eventId, prompt, mode)
+            _lastPaywall.value = appRepository.lastPaywall
+            onResult(result)
         }
     }
 
@@ -592,6 +659,12 @@ class AppViewModel(
         }
     }
 
+    fun loadClubDetail(clubId: String, onResult: (Result<Club>) -> Unit = {}) {
+        viewModelScope.launch {
+            onResult(appRepository.getClubById(clubId))
+        }
+    }
+
     fun createClub(name: String, description: String, visibility: String = "Public", onResult: (Result<Club>) -> Unit = {}) {
         viewModelScope.launch {
             onResult(appRepository.createClub(name, description, visibility))
@@ -607,6 +680,24 @@ class AppViewModel(
     fun requestClubMembership(clubId: String, message: String? = null, onResult: (Result<Club>) -> Unit = {}) {
         viewModelScope.launch {
             onResult(appRepository.requestClubMembership(clubId, message))
+        }
+    }
+
+    fun loadClubJoinRequests(clubId: String, onResult: (Result<List<com.example.domain.model.ClubJoinRequest>>) -> Unit = {}) {
+        viewModelScope.launch {
+            onResult(appRepository.getClubJoinRequests(clubId))
+        }
+    }
+
+    fun approveClubJoinRequest(clubId: String, requestId: String, onResult: (Result<Club>) -> Unit = {}) {
+        viewModelScope.launch {
+            onResult(appRepository.approveClubJoinRequest(clubId, requestId))
+        }
+    }
+
+    fun rejectClubJoinRequest(clubId: String, requestId: String, onResult: (Result<Club>) -> Unit = {}) {
+        viewModelScope.launch {
+            onResult(appRepository.rejectClubJoinRequest(clubId, requestId))
         }
     }
 

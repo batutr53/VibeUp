@@ -293,7 +293,7 @@ fun ProfileEditScreen(
             AppOutlinedField(
                 value = username,
                 onValueChange = {
-                    username = it.lowercase().filter { c -> c.isLetterOrDigit() || c == '.' || c == '_' }.take(20)
+                    username = it
                     error = null
                 },
                 label = "Kullanıcı adı",
@@ -302,7 +302,9 @@ fun ProfileEditScreen(
                     usernameChecking -> "Kontrol ediliyor..."
                     usernameAvailable == true && !username.equals(user.username, ignoreCase = true) -> "Kullanıcı adı uygun."
                     else -> null
-                }
+                },
+                valueFormatter = com.example.domain.validation.UsernameInputFormatter::format,
+                significantChar = com.example.domain.validation.UsernameInputFormatter::isSignificant
             )
             AppBirthDateField(
                 value = birthDate,
@@ -320,8 +322,9 @@ fun ProfileEditScreen(
             )
             AppOutlinedField(
                 value = bio,
-                onValueChange = { bio = it.take(500) },
+                onValueChange = { bio = it },
                 label = "Bio",
+                maxLength = 500,
                 singleLine = false,
                 minLines = 3,
                 maxLines = 6

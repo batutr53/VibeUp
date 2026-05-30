@@ -99,6 +99,7 @@ import com.example.domain.model.User
 import com.example.domain.model.VenueOwnerDashboard
 import com.example.presentation.components.AppAdaptiveFieldRow
 import com.example.presentation.components.AppBirthDateField
+import com.example.presentation.components.AppProvinceDistrictSelectRow
 import com.example.presentation.components.AppOutlinedField
 import com.example.presentation.components.AppSheetFormColumn
 import com.example.presentation.components.RatingBadge
@@ -726,8 +727,12 @@ private fun ProfileCompletionSheet(
     val scope = rememberCoroutineScope()
     var username by remember(user.id) { mutableStateOf(user.username) }
     var birthDate by remember(user.id) { mutableStateOf(user.birthDate) }
-    var city by remember(user.id) { mutableStateOf(user.city) }
-    var district by remember(user.id) { mutableStateOf(user.district) }
+    var city by remember(user.id) {
+        mutableStateOf(com.example.domain.location.TurkeyLocations.normalizeProvinceAndDistrict(user.city, user.district).first)
+    }
+    var district by remember(user.id) {
+        mutableStateOf(com.example.domain.location.TurkeyLocations.normalizeProvinceAndDistrict(user.city, user.district).second)
+    }
     var bio by remember(user.id) { mutableStateOf(user.bio) }
     var avatarUrl by remember(user.id) { mutableStateOf(user.avatarUrl) }
     val selectedInterests = remember(user.id) { mutableStateListOf<String>().also { it.addAll(user.interests) } }
@@ -816,14 +821,16 @@ private fun ProfileCompletionSheet(
             }
             AppOutlinedField(
                 value = username,
-                onValueChange = { username = it.lowercase().filter { c -> c.isLetterOrDigit() || c == '.' || c == '_' }.take(20); error = null },
+                onValueChange = { username = it; error = null },
                 label = "Kullanıcı adı",
                 errorText = if (usernameAvailable == false) "Bu kullanıcı adı alınmış." else null,
                 supportingText = when {
                     usernameChecking -> "Kontrol ediliyor..."
                     usernameAvailable == true && !username.equals(user.username, ignoreCase = true) -> "Kullanıcı adı uygun."
                     else -> null
-                }
+                },
+                valueFormatter = com.example.domain.validation.UsernameInputFormatter::format,
+                significantChar = com.example.domain.validation.UsernameInputFormatter::isSignificant
             )
             AppBirthDateField(
                 value = birthDate,
@@ -831,17 +838,22 @@ private fun ProfileCompletionSheet(
                 label = "Doğum tarihi",
                 placeholder = "1995-06-30"
             )
-            AppAdaptiveFieldRow(
-                first = { AppOutlinedField(value = city, onValueChange = { city = it; error = null }, label = "Şehir") },
-                second = { AppOutlinedField(value = district, onValueChange = { district = it }, label = "İlçe") }
+            AppProvinceDistrictSelectRow(
+                province = city,
+                onProvinceChange = { city = it; error = null },
+                district = district,
+                onDistrictChange = { district = it },
+                provinceLabel = "İl",
+                provinceError = if (error == "Şehir zorunlu.") error else null
             )
             AppOutlinedField(
                 value = bio,
-                onValueChange = { bio = it.take(500) },
+                onValueChange = { bio = it },
                 label = "Bio",
                 singleLine = false,
                 minLines = 3,
-                maxLines = 6
+                maxLines = 6,
+                maxLength = 500
             )
             Text("İlgi alanları", fontWeight = FontWeight.Bold)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
