@@ -135,9 +135,15 @@ fun MainAppContainer(viewModel: AppViewModel) {
         }
     }
 
-    LaunchedEffect(currentUser?.id, pendingNotificationTarget?.route) {
+    LaunchedEffect(currentUser?.id, currentRoute, pendingNotificationTarget?.route) {
         val target = pendingNotificationTarget ?: return@LaunchedEffect
         if (currentUser == null) return@LaunchedEffect
+        if (currentRoute == Screen.Splash.route ||
+            currentRoute == Screen.Login.route ||
+            currentRoute == Screen.Register.route
+        ) {
+            return@LaunchedEffect
+        }
         if (currentRoute == target.route) {
             NotificationNavigationManager.clear()
             return@LaunchedEffect

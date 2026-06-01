@@ -149,6 +149,7 @@ public sealed class SubscriptionService : ServiceBase, ISubscriptionService
         {
             item.Status = SubscriptionStatus.Cancelled;
             item.CancelledAt = _dateTimeProvider.UtcNow;
+            item.EndsAt ??= _dateTimeProvider.UtcNow;
             item.UpdatedAt = _dateTimeProvider.UtcNow;
             _userSubscriptions.Update(item);
         }
@@ -177,6 +178,7 @@ public sealed class SubscriptionService : ServiceBase, ISubscriptionService
         {
             item.Status = SubscriptionStatus.Cancelled;
             item.CancelledAt = _dateTimeProvider.UtcNow;
+            item.EndsAt ??= _dateTimeProvider.UtcNow;
             item.UpdatedAt = _dateTimeProvider.UtcNow;
             _clubSubscriptions.Update(item);
         }
@@ -208,6 +210,7 @@ public sealed class SubscriptionService : ServiceBase, ISubscriptionService
         var planName = sub.Plan.Name;
         sub.Status = SubscriptionStatus.Cancelled;
         sub.CancelledAt = _dateTimeProvider.UtcNow;
+        sub.EndsAt ??= _dateTimeProvider.UtcNow;
         sub.UpdatedAt = _dateTimeProvider.UtcNow;
         _userSubscriptions.Update(sub);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
@@ -221,6 +224,7 @@ public sealed class SubscriptionService : ServiceBase, ISubscriptionService
         var planName = sub.Plan.Name;
         sub.Status = SubscriptionStatus.Cancelled;
         sub.CancelledAt = _dateTimeProvider.UtcNow;
+        sub.EndsAt ??= _dateTimeProvider.UtcNow;
         sub.UpdatedAt = _dateTimeProvider.UtcNow;
         _clubSubscriptions.Update(sub);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
