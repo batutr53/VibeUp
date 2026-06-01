@@ -130,14 +130,14 @@ fun ShareToChatScreen(
                 onValueChange = { note = it },
                 placeholder = { Text("İstersen kısa bir not ekle...") },
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(8.dp),
                 maxLines = 3
             )
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f), RoundedCornerShape(18.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -152,7 +152,7 @@ fun ShareToChatScreen(
                     leadingIcon = { Icon(Icons.Default.PersonSearch, contentDescription = null) },
                     placeholder = { Text("Kullanıcı ara...") },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(8.dp),
                     singleLine = true
                 )
             }
@@ -256,7 +256,7 @@ private fun RowScope.ShareModeChip(value: String, label: String, selected: Strin
     val isSelected = value == selected
     Surface(
         onClick = { onSelected(value) },
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(8.dp),
         color = if (isSelected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0f),
         contentColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.height(42.dp).weight(1f)
@@ -270,7 +270,7 @@ private fun RowScope.ShareModeChip(value: String, label: String, selected: Strin
 @Composable
 private fun ChatShareRow(chat: ChatRoom, isSending: Boolean, onClick: () -> Unit) {
     Card(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         modifier = Modifier
             .fillMaxWidth()
@@ -311,7 +311,7 @@ private fun ChatShareRow(chat: ChatRoom, isSending: Boolean, onClick: () -> Unit
 @Composable
 private fun UserShareRow(user: User, isSending: Boolean, onClick: () -> Unit) {
     Card(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         modifier = Modifier
             .fillMaxWidth()
@@ -347,7 +347,7 @@ private fun UserShareRow(user: User, isSending: Boolean, onClick: () -> Unit) {
             if (isSending) {
                 CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
             } else {
-                FilledTonalButton(onClick = onClick, shape = RoundedCornerShape(14.dp)) {
+                FilledTonalButton(onClick = onClick, shape = RoundedCornerShape(8.dp)) {
                     Icon(Icons.Default.Send, contentDescription = "Paylaş", modifier = Modifier.size(16.dp))
                     Spacer(Modifier.size(5.dp))
                     Text("Paylaş")

@@ -14,7 +14,24 @@ public enum CategoryType
     Entertainment = 3,
     Dating = 4,
     Other = 5,
-    Motor = 6
+    Motor = 6,
+    FootActivity = 7
+}
+
+public enum FootActivityMode
+{
+    Walk = 1,
+    Run = 2
+}
+
+public enum FootActivitySessionStatus
+{
+    Scheduled = 1,
+    Briefing = 2,
+    InProgress = 3,
+    AtRestStop = 4,
+    Completed = 5,
+    Cancelled = 6
 }
 
 public enum MotorRideSessionStatus
@@ -165,7 +182,8 @@ public enum ChatMessageType
     Video = 6,
     PostShare = 7,
     EventShare = 8,
-    StoryReply = 9
+    StoryReply = 9,
+    File = 10
 }
 
 public enum SocialVisibility

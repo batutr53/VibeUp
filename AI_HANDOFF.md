@@ -1,5 +1,43 @@
 # VibeUp AI Handoff
 
+## 2026-06-01 Stabilizasyon Notu
+
+Bu bolum dosyanin altindaki eski roadmap maddelerinden daha gunceldir.
+
+Tamamlanan kontroller:
+
+- `dotnet test VibeUp.slnx --no-restore`: 60 test basarili
+- `VibeUpAdmin`: `npm run build` basarili
+- `VibeUpMobile`: `.\gradlew.bat testDebugUnitTest assembleDebug` basarili
+- EF migration listesi kontrol edildi; veritabani guncel
+- `/healthchecks`, `/swagger` ve login smoke testleri basarili
+- Iki Android API 35 emulator kuruldu: `VibeUp_API35_A`, `VibeUp_API35_B`
+- APK iki emulatore kuruldu; iki cihazda login ve ana ekran yuklemesi dogrulandi
+- Iki kullanicili SignalR testi basarili: `UserPresenceChanged`, `UserTyping`, `ReceiveMessage`
+- LiveKit motor ses akisi runtime testi basarili: start, join, JWT token uretimi, leave, end
+- Yuruyus/kosu ve motor surusu runtime lifecycle testi basarili: create, join profile, briefing, start, location ping, live status, complete
+
+Bu turda duzeltilen sorunlar:
+
+- Upload endpointlerine boyut, MIME, uzanti ve dosya imzasi dogrulamasi eklendi.
+- Storage dosya uzantisini istemciden kopyalamak yerine dogrulanmis MIME tipinden uretir.
+- `src/VibeUp.Api/uploads/` Git disina alindi.
+- `EventInvitationResponse` JSON property cakismasi giderildi: gorunen ad `invitedByFullName`, kullanici adi `invitedByUsername`.
+- Yeni etkinliklerde organizator icin onayli `EventParticipant` kaydi olusturulur.
+- Eski rota etkinliklerinde organizator profili acilirken eksik participant kaydi geriye donuk tamamlanir.
+
+Bekleyen dis girdiler:
+
+- Firebase service account ve mobil `google-services.json`
+- Gercek `MAPS_API_KEY`
+- Production LiveKit secret yonetimi
+
+Bilinen dusuk oncelikli teknik borclar:
+
+- EF Core global query filter iliski uyarilari
+- Android deprecated icon, `Locale` ve Compose `menuAnchor` uyarilari
+- Upload storage production ortaminda object storage / CDN'e tasinmali
+
 Bu dosya, projeyi başka bir AI'nın hızlı ve güvenli biçimde devralması için hazırlanmıştır. README genel tanıtım içerir; bu doküman ise mevcut gerçek durum, yapılan geliştirmeler, kritik dosyalar, çalışma akışı, known issue'lar ve sıradaki iş listesini içerir.
 
 ## 1. Proje Nedir?

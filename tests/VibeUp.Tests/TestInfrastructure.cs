@@ -89,7 +89,7 @@ internal static class TestInfrastructure
         return evt;
     }
 
-    internal static SubscriptionPlan SeedPlan(VibeUpDbContext dbContext, string code, decimal monthlyPrice)
+    internal static SubscriptionPlan SeedPlan(VibeUpDbContext dbContext, string code, decimal? monthlyPrice)
     {
         var plan = new SubscriptionPlan
         {
@@ -109,7 +109,11 @@ internal static class TestInfrastructure
         return plan;
     }
 
-    internal static EventService CreateEventService(VibeUpDbContext dbContext, MutableTestCurrentUserService currentUser, DateTime utcNow)
+    internal static EventService CreateEventService(
+        VibeUpDbContext dbContext,
+        MutableTestCurrentUserService currentUser,
+        DateTime utcNow,
+        IEntitlementService? entitlement = null)
     {
         var dateTimeProvider = new TestDateTimeProvider(utcNow);
         return new EventService(
@@ -131,12 +135,35 @@ internal static class TestInfrastructure
             new NoopNotificationSender(),
             new NoopFileStorageService(),
             new NoopGamificationEventHandler(),
-            new AllowAllEntitlementService(),
+            entitlement ?? new AllowAllEntitlementService(),
             new NoopEventBoostService(),
             Repo<PremiumPurchase>(dbContext),
             new CreateEventRequestValidator(),
             new UpdateEventRequestValidator(),
-            CreateMotorRideService(dbContext, currentUser, utcNow));
+            CreateMotorRideService(dbContext, currentUser, utcNow),
+            CreateFootActivityService(dbContext, currentUser, utcNow));
+    }
+
+    internal static EntitlementService CreateEntitlementService(VibeUpDbContext dbContext, DateTime utcNow)
+        => CreateEntitlementService(dbContext, utcNow, null);
+
+    internal static EntitlementService CreateEntitlementService(
+        VibeUpDbContext dbContext,
+        DateTime utcNow,
+        ISubscriptionService? subscriptionService)
+    {
+        var dateTimeProvider = new TestDateTimeProvider(utcNow);
+        return new EntitlementService(
+            Repo<SubscriptionPlan>(dbContext),
+            Repo<PlanFeature>(dbContext),
+            Repo<FeatureOverride>(dbContext),
+            Repo<Club>(dbContext),
+            Repo<ClubMember>(dbContext),
+            subscriptionService ?? new RecordingSubscriptionService(),
+            new PlanService(Repo<SubscriptionPlan>(dbContext), Repo<PlanFeature>(dbContext)),
+            new NoopUsageLimitService(),
+            dateTimeProvider,
+            new NoopPremiumNotificationService());
     }
 
     internal static EventOrganizerPremiumService CreateOrganizerPremiumService(
@@ -217,6 +244,72 @@ internal static class TestInfrastructure
             new NoopMotorRideLiveNotifier());
     }
 
+    internal static FootActivityService CreateFootActivityService(
+        VibeUpDbContext dbContext,
+        MutableTestCurrentUserService currentUser,
+        DateTime utcNow,
+        IGamificationEventHandler? gamification = null)
+    {
+        var dateTimeProvider = new TestDateTimeProvider(utcNow);
+        return new FootActivityService(
+            Repo<Event>(dbContext),
+            Repo<EventParticipant>(dbContext),
+            Repo<EventFootActivityDetail>(dbContext),
+            Repo<EventFootActivityRestStop>(dbContext),
+            Repo<EventFootActivityParticipantProfile>(dbContext),
+            Repo<EventFootActivityLocationPing>(dbContext),
+            Repo<EventFootActivityGeofenceEvent>(dbContext),
+            Repo<UserRideBond>(dbContext),
+            Repo<User>(dbContext),
+            Repo<ChatRoom>(dbContext),
+            dbContext,
+            currentUser,
+            dateTimeProvider,
+            new NoopChatAutomationService(),
+            new NoopNotificationSender(),
+            gamification ?? new NoopGamificationEventHandler(),
+            new NoopBadgeService(),
+            new NoopFootActivityLiveNotifier());
+    }
+
+    internal static CreateFootActivityDetailRequest SampleFootActivityDetailRequest(FootActivityMode mode = FootActivityMode.Walk, int minGroupSizeToStart = 1)
+        => new()
+        {
+            Mode = mode.ToString(),
+            MaxParticipants = 20,
+            MinGroupSizeToStart = minGroupSizeToStart,
+            PaceLevel = "Moderate",
+            SafetyBriefingRequired = true,
+            RulesMarkdown = "Grup halinde kalin, susuz kalmayin.",
+            StartLatitude = 41.0m,
+            StartLongitude = 29.0m,
+            StartLabel = "Baslangic",
+            EndLatitude = 41.1m,
+            EndLongitude = 29.1m,
+            EndLabel = "Bitis",
+            TotalDistanceKm = 8m,
+            EstimatedDurationMinutes = 90,
+            RestStops = new[]
+            {
+                new CreateFootActivityRestStopRequest
+                {
+                    OrderIndex = 1,
+                    Name = "Dinlenme 1",
+                    Latitude = 41.05m,
+                    Longitude = 29.05m
+                }
+            }
+        };
+
+    internal static JoinFootActivityRequest SampleJoinFootActivityRequest()
+        => new()
+        {
+            FitnessLevel = "Intermediate",
+            PreferredPace = "Moderate",
+            GearConfirmed = true,
+            BriefingAcknowledged = true
+        };
+
     internal static CreateMotorRideDetailRequest SampleMotorRideDetailRequest(int minGroupSizeToStart = 1)
         => new()
         {
@@ -261,6 +354,70 @@ internal static class TestInfrastructure
             GearConfirmed = true,
             BriefingAcknowledged = true
         };
+
+    internal static ChatRoom SeedEventChatRoom(VibeUpDbContext dbContext, Event evt, Guid memberUserId, DateTime utcNow)
+    {
+        var room = new ChatRoom
+        {
+            Id = Guid.NewGuid(),
+            Type = ChatRoomType.Event,
+            Title = evt.Title,
+            EventId = evt.Id,
+            CreatedByUserId = evt.OrganizerUserId,
+            IsActive = true,
+            IsReadOnly = false,
+            CreatedAt = utcNow
+        };
+        dbContext.ChatRooms.Add(room);
+        dbContext.ChatMembers.Add(new ChatMember
+        {
+            Id = Guid.NewGuid(),
+            ChatRoomId = room.Id,
+            UserId = memberUserId,
+            Role = ChatMemberRole.Owner,
+            JoinedAt = utcNow,
+            CanSendMessage = true,
+            CreatedAt = utcNow
+        });
+        return room;
+    }
+
+    internal static async Task<ChatRoom> SeedMotorRideChatRoomAsync(
+        VibeUpDbContext dbContext,
+        MutableTestCurrentUserService currentUser,
+        Event evt,
+        DateTime utcNow)
+    {
+        var room = SeedEventChatRoom(dbContext, evt, evt.OrganizerUserId, utcNow);
+        await CreateMotorRideService(dbContext, currentUser, utcNow).CreateDetailAsync(evt.Id, SampleMotorRideDetailRequest());
+        return room;
+    }
+
+    internal static ChatVoiceService CreateChatVoiceService(
+        VibeUpDbContext dbContext,
+        MutableTestCurrentUserService currentUser,
+        DateTime utcNow,
+        IEntitlementService? entitlement = null,
+        ILiveKitTokenService? liveKitTokenService = null,
+        IChatRealtimeNotifier? chatRealtimeNotifier = null)
+    {
+        var dateTimeProvider = new TestDateTimeProvider(utcNow);
+        return new ChatVoiceService(
+            Repo<ChatRoom>(dbContext),
+            Repo<ChatMember>(dbContext),
+            Repo<ChatVoiceSession>(dbContext),
+            Repo<ChatVoiceParticipant>(dbContext),
+            Repo<Event>(dbContext),
+            Repo<EventParticipant>(dbContext),
+            Repo<User>(dbContext),
+            dbContext,
+            currentUser,
+            dateTimeProvider,
+            entitlement ?? new AllowAllEntitlementService(),
+            liveKitTokenService ?? new FakeLiveKitTokenService(),
+            new NoopChatAutomationService(),
+            chatRealtimeNotifier ?? new NoopChatRealtimeNotifier());
+    }
 }
 
 internal sealed class MutableTestCurrentUserService : ICurrentUserService
@@ -309,6 +466,15 @@ internal sealed class NoopMotorRideLiveNotifier : IMotorRideLiveNotifier
         => Task.CompletedTask;
 }
 
+internal sealed class NoopFootActivityLiveNotifier : IFootActivityLiveNotifier
+{
+    public Task PublishLocationPingAsync(Guid eventId, FootActivityLiveParticipantResponse participant, CancellationToken cancellationToken = default)
+        => Task.CompletedTask;
+
+    public Task PublishSessionStatusAsync(Guid eventId, string sessionStatus, CancellationToken cancellationToken = default)
+        => Task.CompletedTask;
+}
+
 internal sealed class NoopChatAutomationService : IChatAutomationService
 {
     public Task CreateEventChatRoomAsync(Guid eventId, Guid organizerUserId, string eventTitle, CancellationToken cancellationToken = default) => Task.CompletedTask;
@@ -319,6 +485,24 @@ internal sealed class NoopChatAutomationService : IChatAutomationService
     public Task AddUserToTeamChatAsync(Guid teamId, Guid userId, CancellationToken cancellationToken = default) => Task.CompletedTask;
     public Task RemoveUserFromTeamChatAsync(Guid teamId, Guid userId, CancellationToken cancellationToken = default) => Task.CompletedTask;
     public Task CreateSystemMessageAsync(Guid chatRoomId, string text, CancellationToken cancellationToken = default) => Task.CompletedTask;
+}
+
+internal sealed class NoopChatRealtimeNotifier : IChatRealtimeNotifier
+{
+    public Task PublishMessageAsync(Guid chatRoomId, ChatMessageResponse message, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task PublishMessageUpdatedAsync(Guid chatRoomId, ChatMessageResponse message, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task PublishMessageDeletedAsync(Guid chatRoomId, Guid messageId, DateTime deletedAt, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task PublishChatReadAsync(Guid chatRoomId, Guid userId, Guid lastReadMessageId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task PublishPinnedMessageChangedAsync(Guid chatRoomId, ChatMessageResponse? message, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task PublishVoiceSessionChangedAsync(Guid chatRoomId, ChatVoiceStatusResponse status, CancellationToken cancellationToken = default) => Task.CompletedTask;
+}
+
+internal sealed class FakeLiveKitTokenService : ILiveKitTokenService
+{
+    public string GenerateToken(string identity, string name, string roomName, bool canPublish, TimeSpan? ttl = null)
+        => $"test-token:{identity}:{roomName}:{canPublish}";
+
+    public string GetServerUrl() => "wss://test.livekit.cloud";
 }
 
 internal sealed class NoopFileStorageService : IFileStorageService
@@ -352,11 +536,13 @@ internal sealed class NoopGamificationEventHandler : IGamificationEventHandler
     public Task OnClubJoinedAsync(Guid userId, Guid clubId, CancellationToken cancellationToken = default) => Task.CompletedTask;
     public Task OnClubCreatedAsync(Guid userId, Guid clubId, CancellationToken cancellationToken = default) => Task.CompletedTask;
     public Task OnMotorRideCompletedAsync(Guid userId, Guid eventId, decimal distanceKm, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task OnFootActivityCompletedAsync(Guid userId, Guid eventId, decimal distanceKm, FootActivityMode mode, CancellationToken cancellationToken = default) => Task.CompletedTask;
 }
 
 internal sealed class RecordingGamificationEventHandler : IGamificationEventHandler
 {
     public List<(Guid UserId, Guid EventId, decimal DistanceKm)> MotorRideCompletions { get; } = new();
+    public List<(Guid UserId, Guid EventId, decimal DistanceKm, FootActivityMode Mode)> FootActivityCompletions { get; } = new();
 
     public Task OnEventJoinedAsync(Guid userId, Guid eventId, CancellationToken cancellationToken = default) => Task.CompletedTask;
     public Task OnEventCreatedAsync(Guid userId, Guid eventId, CancellationToken cancellationToken = default) => Task.CompletedTask;
@@ -375,6 +561,22 @@ internal sealed class RecordingGamificationEventHandler : IGamificationEventHand
         MotorRideCompletions.Add((userId, eventId, distanceKm));
         return Task.CompletedTask;
     }
+
+    public Task OnFootActivityCompletedAsync(Guid userId, Guid eventId, decimal distanceKm, FootActivityMode mode, CancellationToken cancellationToken = default)
+    {
+        FootActivityCompletions.Add((userId, eventId, distanceKm, mode));
+        return Task.CompletedTask;
+    }
+}
+
+internal sealed class NoopPremiumNotificationService : IPremiumNotificationService
+{
+    public Task NotifySubscriptionActivatedAsync(Guid userId, string planName, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task NotifySubscriptionCancelledAsync(Guid userId, string planName, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task NotifyUsageLimitWarningAsync(Guid userId, string featureCode, int used, int limit, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task NotifyUsageLimitExceededAsync(Guid userId, string featureCode, int used, int limit, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task NotifyEventBoostActivatedAsync(Guid userId, Guid eventId, DateTime? endsAt, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task NotifyExpiringBoostsAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 }
 
 internal sealed class AllowAllEntitlementService : IEntitlementService
@@ -395,6 +597,15 @@ internal sealed class AllowAllEntitlementService : IEntitlementService
         => Task.FromResult(new PaywallResponse { FeatureCode = featureCode, RequiredPlan = "organizer_pro" });
     public Task<string> GetCurrentPlanCodeAsync(Guid userId, CancellationToken cancellationToken = default) => Task.FromResult("organizer_pro");
     public Task<string> GetCurrentClubPlanCodeAsync(Guid clubId, CancellationToken cancellationToken = default) => Task.FromResult("club_pro");
+    public Task<bool> CanCreateMapRouteEventAsync(Guid userId, CancellationToken cancellationToken = default) => Task.FromResult(true);
+    public Task EnsureCanCreateMapRouteEventAsync(Guid userId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task<RouteEventAccessResponse> GetRouteEventAccessAsync(Guid userId, CancellationToken cancellationToken = default)
+        => Task.FromResult(new RouteEventAccessResponse
+        {
+            CanCreateMapRoute = true,
+            HasPremiumAccess = true,
+            AccessSource = "premium"
+        });
 }
 
 internal sealed class NoopUsageLimitService : IUsageLimitService
@@ -447,12 +658,14 @@ internal sealed class TestPremiumOptions : IPremiumOptions
 internal sealed class RecordingSubscriptionService : ISubscriptionService
 {
     public List<(Guid UserId, string PlanCode)> AssignedUserPlans { get; } = new();
+    public UserSubscription? ActiveUserSubscription { get; set; }
+    public ClubSubscription? ActiveClubSubscription { get; set; }
 
     public Task<UserSubscription?> GetActiveUserSubscriptionAsync(Guid userId, CancellationToken cancellationToken = default)
-        => Task.FromResult<UserSubscription?>(null);
+        => Task.FromResult(ActiveUserSubscription?.UserId == userId ? ActiveUserSubscription : null);
 
     public Task<ClubSubscription?> GetActiveClubSubscriptionAsync(Guid clubId, CancellationToken cancellationToken = default)
-        => Task.FromResult<ClubSubscription?>(null);
+        => Task.FromResult(ActiveClubSubscription?.ClubId == clubId ? ActiveClubSubscription : null);
 
     public Task AssignManualSubscriptionAsync(Guid userId, string planCode, DateTime? startsAt, DateTime? endsAt, CancellationToken cancellationToken = default)
     {

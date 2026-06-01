@@ -58,6 +58,9 @@ public interface IEntitlementService
     Task<PaywallResponse> GetPaywallInfoAsync(Guid userId, string featureCode, CancellationToken cancellationToken = default);
     Task<string> GetCurrentPlanCodeAsync(Guid userId, CancellationToken cancellationToken = default);
     Task<string> GetCurrentClubPlanCodeAsync(Guid clubId, CancellationToken cancellationToken = default);
+    Task<bool> CanCreateMapRouteEventAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task EnsureCanCreateMapRouteEventAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task<RouteEventAccessResponse> GetRouteEventAccessAsync(Guid userId, CancellationToken cancellationToken = default);
 }
 
 public interface IPremiumPurchaseService

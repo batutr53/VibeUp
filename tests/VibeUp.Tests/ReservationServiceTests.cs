@@ -203,6 +203,7 @@ public sealed class ReservationServiceTests
                 new GenericRepository<Venue>(dbContext),
                 new GenericRepository<VenueSlot>(dbContext),
                 new GenericRepository<PaymentTransaction>(dbContext),
+                new GenericRepository<ReservationHistory>(dbContext),
                 new GenericRepository<Notification>(dbContext),
                 dbContext,
                 currentUser,

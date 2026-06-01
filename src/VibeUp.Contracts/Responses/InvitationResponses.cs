@@ -13,7 +13,7 @@ public sealed class EventInvitationResponse
     public string? InvitedUserName { get; set; }
     public string? InvitedUserAvatarUrl { get; set; }
     public Guid InvitedByUserId { get; set; }
-    public string InvitedByUserName { get; set; } = string.Empty;
+    public string InvitedByFullName { get; set; } = string.Empty;
     public string? InvitedByUsername { get; set; }
     public string? InvitedByAvatarUrl { get; set; }
     public string InviteType { get; set; } = string.Empty;

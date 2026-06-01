@@ -23,12 +23,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -47,6 +50,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -78,14 +82,19 @@ fun PostDetailScreen(
     onReportComment: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val currentUser by viewModel.currentUser.collectAsState()
     var post by remember { mutableStateOf<SocialPost?>(null) }
     var comments by remember { mutableStateOf<List<PostComment>>(emptyList()) }
     var likes by remember { mutableStateOf<List<PostLikeUser>>(emptyList()) }
     var commentText by remember { mutableStateOf("") }
+    var replyingTo by remember { mutableStateOf<PostComment?>(null) }
     var isLoading by remember { mutableStateOf(true) }
     var likesLoading by remember { mutableStateOf(false) }
     var showLikes by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var showEditDialog by remember { mutableStateOf(false) }
+    var editText by remember { mutableStateOf("") }
+    var showDeleteDialog by remember { mutableStateOf(false) }
 
     fun load() {
         isLoading = true
@@ -125,6 +134,17 @@ fun PostDetailScreen(
                     }
                 },
                 actions = {
+                    if (post?.authorUserId == currentUser?.id) {
+                        IconButton(onClick = {
+                            editText = post?.text.orEmpty()
+                            showEditDialog = true
+                        }) {
+                            Icon(Icons.Default.Edit, contentDescription = "Gönderiyi düzenle")
+                        }
+                        IconButton(onClick = { showDeleteDialog = true }) {
+                            Icon(Icons.Default.Delete, contentDescription = "Gönderiyi sil")
+                        }
+                    }
                     IconButton(onClick = { onReportPost(postId) }) {
                         Icon(Icons.Default.Flag, contentDescription = "Şikayet et")
                     }
@@ -167,18 +187,32 @@ fun PostDetailScreen(
                 }
                 item {
                     Card(
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(8.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("Yorum ekle", fontWeight = FontWeight.ExtraBold)
+                            replyingTo?.let { target ->
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("${target.fullName} kullanıcısına yanıt", modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                                        TextButton(onClick = { replyingTo = null }) { Text("Vazgeç") }
+                                    }
+                                }
+                            }
                             OutlinedTextField(
                                 value = commentText,
                                 onValueChange = { if (it.length <= 800) commentText = it },
                                 placeholder = { Text("Fikrini yaz...") },
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(8.dp),
                                 minLines = 2,
                                 maxLines = 5
                             )
@@ -191,15 +225,16 @@ fun PostDetailScreen(
                                 )
                                 Button(
                                     enabled = commentText.isNotBlank(),
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = RoundedCornerShape(8.dp),
                                     onClick = {
                                         val text = commentText.trim()
                                         if (text.isBlank()) return@Button
-                                        viewModel.commentPost(postId, text) { result ->
+                                        viewModel.commentPost(postId, text, replyingTo?.id) { result ->
                                             result.fold(
                                                 onSuccess = {
                                                 comments = comments + it
                                                 commentText = ""
+                                                replyingTo = null
                                                 post = post?.copy(commentCount = (post?.commentCount ?: 0) + 1)
                                             },
                                             onFailure = { Toast.makeText(context, it.message, Toast.LENGTH_SHORT).show() }
@@ -221,7 +256,7 @@ fun PostDetailScreen(
                 if (comments.isEmpty()) {
                     item {
                         Surface(
-                            shape = RoundedCornerShape(18.dp),
+                            shape = RoundedCornerShape(8.dp),
                             color = MaterialTheme.colorScheme.surfaceVariant,
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -234,11 +269,47 @@ fun PostDetailScreen(
                         }
                     }
                 } else {
-                    items(comments, key = { it.id }) { comment ->
-                        CommentRow(
-                            comment = comment,
-                            onReport = { onReportComment(comment.id) }
-                        )
+                    items(comments.filter { it.parentCommentId == null }, key = { it.id }) { comment ->
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CommentRow(
+                                comment = comment,
+                                onReply = { replyingTo = comment },
+                                onReport = { onReportComment(comment.id) },
+                                canDelete = comment.userId == currentUser?.id,
+                                onDelete = {
+                                    viewModel.deletePostComment(postId, comment.id) { result ->
+                                        result.fold(
+                                            onSuccess = {
+                                                val removedCount = 1 + comments.count { it.parentCommentId == comment.id }
+                                                comments = comments.filterNot { it.id == comment.id || it.parentCommentId == comment.id }
+                                                post = post?.copy(commentCount = (post?.commentCount ?: removedCount).minus(removedCount).coerceAtLeast(0))
+                                            },
+                                            onFailure = { Toast.makeText(context, it.message ?: "Yorum silinemedi.", Toast.LENGTH_SHORT).show() }
+                                        )
+                                    }
+                                }
+                            )
+                            comments.filter { it.parentCommentId == comment.id }.forEach { reply ->
+                                CommentRow(
+                                    comment = reply,
+                                    onReply = { replyingTo = comment },
+                                    onReport = { onReportComment(reply.id) },
+                                    canDelete = reply.userId == currentUser?.id,
+                                    onDelete = {
+                                        viewModel.deletePostComment(postId, reply.id) { result ->
+                                            result.fold(
+                                                onSuccess = {
+                                                    comments = comments.filterNot { it.id == reply.id }
+                                                    post = post?.copy(commentCount = (post?.commentCount ?: 1).minus(1).coerceAtLeast(0))
+                                                },
+                                                onFailure = { Toast.makeText(context, it.message ?: "Yanıt silinemedi.", Toast.LENGTH_SHORT).show() }
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier.padding(start = 38.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -256,6 +327,55 @@ fun PostDetailScreen(
             }
         )
     }
+
+    if (showEditDialog) {
+        AlertDialog(
+            onDismissRequest = { showEditDialog = false },
+            title = { Text("Gönderiyi düzenle") },
+            text = {
+                OutlinedTextField(
+                    value = editText,
+                    onValueChange = { if (it.length <= 3000) editText = it },
+                    minLines = 4,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            dismissButton = { TextButton(onClick = { showEditDialog = false }) { Text("Vazgeç") } },
+            confirmButton = {
+                Button(onClick = {
+                    val current = post ?: return@Button
+                    viewModel.updatePost(current.id, editText.trim(), current.visibility) { result ->
+                        result.fold(
+                            onSuccess = {
+                                post = it
+                                showEditDialog = false
+                            },
+                            onFailure = { Toast.makeText(context, it.message ?: "Gönderi güncellenemedi.", Toast.LENGTH_SHORT).show() }
+                        )
+                    }
+                }) { Text("Kaydet") }
+            }
+        )
+    }
+
+    if (showDeleteDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDialog = false },
+            title = { Text("Gönderiyi sil") },
+            text = { Text("Bu gönderi kalıcı olarak akıştan kaldırılacak.") },
+            dismissButton = { TextButton(onClick = { showDeleteDialog = false }) { Text("Vazgeç") } },
+            confirmButton = {
+                Button(onClick = {
+                    viewModel.deletePost(postId) { result ->
+                        result.fold(
+                            onSuccess = { onBackClick() },
+                            onFailure = { Toast.makeText(context, it.message ?: "Gönderi silinemedi.", Toast.LENGTH_SHORT).show() }
+                        )
+                    }
+                }) { Text("Sil") }
+            }
+        )
+    }
 }
 
 @Composable
@@ -267,7 +387,7 @@ private fun PostBody(
     onShareClick: () -> Unit,
     onLikesClick: () -> Unit
 ) {
-    Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+    Card(shape = RoundedCornerShape(8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AsyncImage(
@@ -302,7 +422,7 @@ private fun PostBody(
             }
             post.eventTitle?.let {
                 Spacer(Modifier.height(12.dp))
-                Surface(onClick = onEventClick, shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)) {
+                Surface(onClick = onEventClick, shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)) {
                     Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Event, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(8.dp))
@@ -410,7 +530,7 @@ private fun SocialActionButton(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(8.dp),
         color = if (selected) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceVariant,
         contentColor = if (selected) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier.height(44.dp)
@@ -427,9 +547,13 @@ private fun SocialActionButton(
 @Composable
 private fun CommentRow(
     comment: PostComment,
-    onReport: () -> Unit
+    onReply: () -> Unit,
+    onReport: () -> Unit,
+    canDelete: Boolean,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
+    Row(verticalAlignment = Alignment.Top, modifier = modifier.fillMaxWidth()) {
         AsyncImage(
             model = comment.avatarUrl,
             contentDescription = comment.fullName,
@@ -441,6 +565,7 @@ private fun CommentRow(
             Text(comment.fullName, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(comment.text, style = MaterialTheme.typography.bodyMedium)
             Text(comment.createdAt, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            TextButton(onClick = onReply) { Text("Yanıtla") }
         }
         IconButton(onClick = onReport, modifier = Modifier.size(36.dp)) {
             Icon(
@@ -448,6 +573,11 @@ private fun CommentRow(
                 contentDescription = "Yorumu şikayet et",
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
+        }
+        if (canDelete) {
+            IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.Default.Delete, contentDescription = "Yorumu sil", tint = MaterialTheme.colorScheme.error)
+            }
         }
     }
 }

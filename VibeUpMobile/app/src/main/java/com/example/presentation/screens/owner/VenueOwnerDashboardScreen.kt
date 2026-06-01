@@ -97,7 +97,8 @@ import kotlinx.coroutines.withContext
 fun VenueOwnerDashboardScreen(
     viewModel: AppViewModel,
     onBackClick: () -> Unit,
-    onVenueClick: (String) -> Unit
+    onVenueClick: (String) -> Unit,
+    onReservationClick: (String) -> Unit
 ) {
     val context = LocalContext.current
     val currentUser by viewModel.currentUser.collectAsState()
@@ -189,7 +190,8 @@ fun VenueOwnerDashboardScreen(
                     onCollectRemainingPayment = viewModel::collectOwnerRemainingPayment,
                     onCompleteReservation = viewModel::completeOwnerReservation,
                     onMarkNoShow = viewModel::markOwnerReservationNoShow,
-                    onManualRefund = viewModel::manualRefundOwnerReservation
+                    onManualRefund = viewModel::manualRefundOwnerReservation,
+                    onReservationClick = onReservationClick
                 )
             }
         }
@@ -216,7 +218,8 @@ private fun VenueOwnerDashboardContent(
     onCollectRemainingPayment: (String, String?, String?) -> Unit,
     onCompleteReservation: (String, String?, String?) -> Unit,
     onMarkNoShow: (String, String?, String?, String?) -> Unit,
-    onManualRefund: (String, Double, String?, String?, String?) -> Unit
+    onManualRefund: (String, Double, String?, String?, String?) -> Unit,
+    onReservationClick: (String) -> Unit
 ) {
     val sections = listOf("Özet", "Operasyon")
     val operationFilters = listOf("Bugün", "Yaklaşan", "Ödeme Bekleyen", "Tümü")
@@ -386,7 +389,7 @@ private fun VenueOwnerDashboardContent(
 
             SectionTitle("Mekanlarım")
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(8.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -394,7 +397,7 @@ private fun VenueOwnerDashboardContent(
                     sections.forEach { section ->
                         val selected = section == selectedSection
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(8.dp),
                             color = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent,
                             modifier = Modifier
                                 .weight(1f)
@@ -525,6 +528,7 @@ private fun VenueOwnerDashboardContent(
                     reservations.forEach { reservation ->
                         VenueOwnerOperationCard(
                             reservation = reservation,
+                            onOpenDetail = { onReservationClick(reservation.id) },
                             onCancelReservation = { setReservationToCancel(reservation) },
                             onCollectRemainingPayment = {
                                 onCollectRemainingPayment(reservation.id, reservation.venueId, null)
@@ -675,7 +679,7 @@ private fun CreateVenueVerificationCard(
     onSubmit: () -> Unit
 ) {
     Card(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -734,7 +738,7 @@ private fun SlotOperationsCard(
     onToggleSlot: (VenueSlot) -> Unit
 ) {
     Card(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -822,7 +826,7 @@ private fun SlotOperationsCard(
             } else {
                 slots.forEach { slot ->
                     Card(
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(8.dp),
                         colors = CardDefaults.cardColors(
                             containerColor = when {
                                 slot.isReserved -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
@@ -911,7 +915,7 @@ private fun OwnerMetricCard(
 ) {
     Card(
         modifier = modifier,
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(modifier = Modifier.padding(18.dp)) {
@@ -948,7 +952,7 @@ private fun OwnerMetricCard(
 @Composable
 private fun InsightStrip(dashboard: VenueOwnerDashboard) {
     Card(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
         )
@@ -994,7 +998,7 @@ private fun TopVenueHighlight(
     val topVenue = dashboard.topVenue ?: return
 
     Card(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
         ),
@@ -1046,7 +1050,7 @@ private fun RevenueTrendCard(dashboard: VenueOwnerDashboard) {
     val maxRevenue = dashboard.revenueTrend.maxOfOrNull { it.revenue }?.takeIf { it > 0 } ?: 1.0
 
     Card(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(modifier = Modifier.padding(18.dp)) {
@@ -1106,7 +1110,7 @@ private fun RevenueTrendCard(dashboard: VenueOwnerDashboard) {
 @Composable
 private fun ReservationStatusOverview(dashboard: VenueOwnerDashboard) {
     Card(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(modifier = Modifier.padding(18.dp)) {
@@ -1150,7 +1154,7 @@ private fun VenuePerformanceCard(
     val occupancyPercent = venue.occupancyRate.toInt()
 
     Card(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         modifier = Modifier
             .fillMaxWidth()
@@ -1257,7 +1261,7 @@ private fun StatusSummaryChip(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(8.dp),
         color = tone.copy(alpha = 0.12f)
     ) {
         Column(
@@ -1274,7 +1278,7 @@ private fun StatusSummaryChip(
 @Composable
 private fun RecentReservationCard(reservation: VenueOwnerReservation) {
     Card(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(modifier = Modifier.padding(18.dp)) {
@@ -1328,7 +1332,7 @@ private fun MiniStatChip(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(8.dp),
         color = MaterialTheme.colorScheme.background
     ) {
         Column(
@@ -1372,7 +1376,7 @@ private fun ReservationBadge(label: String, tone: Color, modifier: Modifier = Mo
 @Composable
 private fun OperationsCalendarCard(calendarDays: List<VenueOwnerCalendarDay>) {
     Card(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(modifier = Modifier.padding(18.dp)) {
@@ -1422,6 +1426,7 @@ private fun OperationsCalendarCard(calendarDays: List<VenueOwnerCalendarDay>) {
 @Composable
 private fun VenueOwnerOperationCard(
     reservation: VenueOwnerReservationOperation,
+    onOpenDetail: () -> Unit,
     onCancelReservation: () -> Unit,
     onCollectRemainingPayment: () -> Unit,
     onCompleteReservation: () -> Unit,
@@ -1429,7 +1434,8 @@ private fun VenueOwnerOperationCard(
     onManualRefund: () -> Unit
 ) {
     Card(
-        shape = RoundedCornerShape(22.dp),
+        modifier = Modifier.fillMaxWidth().clickable { onOpenDetail() },
+        shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(modifier = Modifier.padding(18.dp)) {
@@ -1585,13 +1591,13 @@ private fun EmptyOwnerState(
     description: String
 ) {
     Card(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(24.dp),
+                .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Box(

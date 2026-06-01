@@ -34,7 +34,11 @@ internal static class BadgeSeedData
         Badge("FirstMotorRide", "Ilk Motor Surusu", "Ilk motor surusunu tamamladin.", BadgeCategory.Activity, BadgeRequirementType.ActivityCategoryJoinedCount, 1, "#111827", 250, "motor"),
         Badge("TenMotorRides", "Yol Kaptani", "10 motor surusu tamamladin.", BadgeCategory.Activity, BadgeRequirementType.ActivityCategoryJoinedCount, 10, "#374151", 260, "motor"),
         Badge("LongRide100Km", "100km Surucusu", "Tek suruste 100 km ustu mesafe kat ettin.", BadgeCategory.Activity, BadgeRequirementType.ActivityCategoryJoinedCount, 100, "#DC2626", 270, "motor-distance"),
-        Badge("RideBondBuilder", "Birlik Kurucusu", "Motor suruslerinde 3 birlik kazandin.", BadgeCategory.Social, BadgeRequirementType.ClubJoinedCount, 3, "#7C3AED", 280, "ride-bond")
+        Badge("RideBondBuilder", "Birlik Kurucusu", "Motor suruslerinde 3 birlik kazandin.", BadgeCategory.Social, BadgeRequirementType.ClubJoinedCount, 3, "#7C3AED", 280, "ride-bond"),
+        Badge("FirstWalk", "Ilk Yuruyus", "Ilk yuruyus etkinligini tamamladin.", BadgeCategory.Activity, BadgeRequirementType.ActivityCategoryJoinedCount, 1, "#059669", 290, "yuruyus"),
+        Badge("TenWalks", "Yuruyus Tutkunu", "10 yuruyus etkinligi tamamladin.", BadgeCategory.Activity, BadgeRequirementType.ActivityCategoryJoinedCount, 10, "#047857", 300, "yuruyus"),
+        Badge("FirstRun", "Ilk Kosu", "Ilk kosu etkinligini tamamladin.", BadgeCategory.Activity, BadgeRequirementType.ActivityCategoryJoinedCount, 1, "#EA580C", 310, "kosu"),
+        Badge("TenRuns", "Kosu Tutkunu", "10 kosu etkinligi tamamladin.", BadgeCategory.Activity, BadgeRequirementType.ActivityCategoryJoinedCount, 10, "#C2410C", 320, "kosu")
     ];
 
     private static BadgeDefinition Badge(

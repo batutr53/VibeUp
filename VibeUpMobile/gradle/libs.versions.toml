@@ -42,6 +42,7 @@ googleServices = "4.4.4"
 hilt = "2.53"
 hiltNavigationCompose = "1.2.0"
 signalr = "8.0.0"
+livekit = "2.25.3"
 mapsCompose = "6.1.1"
 playServicesMaps = "19.2.0"
 firebaseMessaging = "24.1.2"
@@ -49,6 +50,7 @@ mlkitBarcodeScanning = "17.3.0"
 
 [libraries]
 signalr = { group = "com.microsoft.signalr", name = "signalr", version.ref = "signalr" }
+livekit-android = { group = "io.livekit", name = "livekit-android", version.ref = "livekit" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }

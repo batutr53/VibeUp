@@ -4,6 +4,7 @@ using VibeUp.Contracts.Requests;
 using VibeUp.Contracts.Responses;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using VibeUp.Api.Uploads;
 
 namespace VibeUp.Api.Controllers;
 
@@ -44,6 +45,11 @@ public sealed class ProfileController : BaseApiController
     public async Task<ActionResult<ApiResponse<UserResponse>>> UpdateAvatar([FromForm] ProfileImageUploadForm request, CancellationToken cancellationToken)
     {
         var file = request.File;
+        var error = await UploadValidation.ValidateAsync(file, 10 * 1024 * 1024, UploadValidation.ImageContentTypes, cancellationToken);
+        if (error is not null)
+        {
+            return BadRequest(ApiResponse<UserResponse>.Fail(error));
+        }
         using var stream = file.OpenReadStream();
         return OkResponse(await _profileService.UpdateAvatarAsync(stream, file.FileName, file.ContentType, cancellationToken), "Profil fotografi guncellendi");
     }
@@ -57,6 +63,11 @@ public sealed class ProfileController : BaseApiController
     public async Task<ActionResult<ApiResponse<UserResponse>>> UpdateCover([FromForm] ProfileImageUploadForm request, CancellationToken cancellationToken)
     {
         var file = request.File;
+        var error = await UploadValidation.ValidateAsync(file, 10 * 1024 * 1024, UploadValidation.ImageContentTypes, cancellationToken);
+        if (error is not null)
+        {
+            return BadRequest(ApiResponse<UserResponse>.Fail(error));
+        }
         using var stream = file.OpenReadStream();
         return OkResponse(await _profileService.UpdateCoverAsync(stream, file.FileName, file.ContentType, cancellationToken), "Kapak fotografi guncellendi");
     }

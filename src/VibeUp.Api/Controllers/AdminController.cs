@@ -15,17 +15,20 @@ public sealed class AdminController : BaseApiController
     private readonly ICategoryService _categoryService;
     private readonly IComplaintService _complaintService;
     private readonly IMotorRideService _motorRideService;
+    private readonly IFootActivityService _footActivityService;
 
     public AdminController(
         IAdminService adminService,
         ICategoryService categoryService,
         IComplaintService complaintService,
-        IMotorRideService motorRideService)
+        IMotorRideService motorRideService,
+        IFootActivityService footActivityService)
     {
         _adminService = adminService;
         _categoryService = categoryService;
         _complaintService = complaintService;
         _motorRideService = motorRideService;
+        _footActivityService = footActivityService;
     }
 
     [HttpGet("users")]
@@ -212,5 +215,55 @@ public sealed class AdminController : BaseApiController
     {
         await _adminService.AdminCancelMotorRideAsync(eventId, cancellationToken);
         return OkResponse<object?>(null, "Motor surusu iptal edildi");
+    }
+
+    [HttpGet("foot-activities/stats")]
+    public async Task<ActionResult<ApiResponse<AdminFootActivityStatsResponse>>> FootActivityStats(CancellationToken cancellationToken)
+        => OkResponse(await _adminService.GetFootActivityStatsAsync(cancellationToken), "Yuruyus/kosu istatistikleri getirildi");
+
+    [HttpGet("foot-activities")]
+    public async Task<ActionResult<ApiResponse<PagedResponse<EventListItemResponse>>>> FootActivities(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20,
+        [FromQuery] string? sessionStatus = null,
+        [FromQuery] string? mode = null,
+        CancellationToken cancellationToken = default)
+        => OkResponse((await _adminService.GetFootActivitiesAsync(page, pageSize, sessionStatus, mode, cancellationToken)).ToResponse(), "Yuruyus/kosu etkinlikleri getirildi");
+
+    [HttpGet("foot-activities/{eventId:guid}/live")]
+    public async Task<ActionResult<ApiResponse<FootActivityLiveStatusResponse>>> FootActivityLive(Guid eventId, CancellationToken cancellationToken)
+        => OkResponse(await _footActivityService.GetLiveStatusAsync(eventId, cancellationToken), "Canli yuruyus/kosu durumu getirildi");
+
+    [HttpGet("foot-activities/{eventId:guid}/participants")]
+    public async Task<ActionResult<ApiResponse<IReadOnlyCollection<FootActivityParticipantProfileResponse>>>> FootActivityParticipants(Guid eventId, CancellationToken cancellationToken)
+        => OkResponse(await _footActivityService.GetParticipantProfilesAsync(eventId, cancellationToken), "Katilimci profilleri getirildi");
+
+    [HttpGet("foot-activities/{eventId:guid}/location-pings")]
+    public async Task<ActionResult<ApiResponse<IReadOnlyCollection<FootActivityLocationPingResponse>>>> FootActivityLocationPings(
+        Guid eventId,
+        [FromQuery] Guid? userId = null,
+        [FromQuery] int limit = 500,
+        CancellationToken cancellationToken = default)
+        => OkResponse(await _footActivityService.GetLocationPingsAsync(eventId, userId, limit, cancellationToken), "Konum gecmisi getirildi");
+
+    [HttpGet("foot-activities/{eventId:guid}/geofence-events")]
+    public async Task<ActionResult<ApiResponse<IReadOnlyCollection<FootActivityGeofenceEventResponse>>>> FootActivityGeofenceEvents(
+        Guid eventId,
+        [FromQuery] Guid? userId = null,
+        CancellationToken cancellationToken = default)
+        => OkResponse(await _footActivityService.GetGeofenceEventsAsync(eventId, userId, cancellationToken), "Geofence olaylari getirildi");
+
+    [HttpPost("foot-activities/{eventId:guid}/complete")]
+    public async Task<ActionResult<ApiResponse<object?>>> CompleteFootActivity(Guid eventId, [FromBody] CompleteFootActivityRequest? request, CancellationToken cancellationToken)
+    {
+        await _adminService.AdminCompleteFootActivityAsync(eventId, request?.Force ?? false, cancellationToken);
+        return OkResponse<object?>(null, "Yuruyus/kosu etkinligi tamamlandi");
+    }
+
+    [HttpPost("foot-activities/{eventId:guid}/cancel")]
+    public async Task<ActionResult<ApiResponse<object?>>> CancelFootActivity(Guid eventId, CancellationToken cancellationToken)
+    {
+        await _adminService.AdminCancelFootActivityAsync(eventId, cancellationToken);
+        return OkResponse<object?>(null, "Yuruyus/kosu etkinligi iptal edildi");
     }
 }

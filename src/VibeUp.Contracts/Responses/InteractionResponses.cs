@@ -68,7 +68,25 @@ public sealed class NotificationResponse
     public Guid Id { get; set; }
     public string Title { get; set; } = string.Empty;
     public string Body { get; set; } = string.Empty;
-    public string Type { get; set; } = string.Empty;
-    public bool IsRead { get; set; }
+      public string Type { get; set; } = string.Empty;
+      public string Category { get; set; } = string.Empty;
+      public IReadOnlyDictionary<string, string> Data { get; set; } = new Dictionary<string, string>();
+      public bool IsRead { get; set; }
     public DateTime CreatedAt { get; set; }
 }
+
+public sealed class NotificationSummaryResponse
+{
+    public int UnreadCount { get; set; }
+    public IReadOnlyDictionary<string, int> UnreadByCategory { get; set; } = new Dictionary<string, int>();
+}
+
+public sealed class NotificationPreferencesResponse
+{
+    public bool SocialEnabled { get; set; } = true;
+    public bool ChatEnabled { get; set; } = true;
+    public bool EventEnabled { get; set; } = true;
+      public bool ReservationEnabled { get; set; } = true;
+      public bool SystemEnabled { get; set; } = true;
+      public IReadOnlyCollection<string> MutedTypes { get; set; } = Array.Empty<string>();
+  }

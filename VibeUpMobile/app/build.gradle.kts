@@ -60,6 +60,7 @@ android {
     // PC LAN IP — api-host.properties veya VIBEUP_API_BASE_URL ile ayarlanir.
     buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
     buildConfigField("String", "MAPS_API_KEY", "\"$mapsApiKey\"")
+    manifestPlaceholders["MAPS_API_KEY"] = mapsApiKey
   }
 
   signingConfigs {
@@ -97,7 +98,15 @@ android {
     compose = true
     buildConfig = true
   }
-  testOptions { unitTests { isIncludeAndroidResources = true } }
+  testOptions {
+    unitTests {
+      isIncludeAndroidResources = true
+      all {
+        it.systemProperty("user.language", "en")
+        it.systemProperty("user.country", "US")
+      }
+    }
+  }
 }
 
 // Configure the Secrets Gradle Plugin to use .env and .env.example files
@@ -171,4 +180,5 @@ dependencies {
 
   // SignalR
   implementation(libs.signalr)
+  implementation(libs.livekit.android)
 }

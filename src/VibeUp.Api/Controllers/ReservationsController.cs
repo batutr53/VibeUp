@@ -23,7 +23,7 @@ public sealed class ReservationsController : BaseApiController
         => OkResponse((await _reservationService.GetMyReservationsAsync(page, pageSize, cancellationToken)).ToResponse(), "Liste getirildi");
 
     [HttpGet("{id:guid}")]
-    public async Task<ActionResult<ApiResponse<ReservationResponse>>> GetById(Guid id, CancellationToken cancellationToken)
+    public async Task<ActionResult<ApiResponse<ReservationDetailResponse>>> GetById(Guid id, CancellationToken cancellationToken)
         => OkResponse(await _reservationService.GetByIdAsync(id, cancellationToken), "Detay getirildi");
 
     [HttpPost]

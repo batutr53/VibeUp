@@ -5,6 +5,7 @@ using VibeUp.Application.Abstractions;
 using VibeUp.Contracts.Common;
 using VibeUp.Contracts.Requests;
 using VibeUp.Contracts.Responses;
+using VibeUp.Api.Uploads;
 
 namespace VibeUp.Api.Controllers;
 
@@ -79,39 +80,30 @@ public sealed class SocialController : BaseApiController
         => OkResponse(await _socialService.GetBlockedUsersAsync(cancellationToken), "Engellenen kullanicilar getirildi");
 
     [HttpGet("feed")]
-    public async Task<ActionResult<ApiResponse<PagedResponse<PostResponse>>>> Feed([FromQuery] int page = 1, [FromQuery] int pageSize = 20, [FromQuery] string scope = "network", CancellationToken cancellationToken = default)
-        => OkResponse((await _socialService.GetFeedAsync(page, pageSize, scope, cancellationToken)).ToResponse(), "Feed getirildi");
+    public async Task<ActionResult<ApiResponse<PagedResponse<PostResponse>>>> Feed([FromQuery] int page = 1, [FromQuery] int pageSize = 20, [FromQuery] string scope = "network", [FromQuery] string sort = "personalized", [FromQuery] string? category = null, [FromQuery] string? city = null, CancellationToken cancellationToken = default)
+        => OkResponse((await _socialService.GetFeedAsync(page, pageSize, scope, sort, category, city, cancellationToken)).ToResponse(), "Feed getirildi");
 
     [HttpPost("media")]
     [Consumes("multipart/form-data")]
     public async Task<ActionResult<ApiResponse<SocialMediaUploadResponse>>> UploadMedia([FromForm] SocialMediaUploadForm request, CancellationToken cancellationToken)
     {
         var file = request.File;
-        if (file.Length == 0)
+        var contentType = UploadValidation.NormalizeContentType(file.ContentType);
+        var isVideo = contentType.StartsWith("video/", StringComparison.Ordinal);
+        var maxBytes = isVideo ? 50L * 1024 * 1024 : 10L * 1024 * 1024;
+        var error = await UploadValidation.ValidateAsync(file, maxBytes, UploadValidation.SocialMediaContentTypes, cancellationToken);
+        if (error is not null)
         {
-            return BadRequest(ApiResponse<SocialMediaUploadResponse>.Fail("Dosya bos olamaz."));
-        }
-
-        var isImage = file.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase);
-        var isVideo = file.ContentType.StartsWith("video/", StringComparison.OrdinalIgnoreCase);
-        if (!isImage && !isVideo)
-        {
-            return BadRequest(ApiResponse<SocialMediaUploadResponse>.Fail("Sadece gorsel veya video yuklenebilir."));
-        }
-
-        var maxBytes = isVideo ? 50 * 1024 * 1024 : 10 * 1024 * 1024;
-        if (file.Length > maxBytes)
-        {
-            return BadRequest(ApiResponse<SocialMediaUploadResponse>.Fail(isVideo ? "Video boyutu 50 MB sinirini asamaz." : "Gorsel boyutu 10 MB sinirini asamaz."));
+            return BadRequest(ApiResponse<SocialMediaUploadResponse>.Fail(error));
         }
 
         await using var stream = file.OpenReadStream();
-        var url = await _fileStorageService.SaveAsync(stream, file.FileName, isVideo ? "social/videos" : "social/images", file.ContentType, cancellationToken);
+        var url = await _fileStorageService.SaveAsync(stream, file.FileName, isVideo ? "social/videos" : "social/images", contentType, cancellationToken);
         return OkResponse(new SocialMediaUploadResponse
         {
             Url = url ?? string.Empty,
             Type = isVideo ? "Video" : "Image",
-            ContentType = file.ContentType
+            ContentType = contentType
         }, "Medya yuklendi");
     }
 
@@ -138,6 +130,17 @@ public sealed class SocialController : BaseApiController
     public async Task<ActionResult<ApiResponse<PostResponse>>> CreatePost([FromBody] CreatePostRequest request, CancellationToken cancellationToken)
         => CreatedResponse(await _socialService.CreatePostAsync(request, cancellationToken), "Gonderi olusturuldu");
 
+    [HttpPut("posts/{postId:guid}")]
+    public async Task<ActionResult<ApiResponse<PostResponse>>> UpdatePost(Guid postId, [FromBody] UpdatePostRequest request, CancellationToken cancellationToken)
+        => OkResponse(await _socialService.UpdatePostAsync(postId, request, cancellationToken), "Gonderi guncellendi");
+
+    [HttpDelete("posts/{postId:guid}")]
+    public async Task<ActionResult<ApiResponse<object?>>> DeletePost(Guid postId, CancellationToken cancellationToken)
+    {
+        await _socialService.DeletePostAsync(postId, cancellationToken);
+        return OkResponse<object?>(null, "Gonderi silindi");
+    }
+
     [HttpPost("posts/{postId:guid}/like")]
     public async Task<ActionResult<ApiResponse<PostResponse>>> LikePost(Guid postId, CancellationToken cancellationToken)
         => OkResponse(await _socialService.LikePostAsync(postId, cancellationToken), "Gonderi begenildi");
@@ -149,6 +152,13 @@ public sealed class SocialController : BaseApiController
     [HttpPost("posts/{postId:guid}/comments")]
     public async Task<ActionResult<ApiResponse<PostCommentResponse>>> CommentPost(Guid postId, [FromBody] CreatePostCommentRequest request, CancellationToken cancellationToken)
         => OkResponse(await _socialService.CommentPostAsync(postId, request, cancellationToken), "Yorum eklendi");
+
+    [HttpDelete("posts/{postId:guid}/comments/{commentId:guid}")]
+    public async Task<ActionResult<ApiResponse<object?>>> DeletePostComment(Guid postId, Guid commentId, CancellationToken cancellationToken)
+    {
+        await _socialService.DeletePostCommentAsync(postId, commentId, cancellationToken);
+        return OkResponse<object?>(null, "Yorum silindi");
+    }
 
     [HttpPost("posts/{postId:guid}/save")]
     public async Task<ActionResult<ApiResponse<PostResponse>>> SavePost(Guid postId, CancellationToken cancellationToken)

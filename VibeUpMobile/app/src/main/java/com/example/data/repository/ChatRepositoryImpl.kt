@@ -322,6 +322,59 @@ class ChatRepositoryImpl(
         }
     }
 
+    override suspend fun getVoiceStatus(chatRoomId: String): NetworkResult<ChatVoiceStatus> {
+        return voiceCall(defaultError = "Sesli sohbet durumu alınamadı.") {
+            chatApi.getVoiceStatus(chatRoomId)
+        }
+    }
+
+    override suspend fun startVoiceSession(chatRoomId: String): NetworkResult<ChatVoiceStatus> {
+        return voiceCall(defaultError = "Sesli sohbet başlatılamadı.") {
+            chatApi.startVoiceSession(chatRoomId)
+        }
+    }
+
+    override suspend fun joinVoiceSession(chatRoomId: String, enableMic: Boolean): NetworkResult<ChatVoiceJoinResult> {
+        return try {
+            val response = chatApi.joinVoiceSession(chatRoomId, enableMic)
+            if (response.success && response.data != null) {
+                NetworkResult.Success(response.data.toDomain())
+            } else {
+                NetworkResult.Error(response.message ?: "Sesli sohbete katılınamadı.", response.errors ?: emptyList())
+            }
+        } catch (e: Exception) {
+            NetworkResult.Error(ApiCallHandler.parseException(e))
+        }
+    }
+
+    override suspend fun leaveVoiceSession(chatRoomId: String): NetworkResult<ChatVoiceStatus> {
+        return voiceCall(defaultError = "Sesli sohbetten ayrılınamadı.") {
+            chatApi.leaveVoiceSession(chatRoomId)
+        }
+    }
+
+    override suspend fun endVoiceSession(chatRoomId: String): NetworkResult<ChatVoiceStatus> {
+        return voiceCall(defaultError = "Sesli sohbet sonlandırılamadı.") {
+            chatApi.endVoiceSession(chatRoomId)
+        }
+    }
+
+    private suspend fun voiceCall(
+        defaultError: String,
+        call: suspend () -> ApiResponse<ChatVoiceStatusResponseDto>
+    ): NetworkResult<ChatVoiceStatus> {
+        return try {
+            val response = call()
+            if (response.success && response.data != null) {
+                NetworkResult.Success(response.data.toDomain())
+            } else {
+                NetworkResult.Error(response.message ?: defaultError, response.errors ?: emptyList())
+            }
+        } catch (e: Exception) {
+            NetworkResult.Error(ApiCallHandler.parseException(e))
+        }
+    }
+
     private suspend fun shareContent(defaultError: String, call: suspend () -> ApiResponse<ChatMessageDto>): NetworkResult<ChatMessage> {
         return try {
             val myId = getCurrentUserId()

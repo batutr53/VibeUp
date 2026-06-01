@@ -4,10 +4,14 @@ import android.util.Log
 import com.example.data.api.ApiConfig
 import com.example.data.api.ChatSignalRMessagePayloadDto
 import com.example.data.api.ChatReadSignalRPayloadDto
+import com.example.data.api.ChatOnlineUsersSignalRPayloadDto
 import com.example.data.api.MessageDeletedSignalRPayloadDto
 import com.example.data.api.PinnedMessageChangedSignalRPayloadDto
 import com.example.data.api.UserTypingSignalRPayloadDto
+import com.example.data.api.UserPresenceSignalRPayloadDto
+import com.example.data.api.VoiceSessionChangedSignalRPayloadDto
 import com.example.domain.model.ChatMessage
+import com.example.domain.model.ChatVoiceStatus
 import com.example.data.mapper.toDomain
 import com.microsoft.signalr.HubConnection
 import com.microsoft.signalr.HubConnectionBuilder
@@ -25,6 +29,9 @@ data class MessageDeletedEvent(val chatRoomId: String, val messageId: String)
 data class TypingEvent(val chatRoomId: String, val userId: String, val fullName: String, val isTyping: Boolean)
 data class PinnedMessageChangedEvent(val chatRoomId: String, val message: ChatMessage?)
 data class ChatReadEvent(val chatRoomId: String, val userId: String, val lastReadMessageId: String)
+data class VoiceSessionChangedEvent(val chatRoomId: String, val status: ChatVoiceStatus)
+data class OnlineUsersEvent(val chatRoomId: String, val userIds: Set<String>)
+data class PresenceEvent(val chatRoomId: String, val userId: String, val isOnline: Boolean)
 
 class SignalRChatClient(
     private val hubUrl: String = ApiConfig.CHAT_HUB_URL
@@ -40,6 +47,9 @@ class SignalRChatClient(
     private val _chatRead = MutableSharedFlow<ChatReadEvent>(extraBufferCapacity = 10)
     private val _typingEvents = MutableSharedFlow<TypingEvent>(extraBufferCapacity = 20)
     private val _pinnedMessageChanged = MutableSharedFlow<PinnedMessageChangedEvent>(extraBufferCapacity = 10)
+    private val _voiceSessionChanged = MutableSharedFlow<VoiceSessionChangedEvent>(extraBufferCapacity = 10)
+    private val _onlineUsers = MutableSharedFlow<OnlineUsersEvent>(extraBufferCapacity = 10)
+    private val _presenceEvents = MutableSharedFlow<PresenceEvent>(extraBufferCapacity = 20)
 
     fun observeMessages(): Flow<ChatMessage> = _messages.asSharedFlow()
     fun observeUpdatedMessages(): Flow<ChatMessage> = _updatedMessages.asSharedFlow()
@@ -47,6 +57,9 @@ class SignalRChatClient(
     fun observeChatRead(): Flow<ChatReadEvent> = _chatRead.asSharedFlow()
     fun observeTyping(): Flow<TypingEvent> = _typingEvents.asSharedFlow()
     fun observePinnedMessageChanged(): Flow<PinnedMessageChangedEvent> = _pinnedMessageChanged.asSharedFlow()
+    fun observeVoiceSessionChanged(): Flow<VoiceSessionChangedEvent> = _voiceSessionChanged.asSharedFlow()
+    fun observeOnlineUsers(): Flow<OnlineUsersEvent> = _onlineUsers.asSharedFlow()
+    fun observePresence(): Flow<PresenceEvent> = _presenceEvents.asSharedFlow()
 
     fun connect(accessToken: String, userId: String, chatRoomId: String) {
         val existingConnection = hubConnection
@@ -125,6 +138,17 @@ class SignalRChatClient(
                 }
             }, PinnedMessageChangedSignalRPayloadDto::class.java)
 
+            hubConnection?.on("VoiceSessionChanged", { payload ->
+                scope.launch {
+                    _voiceSessionChanged.emit(
+                        VoiceSessionChangedEvent(
+                            chatRoomId = payload.chatRoomId,
+                            status = payload.status.toDomain()
+                        )
+                    )
+                }
+            }, VoiceSessionChangedSignalRPayloadDto::class.java)
+
             hubConnection?.on("UserTyping", { payload ->
                 scope.launch {
                     _typingEvents.emit(TypingEvent(payload.chatRoomId, payload.userId, payload.fullName, isTyping = true))
@@ -136,6 +160,18 @@ class SignalRChatClient(
                     _typingEvents.emit(TypingEvent(payload.chatRoomId, payload.userId, payload.fullName, isTyping = false))
                 }
             }, UserTypingSignalRPayloadDto::class.java)
+
+            hubConnection?.on("OnlineUsers", { payload ->
+                scope.launch {
+                    _onlineUsers.emit(OnlineUsersEvent(payload.chatRoomId, payload.userIds.toSet()))
+                }
+            }, ChatOnlineUsersSignalRPayloadDto::class.java)
+
+            hubConnection?.on("UserPresenceChanged", { payload ->
+                scope.launch {
+                    _presenceEvents.emit(PresenceEvent(payload.chatRoomId, payload.userId, payload.isOnline))
+                }
+            }, UserPresenceSignalRPayloadDto::class.java)
 
             hubConnection?.onClosed { error ->
                 if (error != null) {

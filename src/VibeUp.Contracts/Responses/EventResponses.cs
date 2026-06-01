@@ -35,6 +35,7 @@ public sealed class EventListItemResponse
     public bool IsBoosted { get; set; }
     public DateTime? BoostEndsAt { get; set; }
     public MotorRideDetailResponse? MotorRideDetails { get; set; }
+    public FootActivityDetailResponse? FootActivityDetails { get; set; }
 }
 
 public sealed class EventDetailResponse
@@ -60,6 +61,7 @@ public sealed class EventDetailResponse
     public string Status { get; set; } = string.Empty;
     public SportDetailsResponse? SportDetails { get; set; }
     public MotorRideDetailResponse? MotorRideDetails { get; set; }
+    public FootActivityDetailResponse? FootActivityDetails { get; set; }
     public IReadOnlyCollection<EventParticipantResponse> Participants { get; set; } = Array.Empty<EventParticipantResponse>();
     public int WaitlistCount { get; set; }
     public bool IsInWaitlistByCurrentUser { get; set; }
@@ -92,4 +94,14 @@ public sealed class EventParticipantResponse
     public DateTime JoinedAt { get; set; }
     public DateTime? CheckedInAt { get; set; }
     public bool IsCheckedIn { get; set; }
+}
+
+public sealed class RouteEventAccessResponse
+{
+    public bool CanCreateMapRoute { get; set; }
+    public bool HasPremiumAccess { get; set; }
+    public bool IsClubOwner { get; set; }
+    public bool IsClubMember { get; set; }
+    public string AccessSource { get; set; } = "none";
+    public PaywallResponse? Paywall { get; set; }
 }

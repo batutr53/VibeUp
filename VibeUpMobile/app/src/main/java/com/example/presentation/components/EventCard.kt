@@ -15,6 +15,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.presentation.components.AppCardTitle
 import com.example.domain.model.Event
 
 @Composable
@@ -23,23 +24,22 @@ fun EventCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isDark = androidx.compose.foundation.isSystemInDarkTheme()
-    val borderColor = if (isDark) MaterialTheme.colorScheme.outlineVariant else Color(0xFFDDE2EA)
+    val borderColor = MaterialTheme.colorScheme.outlineVariant
     OutlinedCard(
         onClick = onClick,
-        shape = RoundedCornerShape(24.dp),
+        shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.outlinedCardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
         border = BorderStroke(1.dp, borderColor),
         modifier = modifier
             .width(260.dp)
-            .height(180.dp)
+            .height(168.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(16.dp),
+                .padding(12.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Column {
@@ -53,36 +53,22 @@ fun EventCard(
                     Surface(
                         color = catBg,
                         contentColor = catOn,
-                        shape = RoundedCornerShape(100.dp)
+                        shape = RoundedCornerShape(8.dp)
                     ) {
                         Text(
                             text = event.category.uppercase(),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 10.sp
-                            ),
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                         )
                     }
                     Text(
                         text = if (event.pricePerPerson == 0.0) "Ücretsiz" else "${event.pricePerPerson.toInt()} ₺",
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
                 Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = event.title,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        lineHeight = 20.sp
-                    ),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+                AppCardTitle(text = event.title)
             }
 
             Column {

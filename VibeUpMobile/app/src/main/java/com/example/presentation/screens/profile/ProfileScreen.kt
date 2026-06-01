@@ -97,6 +97,9 @@ import com.example.domain.model.ProfileCompletionInfo
 import com.example.domain.model.SocialPost
 import com.example.domain.model.User
 import com.example.domain.model.VenueOwnerDashboard
+import com.example.presentation.components.AppScreenTitle
+import com.example.presentation.components.AppSectionTitle
+import com.example.presentation.components.AppCardTitle
 import com.example.presentation.components.AppAdaptiveFieldRow
 import com.example.presentation.components.AppBirthDateField
 import com.example.presentation.components.AppProvinceDistrictSelectRow
@@ -132,6 +135,8 @@ fun ProfileScreen(
     onOpenBadges: () -> Unit = {},
     onOpenPremium: () -> Unit = {},
     onOpenProfileEdit: () -> Unit = {},
+    onOpenReservationDetail: (String) -> Unit = {},
+    onOpenConnections: (String, String) -> Unit = { _, _ -> },
     onStoryClick: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -143,6 +148,7 @@ fun ProfileScreen(
     val invitations by viewModel.eventInvitations.collectAsState()
     val dashboard by viewModel.venueOwnerDashboard.collectAsState()
     val notificationsEnabled by viewModel.notificationsEnabled.collectAsState()
+    val notificationSummary by viewModel.notificationSummary.collectAsState()
     val gamificationSummary by viewModel.gamificationSummary.collectAsState()
     val profileFeedback by viewModel.profileFeedback.collectAsState()
     var isRefreshing by remember { mutableStateOf(false) }
@@ -303,17 +309,14 @@ fun ProfileScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         ProfileStat(title = "Gönderi", value = user.postCount.toString())
-                        ProfileStat(title = "Takipçi", value = user.followerCount.toString())
-                        ProfileStat(title = "Takip", value = user.followingCount.toString())
+                        ProfileStat(title = "Takipçi", value = user.followerCount.toString(), onClick = { onOpenConnections(user.id, "followers") })
+                        ProfileStat(title = "Takip", value = user.followingCount.toString(), onClick = { onOpenConnections(user.id, "following") })
                     }
                 }
                 Spacer(modifier = Modifier.height(14.dp))
-                Text(
+                AppScreenTitle(
                     text = user.fullName,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    maxLines = 1
                 )
                 Text(
                     text = "${user.email} • ${profileVisibilityLabel(user.profileVisibility)}",
@@ -391,7 +394,7 @@ fun ProfileScreen(
         ) {
             Button(
                 onClick = onCreatePost,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(8.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary
@@ -406,7 +409,7 @@ fun ProfileScreen(
             }
             FilledTonalButton(
                 onClick = onCreateStory,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(8.dp),
                 colors = ButtonDefaults.filledTonalButtonColors(
                     containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                     contentColor = MaterialTheme.colorScheme.onTertiaryContainer
@@ -461,7 +464,7 @@ fun ProfileScreen(
             Spacer(modifier = Modifier.height(24.dp))
             SectionTitle("Mekan Sahibi Paneli")
             Card(
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(8.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.42f)
                 ),
@@ -492,7 +495,7 @@ fun ProfileScreen(
                     Spacer(modifier = Modifier.height(14.dp))
                     Button(
                         onClick = onOpenVenueOwnerDashboard,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(50.dp)
@@ -510,7 +513,7 @@ fun ProfileScreen(
         if (user.role == "Admin") {
             Spacer(modifier = Modifier.height(12.dp))
             Card(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(8.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -542,8 +545,8 @@ fun ProfileScreen(
                 reservations.take(6).forEach { res ->
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.05f)),
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.fillMaxWidth().clickable { onOpenReservationDetail(res.id) }
                     ) {
                         Row(
                             modifier = Modifier.padding(14.dp),
@@ -575,7 +578,7 @@ fun ProfileScreen(
         SectionTitle("Hesap Ayarları")
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(8.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp)
@@ -590,7 +593,7 @@ fun ProfileScreen(
                 HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
                 SettingsActionRow(
                     icon = Icons.Default.Notifications,
-                    title = "Bildirim Merkezi",
+                    title = if (notificationSummary.unreadCount > 0) "Bildirim Merkezi (${notificationSummary.unreadCount})" else "Bildirim Merkezi",
                     onClick = onOpenNotifications
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
@@ -646,7 +649,7 @@ fun ProfileScreen(
                 containerColor = MaterialTheme.colorScheme.errorContainer,
                 contentColor = MaterialTheme.colorScheme.error
             ),
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(8.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp)
@@ -676,7 +679,7 @@ private fun ProfileCompletionCard(user: User, completion: ProfileCompletionInfo?
     val progress = percent / 100f
     ElevatedCard(
         onClick = onClick,
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
         modifier = Modifier
             .fillMaxWidth()
@@ -707,7 +710,7 @@ private fun ProfileCompletionCard(user: User, completion: ProfileCompletionInfo?
                     .clip(RoundedCornerShape(100.dp))
             )
             Spacer(Modifier.height(12.dp))
-            FilledTonalButton(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+            FilledTonalButton(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp)) {
                 Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("Eksikleri tamamla")
@@ -904,7 +907,7 @@ private fun ProfileCompletionSheet(
                     },
                     modifier = Modifier.weight(1f),
                     enabled = !saving,
-                    shape = RoundedCornerShape(14.dp)
+                    shape = RoundedCornerShape(8.dp)
                 ) {
                     if (saving) {
                         androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
@@ -927,16 +930,16 @@ private fun ProfileIconAction(
         onClick = onClick,
         modifier = Modifier
             .size(44.dp)
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f), RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.92f), RoundedCornerShape(8.dp))
     ) {
         Icon(icon, contentDescription = contentDescription, tint = MaterialTheme.colorScheme.primary)
     }
 }
 
 @Composable
-private fun ProfileStat(title: String, value: String) {
+private fun ProfileStat(title: String, value: String, onClick: (() -> Unit)? = null) {
     val compact = isCompactWidth()
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)) {
         Text(
             text = value,
             style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
@@ -957,7 +960,7 @@ private fun ProfileStat(title: String, value: String) {
 @Composable
 private fun PremiumProfileCard(onOpenPremium: () -> Unit) {
     Card(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f)),
         modifier = Modifier.fillMaxWidth(),
         onClick = onOpenPremium
@@ -994,7 +997,7 @@ private fun GamificationProfileCard(
     onOpenBadges: () -> Unit
 ) {
     Card(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.38f)),
         modifier = Modifier.fillMaxWidth(),
         onClick = onOpenBadges
@@ -1077,7 +1080,7 @@ private fun ProfileTabBar(
             val isSelected = selected == label
             Surface(
                 onClick = { onSelected(label) },
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(8.dp),
                 color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
                 contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                 tonalElevation = if (isSelected) 2.dp else 0.dp,
@@ -1165,7 +1168,7 @@ private fun ProfilePostsSection(
 @Composable
 private fun ProfilePostMetric(title: String, value: String, modifier: Modifier) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(8.dp),
         color = MaterialTheme.colorScheme.surface,
         modifier = modifier
     ) {
@@ -1179,7 +1182,7 @@ private fun ProfilePostMetric(title: String, value: String, modifier: Modifier) 
 @Composable
 private fun ProfilePostPreviewCard(post: SocialPost) {
     Card(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -1228,14 +1231,14 @@ private fun ProfilePostPreviewCard(post: SocialPost) {
 @Composable
 private fun ProfileLoadingCard(text: String) {
     Card(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 24.dp)
     ) {
         Row(
-            modifier = Modifier.padding(20.dp),
+            modifier = Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
@@ -1254,14 +1257,14 @@ private fun ProfileEmptyFeatureCard(
     onAction: () -> Unit
 ) {
     Card(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 24.dp)
     ) {
         Column(
-            modifier = Modifier.padding(20.dp),
+            modifier = Modifier.padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Box(
@@ -1273,7 +1276,7 @@ private fun ProfileEmptyFeatureCard(
                 Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             }
             Spacer(modifier = Modifier.height(12.dp))
-            Text(title, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleMedium)
+            AppSectionTitle(text = title)
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 description,
@@ -1282,7 +1285,7 @@ private fun ProfileEmptyFeatureCard(
                 lineHeight = 18.sp
             )
             Spacer(modifier = Modifier.height(14.dp))
-            Button(onClick = onAction, shape = RoundedCornerShape(14.dp), modifier = Modifier.height(44.dp)) {
+            Button(onClick = onAction, shape = RoundedCornerShape(8.dp), modifier = Modifier.height(44.dp)) {
                 Text(actionText, fontWeight = FontWeight.Bold)
             }
         }
@@ -1292,14 +1295,14 @@ private fun ProfileEmptyFeatureCard(
 @Composable
 private fun ProfileEventSummaryCard(user: User, joinedEvents: List<Event>, createdEvents: List<Event>) {
     Card(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 24.dp)
     ) {
         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Etkinlik görünürlüğü", fontWeight = FontWeight.ExtraBold)
+            AppSectionTitle(text = "Etkinlik görünürlüğü")
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 MetricCard("Katılım", user.joinedEventCount.toString(), MaterialTheme.colorScheme.secondary, Modifier.weight(1f))
                 MetricCard("Oluşturdu", user.createdEventCount.toString(), MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
@@ -1312,13 +1315,13 @@ private fun ProfileEventSummaryCard(user: User, joinedEvents: List<Event>, creat
                 append(if (user.showActiveEvents) "Aktif açık" else "Aktif gizli")
             })
             if (createdEvents.isNotEmpty()) {
-                Text("Oluşturdukların", fontWeight = FontWeight.ExtraBold)
+                AppSectionTitle(text = "Oluşturdukların")
                 createdEvents.take(4).forEach { event ->
                     ProfileEventRow(event = event)
                 }
             }
             if (joinedEvents.isNotEmpty()) {
-                Text("Katıldıkların", fontWeight = FontWeight.ExtraBold)
+                AppSectionTitle(text = "Katıldıkların")
                 joinedEvents.take(4).forEach { event ->
                     ProfileEventRow(event = event)
                 }
@@ -1366,7 +1369,7 @@ private fun ProfileClubsSection(clubs: List<Club>, onCreateStory: () -> Unit) {
     ) {
         clubs.forEach { club ->
             Card(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(8.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -1382,7 +1385,7 @@ private fun ProfileClubsSection(clubs: List<Club>, onCreateStory: () -> Unit) {
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(club.name, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        AppCardTitle(text = club.name, maxLines = 1)
                         Text(club.description.ifBlank { club.visibility }, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("${club.followerCount} takipçi • ${club.memberCount} üye", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                     }
@@ -1395,14 +1398,14 @@ private fun ProfileClubsSection(clubs: List<Club>, onCreateStory: () -> Unit) {
 @Composable
 private fun ProfileAboutCard(user: User, onOpenPrivacySettings: () -> Unit) {
     Card(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 24.dp)
     ) {
         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Hakkında", fontWeight = FontWeight.ExtraBold)
+            AppSectionTitle(text = "Hakkında")
             Text(
                 user.bio.ifBlank { "Bio eklenmemiş. Profilini daha canlı göstermek için kısa bir açıklama ekleyebilirsin." },
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1414,7 +1417,7 @@ private fun ProfileAboutCard(user: User, onOpenPrivacySettings: () -> Unit) {
             PrivacyInfoRow(Icons.Default.Notifications, "Mesaj izni", messagePermissionLabel(user.messagePermission))
             Button(
                 onClick = onOpenPrivacySettings,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(46.dp)
@@ -1459,7 +1462,7 @@ private fun messagePermissionLabel(value: String): String = when (value.lowercas
 private fun MetricCard(title: String, value: String, accent: Color, modifier: Modifier = Modifier) {
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(8.dp),
         modifier = modifier
     ) {
         Column(
@@ -1492,7 +1495,7 @@ private fun InvitationCard(
 ) {
     ElevatedCard(
         colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(8.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -1531,13 +1534,13 @@ private fun InvitationCard(
             if (invitation.status.equals("Pending", ignoreCase = true)) {
                 Spacer(modifier = Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(onClick = onAccept, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp)) {
+                    Button(onClick = onAccept, modifier = Modifier.weight(1f), shape = RoundedCornerShape(8.dp)) {
                         Text("Katıl")
                     }
                     Button(
                         onClick = onDecline,
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(8.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.errorContainer,
                             contentColor = MaterialTheme.colorScheme.error
@@ -1568,7 +1571,7 @@ private fun VenueOwnerDashboardSection(dashboard: VenueOwnerDashboard) {
 
         dashboard.venues.take(3).forEach { venue ->
             Card(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(8.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
                 Row(
@@ -1611,7 +1614,7 @@ private fun VenueOwnerDashboardSection(dashboard: VenueOwnerDashboard) {
             )
             dashboard.recentReservations.take(4).forEach { reservation ->
                 Card(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(8.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
                     Row(

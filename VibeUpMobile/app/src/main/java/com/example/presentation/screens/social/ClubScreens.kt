@@ -78,10 +78,12 @@ import kotlinx.coroutines.launch
 fun ClubsScreen(
     viewModel: AppViewModel,
     onBackClick: () -> Unit,
-    onClubClick: (String) -> Unit
+    onClubClick: (String) -> Unit,
+    onOpenPremium: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val clubs by viewModel.clubs.collectAsState()
+    val lastPaywall by viewModel.lastPaywall.collectAsState()
     var showCreate by remember { mutableStateOf(false) }
     var isRefreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -109,14 +111,14 @@ fun ClubsScreen(
                                 isRefreshing = false
                             }
                         },
-                        modifier = Modifier.background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(14.dp))
+                        modifier = Modifier.background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))
                     ) {
                         Icon(Icons.Default.Refresh, contentDescription = "Yenile", tint = MaterialTheme.colorScheme.primary)
                     }
                     Spacer(Modifier.size(8.dp))
                     IconButton(
                         onClick = { showCreate = !showCreate },
-                        modifier = Modifier.background(MaterialTheme.colorScheme.primary, RoundedCornerShape(14.dp))
+                        modifier = Modifier.background(MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp))
                     ) {
                         Icon(Icons.Default.Add, contentDescription = "Kulüp oluştur", tint = MaterialTheme.colorScheme.onPrimary)
                     }
@@ -155,7 +157,12 @@ fun ClubsScreen(
                                         Toast.makeText(context, "Kulüp oluşturuldu.", Toast.LENGTH_SHORT).show()
                                     },
                                     onFailure = {
-                                        Toast.makeText(context, it.message ?: "Kulüp oluşturulamadı.", Toast.LENGTH_SHORT).show()
+                                        if (lastPaywall != null) {
+                                            Toast.makeText(context, "Kulup olusturmak icin Premium gerekli.", Toast.LENGTH_SHORT).show()
+                                            onOpenPremium()
+                                        } else {
+                                            Toast.makeText(context, it.message ?: "Kulup olusturulamadi.", Toast.LENGTH_SHORT).show()
+                                        }
                                     }
                                 )
                             }
@@ -165,7 +172,7 @@ fun ClubsScreen(
             }
             if (clubs.isEmpty()) {
                 item {
-                    Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                         Text("Henüz kulüp yok. İlk kulübü oluştur.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -264,7 +271,7 @@ fun ClubProfileScreen(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
-                Column(Modifier.align(Alignment.BottomStart).padding(20.dp)) {
+                Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
                     AsyncImage(
                         model = club.avatarUrl,
                         contentDescription = club.name,
@@ -277,7 +284,7 @@ fun ClubProfileScreen(
                 }
             }
 
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(club.description.ifBlank { "Kulüp açıklaması henüz eklenmemiş." })
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
@@ -287,7 +294,7 @@ fun ClubProfileScreen(
                             }
                         },
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(8.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = if (club.isFollowedByCurrentUser) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.primary,
                             contentColor = if (club.isFollowedByCurrentUser) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onPrimary
@@ -317,7 +324,7 @@ fun ClubProfileScreen(
                         },
                         enabled = !club.isMember && !club.hasPendingJoinRequest,
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(8.dp),
                         colors = ButtonDefaults.filledTonalButtonColors(
                             containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                             contentColor = MaterialTheme.colorScheme.onTertiaryContainer
@@ -339,7 +346,7 @@ fun ClubProfileScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp),
-                        shape = RoundedCornerShape(14.dp)
+                        shape = RoundedCornerShape(8.dp)
                     ) {
                         Icon(Icons.Default.Chat, contentDescription = null)
                         Spacer(Modifier.size(8.dp))
@@ -350,7 +357,7 @@ fun ClubProfileScreen(
                     OutlinedButton(
                         onClick = onOpenPremium,
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp)
+                        shape = RoundedCornerShape(8.dp)
                     ) {
                         Icon(Icons.Default.Star, contentDescription = null)
                         Spacer(Modifier.size(8.dp))
@@ -449,7 +456,7 @@ private fun CreateClubCard(onCreate: (String, String, String) -> Unit) {
     var name by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var isPrivate by remember { mutableStateOf(false) }
-    Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+    Card(shape = RoundedCornerShape(8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Yeni kulüp", fontWeight = FontWeight.ExtraBold)
             OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Ad") }, modifier = Modifier.fillMaxWidth())
@@ -476,7 +483,7 @@ private fun CreateClubCard(onCreate: (String, String, String) -> Unit) {
             }
             Button(
                 onClick = { if (name.isNotBlank()) onCreate(name.trim(), description.trim(), if (isPrivate) "Private" else "Public") },
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
@@ -527,7 +534,7 @@ private fun JoinClubRequestDialog(
 @Composable
 private fun ClubListCard(club: Club, onClick: () -> Unit) {
     Card(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         modifier = Modifier.fillMaxWidth().clickable { onClick() }
     ) {
@@ -564,7 +571,7 @@ private fun ClubProToolsCard(
     val canAlbum = clubEntitlementEnabled(premiumSummary, "club.album")
 
     Card(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -600,7 +607,7 @@ private fun ClubProToolsCard(
                 onClick = if (canBulkAnnouncement) onSendAnnouncement else onOpenPremium,
                 enabled = (canBulkAnnouncement && chatRoomId != null && announcementText.isNotBlank() && !isSendingAnnouncement) || !canBulkAnnouncement,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp)
+                shape = RoundedCornerShape(8.dp)
             ) {
                 Icon(if (canBulkAnnouncement) Icons.Default.Chat else Icons.Default.Star, contentDescription = null)
                 Spacer(Modifier.size(8.dp))
@@ -646,7 +653,7 @@ private fun ClubManagementCard(
     onApprove: (ClubJoinRequest) -> Unit,
     onReject: (ClubJoinRequest) -> Unit
 ) {
-    Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))) {
+    Card(shape = RoundedCornerShape(8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Üyelik yönetimi", fontWeight = FontWeight.ExtraBold)
             if (pendingRequests.isEmpty()) {
@@ -682,7 +689,7 @@ private fun ClubManagementCard(
 
 @Composable
 private fun ClubMembersCard(members: List<ClubMember>, memberCount: Int) {
-    Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+    Card(shape = RoundedCornerShape(8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Üyeler ($memberCount)", fontWeight = FontWeight.ExtraBold)
             if (members.isEmpty()) {

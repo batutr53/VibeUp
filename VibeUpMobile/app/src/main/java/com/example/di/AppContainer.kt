@@ -161,6 +161,10 @@ class AppContainer(private val context: Context) {
         com.example.data.signalr.SignalRChatClient(ApiConfig.CHAT_HUB_URL)
     }
 
+    val motorVoiceChatManager: com.example.presentation.screens.chat.MotorVoiceChatManager by lazy {
+        com.example.presentation.screens.chat.MotorVoiceChatManager(context.applicationContext)
+    }
+
     val chatRepository: com.example.data.repository.ChatRepositoryImpl by lazy {
         com.example.data.repository.ChatRepositoryImpl(
             chatApi = chatApi,

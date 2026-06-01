@@ -4,6 +4,7 @@ using VibeUp.Contracts.Requests;
 using VibeUp.Contracts.Responses;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using VibeUp.Api.Uploads;
 
 namespace VibeUp.Api.Controllers;
 
@@ -39,6 +40,11 @@ public sealed class VenuesController : BaseApiController
     [HttpPost("{id:guid}/ownership-proof")]
     public async Task<ActionResult<ApiResponse<VenueDetailResponse>>> UploadOwnershipProof(Guid id, IFormFile file, CancellationToken cancellationToken)
     {
+        var error = await UploadValidation.ValidateAsync(file, 10 * 1024 * 1024, UploadValidation.OwnershipProofContentTypes, cancellationToken);
+        if (error is not null)
+        {
+            return BadRequest(ApiResponse<VenueDetailResponse>.Fail(error));
+        }
         await using var stream = file.OpenReadStream();
         return OkResponse(await _venueService.UploadOwnershipProofAsync(id, stream, file.FileName, file.ContentType, cancellationToken), "Mekan sahiplik kaniti yuklendi");
     }

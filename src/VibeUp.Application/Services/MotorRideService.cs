@@ -150,7 +150,7 @@ public sealed class MotorRideService : ServiceBase, IMotorRideService
 
         ValidateJoinProfile(evt.MotorRideDetail, request);
 
-        var participant = await _participants.Query().FirstOrDefaultAsync(x => x.EventId == eventId && x.UserId == userId && x.Status != EventParticipantStatus.Cancelled, cancellationToken);
+        var participant = await GetOrCreateOrganizerParticipantAsync(evt, userId, cancellationToken);
         if (participant is null)
         {
             throw new BusinessException("Once etkinlige katilmaniz gerekiyor.");
@@ -183,6 +183,27 @@ public sealed class MotorRideService : ServiceBase, IMotorRideService
 
         var user = await _users.GetByIdAsync(userId, cancellationToken) ?? throw new NotFoundException("Kullanici bulunamadi.");
         return MapProfile(profile, participant, user);
+    }
+
+    private async Task<EventParticipant?> GetOrCreateOrganizerParticipantAsync(Event evt, Guid userId, CancellationToken cancellationToken)
+    {
+        var participant = await _participants.Query()
+            .FirstOrDefaultAsync(x => x.EventId == evt.Id && x.UserId == userId && x.Status != EventParticipantStatus.Cancelled, cancellationToken);
+        if (participant is not null || evt.OrganizerUserId != userId)
+        {
+            return participant;
+        }
+
+        participant = new EventParticipant
+        {
+            EventId = evt.Id,
+            UserId = userId,
+            Status = EventParticipantStatus.Approved,
+            JoinedAt = _dateTimeProvider.UtcNow,
+            ApprovedAt = _dateTimeProvider.UtcNow
+        };
+        await _participants.AddAsync(participant, cancellationToken);
+        return participant;
     }
 
     public async Task StartBriefingAsync(Guid eventId, CancellationToken cancellationToken = default)

@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -322,6 +323,7 @@ fun NormalMessageBubble(
     }
 
     var showDeleteMenu by remember { mutableStateOf(false) }
+    val uriHandler = LocalUriHandler.current
 
     Row(
         modifier = modifier
@@ -409,6 +411,20 @@ fun NormalMessageBubble(
                         query = searchQuery,
                         color = textColor
                     )
+                    extractFirstUrl(message.text)?.let { url ->
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Surface(
+                            onClick = { uriHandler.openUri(url) },
+                            shape = RoundedCornerShape(8.dp),
+                            color = textColor.copy(alpha = 0.08f)
+                        ) {
+                            Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.Link, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(url, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
                     SharedContentCard(message = message, textColor = textColor)
                     if (!message.attachmentUrl.isNullOrBlank() && message.type.lowercase() == "image") {
                         Spacer(modifier = Modifier.height(8.dp))
@@ -419,9 +435,24 @@ fun NormalMessageBubble(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(180.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(RoundedCornerShape(8.dp))
                                 .clickable { onAttachmentClick(message.attachmentUrl) }
                         )
+                    }
+                    if (!message.attachmentUrl.isNullOrBlank() && message.type.lowercase() == "file") {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Surface(
+                            onClick = { onAttachmentClick(message.attachmentUrl) },
+                            shape = RoundedCornerShape(8.dp),
+                            color = textColor.copy(alpha = 0.08f)
+                        ) {
+                            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.AttachFile, contentDescription = null)
+                                Spacer(Modifier.width(8.dp))
+                                Text(message.text, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Icon(Icons.Default.OpenInNew, contentDescription = "Dosyayı aç")
+                            }
+                        }
                     }
                 }
 
@@ -438,8 +469,8 @@ fun NormalMessageBubble(
                             if (message.isEdited) {
                                 append(" • düzenlendi")
                             }
-                            if (message.isMine && message.isSeenByOthers) {
-                                append(" • görüldü")
+                            if (message.isMine) {
+                                append(if (message.isSeenByOthers) " • görüldü" else " • teslim edildi")
                             }
                         },
                         style = MaterialTheme.typography.labelSmall,
@@ -518,7 +549,7 @@ private fun SharedContentCard(message: ChatMessage, textColor: Color) {
     when (message.type.lowercase()) {
         "postshare" -> {
             Spacer(modifier = Modifier.height(8.dp))
-            Surface(shape = RoundedCornerShape(14.dp), color = textColor.copy(alpha = 0.08f), modifier = Modifier.fillMaxWidth()) {
+            Surface(shape = RoundedCornerShape(8.dp), color = textColor.copy(alpha = 0.08f), modifier = Modifier.fillMaxWidth()) {
                 Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (!message.sharedPostMediaUrl.isNullOrBlank()) {
                         AsyncImage(
@@ -541,7 +572,7 @@ private fun SharedContentCard(message: ChatMessage, textColor: Color) {
         }
         "eventshare" -> {
             Spacer(modifier = Modifier.height(8.dp))
-            Surface(shape = RoundedCornerShape(14.dp), color = textColor.copy(alpha = 0.08f), modifier = Modifier.fillMaxWidth()) {
+            Surface(shape = RoundedCornerShape(8.dp), color = textColor.copy(alpha = 0.08f), modifier = Modifier.fillMaxWidth()) {
                 Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Event, contentDescription = null, tint = textColor.copy(alpha = 0.82f))
                     Spacer(modifier = Modifier.width(10.dp))
@@ -555,7 +586,7 @@ private fun SharedContentCard(message: ChatMessage, textColor: Color) {
         }
         "storyreply" -> {
             Spacer(modifier = Modifier.height(8.dp))
-            Surface(shape = RoundedCornerShape(14.dp), color = textColor.copy(alpha = 0.08f), modifier = Modifier.fillMaxWidth()) {
+            Surface(shape = RoundedCornerShape(8.dp), color = textColor.copy(alpha = 0.08f), modifier = Modifier.fillMaxWidth()) {
                 Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (!message.sharedStoryMediaUrl.isNullOrBlank()) {
                         AsyncImage(
@@ -619,7 +650,7 @@ fun AnnouncementMessageCard(
             containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f),
             contentColor = MaterialTheme.colorScheme.primary
         ),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(8.dp),
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 24.dp, vertical = 10.dp)
@@ -792,7 +823,7 @@ fun ChatInputBar(
                     unfocusedIndicatorColor = Color.Transparent,
                     disabledIndicatorColor = Color.Transparent
                 ),
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(8.dp),
                 trailingIcon = {
                     if (showCounter) {
                         Text(
@@ -870,7 +901,7 @@ fun PendingUploadsSection(
         uploads.forEach { upload ->
             val context = LocalContext.current
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(8.dp),
                 color = if (upload.isFailed) {
                     MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f)
                 } else {
@@ -971,7 +1002,7 @@ fun PinnedMessageBanner(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(8.dp),
         color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
         onClick = onClick
     ) {
@@ -1063,7 +1094,7 @@ fun SearchResultsSummaryCard(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(8.dp),
         color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.4f)
     ) {
         Row(
@@ -1142,6 +1173,9 @@ private fun HighlightedMessageText(
         modifier = modifier
     )
 }
+
+private fun extractFirstUrl(text: String): String? =
+    Regex("""https?://[^\s]+""", RegexOption.IGNORE_CASE).find(text)?.value
 
 // 9. Floating Typing Indicator
 @Composable

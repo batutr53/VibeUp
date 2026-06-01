@@ -133,7 +133,7 @@ fun VenuesScreen(
                         }
                     }
                 },
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(8.dp),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -151,7 +151,7 @@ fun VenuesScreen(
                     selected = isSelected,
                     onClick = { selectedTypeFilter = filter },
                     label = { Text(filter) },
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(8.dp),
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = MaterialTheme.colorScheme.primary,
                         selectedLabelColor = Color.White
@@ -172,7 +172,7 @@ fun VenuesScreen(
                     selected = isSelected,
                     onClick = { sortOrder = sort },
                     label = { Text(sort) },
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(8.dp),
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = MaterialTheme.colorScheme.secondary,
                         selectedLabelColor = Color.White

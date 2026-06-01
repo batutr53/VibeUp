@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.BuildConfig
+import com.example.presentation.components.AppScreenTitle
 import com.example.presentation.components.LoadingState
 import com.example.presentation.components.AppAdaptiveFieldRow
 import com.example.presentation.components.appFormWidth
@@ -52,6 +53,7 @@ import com.example.presentation.viewmodel.AuthUiState
 import com.example.ui.theme.isCompactWidth
 import com.example.ui.theme.responsiveScreenPadding
 import com.example.ui.theme.responsiveTitleSizeSp
+import com.example.ui.theme.vibeUpAuthHeaderGradient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -130,10 +132,7 @@ fun SplashScreen(
             Spacer(modifier = Modifier.height(24.dp))
             Text(
                 text = "VibeUp",
-                style = MaterialTheme.typography.headlineLarge.copy(
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp
-                ),
+                style = MaterialTheme.typography.headlineMedium,
                 color = Color.White
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -204,6 +203,12 @@ fun LoginScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(220.dp)
+                .background(vibeUpAuthHeaderGradient())
+        )
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -219,7 +224,7 @@ fun LoginScreen(
                 modifier = Modifier
                     .size(72.dp)
                     .background(
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                        MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
                         CircleShape
                     ),
                 contentAlignment = Alignment.Center
@@ -232,18 +237,11 @@ fun LoginScreen(
                 )
             }
             Spacer(modifier = Modifier.height(24.dp))
+            AppScreenTitle(text = "Tekrar hoş geldin")
             Text(
-                text = "Tekrar Hoş Geldiniz!",
-                style = MaterialTheme.typography.headlineMedium.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontSize = responsiveTitleSizeSp()
-                ),
-                color = MaterialTheme.colorScheme.primary
-            )
-            Text(
-                text = "Hesabınıza giriş yaparak sosyalleşmeye başlayın",
+                text = "Hesabına giriş yap, etkinliklere katıl",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f),
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
             )
@@ -505,7 +503,7 @@ fun RegisterScreen(
                 Icon(Icons.Default.PersonAdd, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
             }
             Spacer(Modifier.height(16.dp))
-            Text(
+            AppScreenTitle(
                 text = when (step) {
                     1 -> "Hesabını oluştur"
                     2 -> "Kodunu doğrula"
@@ -514,10 +512,7 @@ fun RegisterScreen(
                     5 -> "VibeUp hedefin"
                     else -> "Son adım"
                 },
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.primary
+                color = MaterialTheme.colorScheme.onBackground
             )
             Text("$step/6", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(10.dp))

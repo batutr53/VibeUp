@@ -4,6 +4,7 @@ using VibeUp.Application.Abstractions;
 using VibeUp.Contracts.Common;
 using VibeUp.Contracts.Requests;
 using VibeUp.Contracts.Responses;
+using VibeUp.Api.Uploads;
 
 namespace VibeUp.Api.Controllers;
 
@@ -24,10 +25,12 @@ public sealed class ChatsController : BaseApiController
     }
 
     private readonly IChatService _chatService;
+    private readonly IChatVoiceService _chatVoiceService;
 
-    public ChatsController(IChatService chatService)
+    public ChatsController(IChatService chatService, IChatVoiceService chatVoiceService)
     {
         _chatService = chatService;
+        _chatVoiceService = chatVoiceService;
     }
 
     [HttpGet("my")]
@@ -58,17 +61,10 @@ public sealed class ChatsController : BaseApiController
         CancellationToken cancellationToken)
     {
         var file = request.File;
-        if (file.Length <= 0)
+        var error = await UploadValidation.ValidateAsync(file, 10 * 1024 * 1024, UploadValidation.ChatAttachmentContentTypes, cancellationToken);
+        if (error is not null)
         {
-            return BadRequest(ApiResponse<ChatMessageResponse>.Fail("Gecerli bir dosya secilmelidir."));
-        }
-        if (file.Length > 10 * 1024 * 1024)
-        {
-            return BadRequest(ApiResponse<ChatMessageResponse>.Fail("Dosya boyutu 10 MB sinirini asamaz."));
-        }
-        if (string.IsNullOrWhiteSpace(file.ContentType) || !file.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
-        {
-            return BadRequest(ApiResponse<ChatMessageResponse>.Fail("Sadece gorsel dosyalar yuklenebilir."));
+            return BadRequest(ApiResponse<ChatMessageResponse>.Fail(error));
         }
 
         await using var stream = file.OpenReadStream();
@@ -160,4 +156,27 @@ public sealed class ChatsController : BaseApiController
     [HttpDelete("{chatRoomId:guid}/messages/{messageId:guid}")]
     public async Task<ActionResult<ApiResponse<object?>>> DeleteMessage(Guid chatRoomId, Guid messageId, CancellationToken cancellationToken)
         => Ok(await _chatService.DeleteMessageAsync(chatRoomId, messageId, cancellationToken));
+
+    [HttpGet("{chatRoomId:guid}/voice")]
+    public async Task<ActionResult<ApiResponse<ChatVoiceStatusResponse>>> VoiceStatus(Guid chatRoomId, CancellationToken cancellationToken)
+        => Ok(await _chatVoiceService.GetVoiceStatusAsync(chatRoomId, cancellationToken));
+
+    [HttpPost("{chatRoomId:guid}/voice/start")]
+    public async Task<ActionResult<ApiResponse<ChatVoiceStatusResponse>>> StartVoice(Guid chatRoomId, CancellationToken cancellationToken)
+        => Ok(await _chatVoiceService.StartVoiceSessionAsync(chatRoomId, cancellationToken));
+
+    [HttpPost("{chatRoomId:guid}/voice/join")]
+    public async Task<ActionResult<ApiResponse<ChatVoiceJoinResponse>>> JoinVoice(
+        Guid chatRoomId,
+        [FromQuery] bool enableMic = false,
+        CancellationToken cancellationToken = default)
+        => Ok(await _chatVoiceService.JoinVoiceSessionAsync(chatRoomId, enableMic, cancellationToken));
+
+    [HttpPost("{chatRoomId:guid}/voice/leave")]
+    public async Task<ActionResult<ApiResponse<ChatVoiceStatusResponse>>> LeaveVoice(Guid chatRoomId, CancellationToken cancellationToken)
+        => Ok(await _chatVoiceService.LeaveVoiceSessionAsync(chatRoomId, cancellationToken));
+
+    [HttpPost("{chatRoomId:guid}/voice/end")]
+    public async Task<ActionResult<ApiResponse<ChatVoiceStatusResponse>>> EndVoice(Guid chatRoomId, CancellationToken cancellationToken)
+        => Ok(await _chatVoiceService.EndVoiceSessionAsync(chatRoomId, cancellationToken));
 }

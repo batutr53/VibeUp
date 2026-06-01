@@ -34,6 +34,7 @@ public static class PremiumFeatureCodes
     public const string EventPostEventReport = "event.post_event_report";
     public const string EventBoost = "event.boost";
     public const string EventPublicSharePage = "event.public_share_page";
+    public const string EventMapRoute = "event.map_route";
 
     public const string ClubCreate = "club.create";
     public const string ClubMaxMembers = "club.max_members";

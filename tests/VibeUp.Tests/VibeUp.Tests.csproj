@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\VibeUp.Application\VibeUp.Application.csproj" />
+    <ProjectReference Include="..\..\src\VibeUp.Infrastructure\VibeUp.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\VibeUp.Persistence\VibeUp.Persistence.csproj" />
   </ItemGroup>
 

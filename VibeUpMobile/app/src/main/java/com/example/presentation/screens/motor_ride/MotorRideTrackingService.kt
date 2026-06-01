@@ -24,6 +24,7 @@ import com.google.android.gms.location.Priority
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 class MotorRideTrackingService : Service() {
@@ -62,10 +63,12 @@ class MotorRideTrackingService : Service() {
 
     override fun onDestroy() {
         stopLocationUpdates()
+        serviceScope.cancel()
         super.onDestroy()
     }
 
     private fun startLocationUpdates(rideEventId: String) {
+        stopLocationUpdates()
         if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.ACCESS_FINE_LOCATION)
             != android.content.pm.PackageManager.PERMISSION_GRANTED
         ) {
@@ -121,6 +124,8 @@ class MotorRideTrackingService : Service() {
             Intent(this, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
                 putExtra(EXTRA_EVENT_ID, rideEventId)
+                putExtra("type", "MotorRideStarted")
+                putExtra("eventId", rideEventId)
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )

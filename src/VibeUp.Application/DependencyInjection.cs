@@ -23,6 +23,7 @@ public static class DependencyInjection
         services.AddScoped<ICategoryService, CategoryService>();
         services.AddScoped<IEventService, EventService>();
         services.AddScoped<IMotorRideService, MotorRideService>();
+        services.AddScoped<IFootActivityService, FootActivityService>();
         services.AddScoped<ITeamService, TeamService>();
         services.AddScoped<IVenueService, VenueService>();
         services.AddScoped<IReservationService, ReservationService>();
@@ -32,6 +33,7 @@ public static class DependencyInjection
         services.AddScoped<IAdminService, AdminService>();
         services.AddScoped<IVenueOwnerService, VenueOwnerService>();
         services.AddScoped<IChatService, ChatService>();
+        services.AddScoped<IChatVoiceService, ChatVoiceService>();
         services.AddScoped<IChatAutomationService, ChatAutomationService>();
         services.AddScoped<ISocialGraphService, SocialGraphService>();
         services.AddScoped<IPrivacyService, PrivacyService>();

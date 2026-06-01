@@ -1,21 +1,38 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# VibeUp Mobile
 
-# Run and deploy your AI Studio app
+Android Jetpack Compose istemcisidir.
 
-This contains everything you need to run your app locally.
+## Calistirma
 
-View your app in AI Studio: https://ai.studio/apps/2bdaac85-cc92-48d8-a7c1-5e56fbc9b705
+API host ayari `api-host.properties` dosyasindan veya `VIBEUP_API_BASE_URL` ortam degiskeninden okunur.
 
-## Run Locally
+```powershell
+cd VibeUpMobile
+.\gradlew.bat testDebugUnitTest assembleDebug
+.\gradlew.bat installDebug
+```
 
-**Prerequisites:**  [Android Studio](https://developer.android.com/studio)
+APK:
 
+```text
+app/build/outputs/apk/debug/app-debug.apk
+```
 
-1. Open Android Studio
-2. Select **Open** and choose the directory containing this project
-3. Allow Android Studio to fix any incompatibilities as it imports the project.
-4. Create a file named `.env` in the project directory and set `GEMINI_API_KEY` in that file to your Gemini API key (see `.env.example` for an example)
-5. Remove this line from the app's `build.gradle.kts` file: `signingConfig = signingConfigs.getByName("debugConfig")`
-6. Run the app on an emulator or physical device
+## Emulator
+
+Android SDK emulator paketi kuruluysa iki cihazli test icin:
+
+```powershell
+emulator -avd VibeUp_API35_A -port 5554
+emulator -avd VibeUp_API35_B -port 5556
+adb devices -l
+```
+
+## Dis Yapilandirma
+
+Harita ve push servislerinin gercek cihazda calismasi icin gelistirme makinesinde su dosya ve degerler gerekir:
+
+- `MAPS_API_KEY`
+- Firebase `google-services.json`
+
+Bu bilgiler repoya commit edilmez.

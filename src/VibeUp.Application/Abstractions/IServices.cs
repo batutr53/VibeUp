@@ -80,6 +80,7 @@ public interface IEventService
     Task<EventFriendGoingResponse> GetFriendsGoingToEventAsync(Guid id, CancellationToken cancellationToken = default);
     Task<EventParticipantResponse> ApproveParticipantAsync(Guid id, Guid participantId, CancellationToken cancellationToken = default);
     Task<EventParticipantResponse> RejectParticipantAsync(Guid id, Guid participantId, CancellationToken cancellationToken = default);
+    Task<RouteEventAccessResponse> GetRouteEventAccessAsync(CancellationToken cancellationToken = default);
 }
 
 public interface ITeamService
@@ -106,7 +107,7 @@ public interface IVenueService
 public interface IReservationService
 {
     Task<PagedResult<ReservationResponse>> GetMyReservationsAsync(int page, int pageSize, CancellationToken cancellationToken = default);
-    Task<ReservationResponse> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<ReservationDetailResponse> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
     Task<ReservationResponse> CreateAsync(CreateReservationRequest request, CancellationToken cancellationToken = default);
     Task<ReservationResponse> CancelAsync(Guid id, CancellationToken cancellationToken = default);
     Task<ReservationResponse> ConfirmFakePaymentAsync(Guid id, CancellationToken cancellationToken = default);
@@ -129,8 +130,15 @@ public interface IComplaintService
 
 public interface INotificationService
 {
-    Task<PagedResult<NotificationResponse>> GetMineAsync(int page, int pageSize, CancellationToken cancellationToken = default);
-    Task MarkAsReadAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<PagedResult<NotificationResponse>> GetMineAsync(int page, int pageSize, string? category = null, bool? unreadOnly = null, CancellationToken cancellationToken = default);
+    Task<NotificationSummaryResponse> GetSummaryAsync(CancellationToken cancellationToken = default);
+      Task MarkAsReadAsync(Guid id, CancellationToken cancellationToken = default);
+      Task MarkAllAsReadAsync(string? category = null, CancellationToken cancellationToken = default);
+      Task DeleteAsync(Guid id, CancellationToken cancellationToken = default);
+      Task DeleteAllAsync(string? category = null, CancellationToken cancellationToken = default);
+      Task<NotificationPreferencesResponse> GetPreferencesAsync(CancellationToken cancellationToken = default);
+      Task<NotificationPreferencesResponse> UpdatePreferencesAsync(UpdateNotificationPreferencesRequest request, CancellationToken cancellationToken = default);
+      Task<NotificationPreferencesResponse> UpdateTypeMuteAsync(string type, bool isMuted, CancellationToken cancellationToken = default);
     Task RegisterDeviceTokenAsync(RegisterDeviceTokenRequest request, CancellationToken cancellationToken = default);
     Task RemoveDeviceTokenAsync(RemoveDeviceTokenRequest request, CancellationToken cancellationToken = default);
 }
@@ -174,6 +182,7 @@ public interface IGamificationEventHandler
     Task OnClubJoinedAsync(Guid userId, Guid clubId, CancellationToken cancellationToken = default);
     Task OnClubCreatedAsync(Guid userId, Guid clubId, CancellationToken cancellationToken = default);
     Task OnMotorRideCompletedAsync(Guid userId, Guid eventId, decimal distanceKm, CancellationToken cancellationToken = default);
+    Task OnFootActivityCompletedAsync(Guid userId, Guid eventId, decimal distanceKm, FootActivityMode mode, CancellationToken cancellationToken = default);
 }
 
 public interface IMotorRideService
@@ -193,6 +202,25 @@ public interface IMotorRideService
     Task<IReadOnlyCollection<MotorRideLocationPingResponse>> GetLocationPingsAsync(Guid eventId, Guid? userId = null, int limit = 500, CancellationToken cancellationToken = default);
     Task<IReadOnlyCollection<MotorRideGeofenceEventResponse>> GetGeofenceEventsAsync(Guid eventId, Guid? userId = null, CancellationToken cancellationToken = default);
     MotorRideDetailResponse? TryMapDetail(Event evt);
+}
+
+public interface IFootActivityService
+{
+    Task CreateDetailAsync(Guid eventId, CreateFootActivityDetailRequest request, CancellationToken cancellationToken = default);
+    Task<FootActivityDetailResponse> GetDetailAsync(Guid eventId, CancellationToken cancellationToken = default);
+    Task<FootActivityParticipantProfileResponse> JoinWithProfileAsync(Guid eventId, JoinFootActivityRequest request, CancellationToken cancellationToken = default);
+    Task StartBriefingAsync(Guid eventId, CancellationToken cancellationToken = default);
+    Task StartActivityAsync(Guid eventId, CancellationToken cancellationToken = default);
+    Task RecordLocationPingAsync(Guid eventId, FootActivityLocationPingRequest request, CancellationToken cancellationToken = default);
+    Task RecordGeofenceEventAsync(Guid eventId, FootActivityGeofenceEventRequest request, CancellationToken cancellationToken = default);
+    Task<FootActivityLiveStatusResponse> GetLiveStatusAsync(Guid eventId, CancellationToken cancellationToken = default);
+    Task<FootActivityCompletionSummaryResponse> GetCompletionSummaryAsync(Guid eventId, CancellationToken cancellationToken = default);
+    Task CompleteActivityAsync(Guid eventId, bool force = false, CancellationToken cancellationToken = default);
+    Task CancelActivityAsync(Guid eventId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyCollection<FootActivityParticipantProfileResponse>> GetParticipantProfilesAsync(Guid eventId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyCollection<FootActivityLocationPingResponse>> GetLocationPingsAsync(Guid eventId, Guid? userId = null, int limit = 500, CancellationToken cancellationToken = default);
+    Task<IReadOnlyCollection<FootActivityGeofenceEventResponse>> GetGeofenceEventsAsync(Guid eventId, Guid? userId = null, CancellationToken cancellationToken = default);
+    FootActivityDetailResponse? TryMapDetail(Event evt);
 }
 
 public sealed record GamificationLevelInfo(int Level, string LevelName, int CurrentLevelMinXp, int? NextLevelXp, int ProgressToNextLevelPercent);
@@ -218,6 +246,10 @@ public interface IAdminService
     Task<PagedResult<EventListItemResponse>> GetMotorRidesAsync(int page, int pageSize, string? sessionStatus = null, CancellationToken cancellationToken = default);
     Task AdminCompleteMotorRideAsync(Guid eventId, bool force, CancellationToken cancellationToken = default);
     Task AdminCancelMotorRideAsync(Guid eventId, CancellationToken cancellationToken = default);
+    Task<AdminFootActivityStatsResponse> GetFootActivityStatsAsync(CancellationToken cancellationToken = default);
+    Task<PagedResult<EventListItemResponse>> GetFootActivitiesAsync(int page, int pageSize, string? sessionStatus = null, string? mode = null, CancellationToken cancellationToken = default);
+    Task AdminCompleteFootActivityAsync(Guid eventId, bool force, CancellationToken cancellationToken = default);
+    Task AdminCancelFootActivityAsync(Guid eventId, CancellationToken cancellationToken = default);
 }
 
 public interface IChatService
@@ -248,6 +280,15 @@ public interface IChatService
     Task<ApiResponse<ChatMessageResponse>> SharePostAsync(Guid chatRoomId, Guid postId, string? text, CancellationToken cancellationToken = default);
     Task<ApiResponse<ChatMessageResponse>> ShareEventAsync(Guid chatRoomId, Guid eventId, string? text, CancellationToken cancellationToken = default);
     Task<ApiResponse<ChatMessageResponse>> SendStoryReplyAsync(Guid chatRoomId, Guid storyId, string text, CancellationToken cancellationToken = default);
+}
+
+public interface IChatVoiceService
+{
+    Task<ApiResponse<ChatVoiceStatusResponse>> GetVoiceStatusAsync(Guid chatRoomId, CancellationToken cancellationToken = default);
+    Task<ApiResponse<ChatVoiceStatusResponse>> StartVoiceSessionAsync(Guid chatRoomId, CancellationToken cancellationToken = default);
+    Task<ApiResponse<ChatVoiceJoinResponse>> JoinVoiceSessionAsync(Guid chatRoomId, bool enableMic, CancellationToken cancellationToken = default);
+    Task<ApiResponse<ChatVoiceStatusResponse>> LeaveVoiceSessionAsync(Guid chatRoomId, CancellationToken cancellationToken = default);
+    Task<ApiResponse<ChatVoiceStatusResponse>> EndVoiceSessionAsync(Guid chatRoomId, CancellationToken cancellationToken = default);
 }
 
 public interface IChatAutomationService
@@ -310,15 +351,18 @@ public interface ISocialService
     Task<RelationshipResponse> BlockAsync(Guid userId, BlockUserRequest request, CancellationToken cancellationToken = default);
     Task<RelationshipResponse> UnblockAsync(Guid userId, CancellationToken cancellationToken = default);
     Task<IReadOnlyCollection<UserResponse>> GetBlockedUsersAsync(CancellationToken cancellationToken = default);
-    Task<PagedResult<PostResponse>> GetFeedAsync(int page, int pageSize, string scope = "network", CancellationToken cancellationToken = default);
+    Task<PagedResult<PostResponse>> GetFeedAsync(int page, int pageSize, string scope = "network", string sort = "personalized", string? category = null, string? city = null, CancellationToken cancellationToken = default);
     Task<PagedResult<PostResponse>> GetUserPostsAsync(Guid userId, int page, int pageSize, CancellationToken cancellationToken = default);
     Task<PostResponse> GetPostByIdAsync(Guid postId, CancellationToken cancellationToken = default);
     Task<PagedResult<PostCommentResponse>> GetPostCommentsAsync(Guid postId, int page, int pageSize, CancellationToken cancellationToken = default);
     Task<PagedResult<PostLikeUserResponse>> GetPostLikesAsync(Guid postId, int page, int pageSize, CancellationToken cancellationToken = default);
     Task<PostResponse> CreatePostAsync(CreatePostRequest request, CancellationToken cancellationToken = default);
+    Task<PostResponse> UpdatePostAsync(Guid postId, UpdatePostRequest request, CancellationToken cancellationToken = default);
+    Task DeletePostAsync(Guid postId, CancellationToken cancellationToken = default);
     Task<PostResponse> LikePostAsync(Guid postId, CancellationToken cancellationToken = default);
     Task<PostResponse> UnlikePostAsync(Guid postId, CancellationToken cancellationToken = default);
     Task<PostCommentResponse> CommentPostAsync(Guid postId, CreatePostCommentRequest request, CancellationToken cancellationToken = default);
+    Task DeletePostCommentAsync(Guid postId, Guid commentId, CancellationToken cancellationToken = default);
     Task<PostResponse> SavePostAsync(Guid postId, CancellationToken cancellationToken = default);
     Task<PostResponse> UnsavePostAsync(Guid postId, CancellationToken cancellationToken = default);
     Task<PostResponse> SharePostAsync(Guid postId, SharePostRequest request, CancellationToken cancellationToken = default);

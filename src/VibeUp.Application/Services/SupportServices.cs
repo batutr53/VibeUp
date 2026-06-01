@@ -1,9 +1,11 @@
 using VibeUp.Application.Abstractions;
+using VibeUp.Application.Common;
 using VibeUp.Application.Common.Exceptions;
 using VibeUp.Application.Common.Models;
 using VibeUp.Application.Extensions;
 using VibeUp.Contracts.Responses;
 using VibeUp.Contracts.Requests;
+using VibeUp.Domain.Common;
 using VibeUp.Domain.Entities;
 using VibeUp.Domain.Enums;
 using FluentValidation;
@@ -21,6 +23,7 @@ public sealed class ReservationService : ServiceBase, IReservationService
     private readonly IRepository<Venue> _venues;
     private readonly IRepository<VenueSlot> _slots;
     private readonly IRepository<PaymentTransaction> _payments;
+    private readonly IRepository<ReservationHistory> _reservationHistories;
     private readonly IRepository<Notification> _notifications;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUserService _currentUserService;
@@ -29,7 +32,7 @@ public sealed class ReservationService : ServiceBase, IReservationService
     private readonly IValidator<CreateReservationRequest> _validator;
 
     public ReservationService(IRepository<Reservation> reservations, IRepository<Event> events, IRepository<Venue> venues, IRepository<VenueSlot> slots,
-        IRepository<PaymentTransaction> payments, IRepository<Notification> notifications, IUnitOfWork unitOfWork,
+        IRepository<PaymentTransaction> payments, IRepository<ReservationHistory> reservationHistories, IRepository<Notification> notifications, IUnitOfWork unitOfWork,
         ICurrentUserService currentUserService, IDateTimeProvider dateTimeProvider, INotificationSender notificationSender, IValidator<CreateReservationRequest> validator)
     {
         _reservations = reservations;
@@ -37,6 +40,7 @@ public sealed class ReservationService : ServiceBase, IReservationService
         _venues = venues;
         _slots = slots;
         _payments = payments;
+        _reservationHistories = reservationHistories;
         _notifications = notifications;
         _unitOfWork = unitOfWork;
         _currentUserService = currentUserService;
@@ -64,18 +68,55 @@ public sealed class ReservationService : ServiceBase, IReservationService
         return new PagedResult<ReservationResponse> { Items = items, Page = page, PageSize = pageSize, TotalCount = total };
     }
 
-    public async Task<ReservationResponse> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+    public async Task<ReservationDetailResponse> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
         var userId = RequireUserId(_currentUserService);
-        var query = BuildReservationQuery();
-        if (!string.Equals(_currentUserService.Role, nameof(UserRole.Admin), StringComparison.OrdinalIgnoreCase))
-        {
-            query = query.Where(x => x.UserId == userId);
-        }
-
-        var item = await query.Where(x => x.Id == id).Select(MapReservation()).FirstOrDefaultAsync(cancellationToken)
+        var reservation = await _reservations.Query()
+            .AsNoTracking()
+            .Include(x => x.Venue)
+            .Include(x => x.PaymentTransactions)
+            .Include(x => x.History)
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
             ?? throw new NotFoundException("Rezervasyon bulunamadi.");
-        return item;
+        var isAdmin = string.Equals(_currentUserService.Role, nameof(UserRole.Admin), StringComparison.OrdinalIgnoreCase);
+        var isCustomer = reservation.UserId == userId;
+        var isVenueOwner = reservation.Venue.OwnerUserId == userId;
+        if (!isAdmin && !isCustomer && !isVenueOwner)
+        {
+            throw new ForbiddenException("Bu rezervasyona erisemezsiniz.");
+        }
+        var refundable = reservation.PaymentTransactions.Any(x => x.Status is PaymentStatus.Paid or PaymentStatus.PartiallyRefunded);
+        return new ReservationDetailResponse
+        {
+            Id = reservation.Id,
+            VenueId = reservation.VenueId,
+            VenueName = reservation.Venue.Name,
+            SlotId = reservation.SlotId,
+            EventId = reservation.EventId,
+            StartTime = reservation.StartTime,
+            EndTime = reservation.EndTime,
+            TotalAmount = reservation.TotalAmount,
+            DepositAmount = reservation.DepositAmount,
+            RemainingAmount = reservation.RemainingAmount,
+            Status = reservation.Status.ToString(),
+            PaymentStatus = reservation.PaymentStatus.ToString(),
+            IsCustomer = isCustomer,
+            IsVenueOwner = isVenueOwner,
+            CanCancel = reservation.Status is ReservationStatus.PendingPayment or ReservationStatus.Confirmed,
+            CanCollectRemainingPayment = isVenueOwner && reservation.Status == ReservationStatus.Confirmed && reservation.RemainingAmount > 0 && refundable,
+            CanComplete = isVenueOwner && reservation.Status == ReservationStatus.Confirmed && reservation.RemainingAmount <= 0 && refundable,
+            CanMarkNoShow = isVenueOwner && reservation.Status == ReservationStatus.Confirmed && reservation.StartTime <= _dateTimeProvider.UtcNow,
+            CanManualRefund = isVenueOwner && refundable,
+            Payments = reservation.PaymentTransactions.OrderByDescending(x => x.CreatedAt).Select(x => new ReservationPaymentResponse
+            {
+                Id = x.Id, Amount = x.Amount, Status = x.Status.ToString(), Provider = x.Provider, CreatedAt = x.CreatedAt
+            }).ToList(),
+            History = reservation.History.OrderByDescending(x => x.CreatedAt).Select(x => new ReservationHistoryResponse
+            {
+                Id = x.Id, ReservationId = x.ReservationId, UserId = x.UserId, OperationType = x.OperationType,
+                Note = x.Note, PreviousStatus = x.PreviousStatus, NewStatus = x.NewStatus, CreatedAt = x.CreatedAt
+            }).ToList()
+        };
     }
 
     public async Task<ReservationResponse> CreateAsync(CreateReservationRequest request, CancellationToken cancellationToken = default)
@@ -163,7 +204,8 @@ public sealed class ReservationService : ServiceBase, IReservationService
             UserId = userId,
             Title = "Rezervasyon olustu",
             Body = "Fake odeme onayi bekleniyor.",
-            Type = "Reservation"
+            Type = "Reservation",
+            DataJson = NotificationData.Serialize(new Dictionary<string, string> { ["reservationId"] = reservation.Id.ToString() })
         }, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         await _notificationSender.SendAsync(
@@ -188,11 +230,13 @@ public sealed class ReservationService : ServiceBase, IReservationService
             throw new BusinessException("Bu rezervasyon iptal edilemez.");
         }
 
+        var previousStatus = reservation.Status.ToString();
         reservation.Status = ReservationStatus.Cancelled;
         reservation.CancelledAt = _dateTimeProvider.UtcNow;
         reservation.Slot.IsReserved = false;
         reservation.Slot.IsAvailable = true;
         _reservations.Update(reservation);
+        await AddReservationHistoryAsync(reservation.Id, reservation.UserId, "CancelledByCustomer", "Reservation cancelled by customer.", previousStatus, reservation.Status.ToString(), cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         return await GetByIdAsync(id, cancellationToken);
     }
@@ -214,6 +258,7 @@ public sealed class ReservationService : ServiceBase, IReservationService
             Provider = "FakeProvider",
             ProviderTransactionId = Guid.NewGuid().ToString("N")
         }, cancellationToken);
+        await AddReservationHistoryAsync(reservation.Id, reservation.UserId, "DepositPaid", "Deposit payment confirmed.", ReservationStatus.PendingPayment.ToString(), reservation.Status.ToString(), cancellationToken);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         await _notifications.AddAsync(new Notification
@@ -221,7 +266,8 @@ public sealed class ReservationService : ServiceBase, IReservationService
             UserId = reservation.UserId,
             Title = "Odeme onaylandi",
             Body = $"{reservation.Venue.Name} rezervasyonunuz onaylandi.",
-            Type = "Reservation"
+            Type = "Reservation",
+            DataJson = NotificationData.Serialize(new Dictionary<string, string> { ["reservationId"] = reservation.Id.ToString() })
         }, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         await _notificationSender.SendAsync(
@@ -268,6 +314,17 @@ public sealed class ReservationService : ServiceBase, IReservationService
 
         return reservation;
     }
+
+    private Task AddReservationHistoryAsync(Guid reservationId, Guid? userId, string operationType, string note, string? previousStatus, string? newStatus, CancellationToken cancellationToken)
+        => _reservationHistories.AddAsync(new ReservationHistory
+        {
+            ReservationId = reservationId,
+            UserId = userId,
+            OperationType = operationType,
+            Note = note,
+            PreviousStatus = previousStatus,
+            NewStatus = newStatus
+        }, cancellationToken);
 }
 
 public sealed class ReviewService : ServiceBase, IReviewService
@@ -558,21 +615,36 @@ public sealed class ComplaintService : ServiceBase, IComplaintService
 public sealed class NotificationService : ServiceBase, INotificationService
 {
     private readonly IRepository<Notification> _notifications;
+    private readonly IRepository<NotificationPreference> _preferences;
+    private readonly IRepository<NotificationTypeMute> _typeMutes;
     private readonly IRepository<DeviceToken> _deviceTokens;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUserService _currentUserService;
-    public NotificationService(IRepository<Notification> notifications, IRepository<DeviceToken> deviceTokens, IUnitOfWork unitOfWork, ICurrentUserService currentUserService)
+    private readonly IDateTimeProvider _dateTimeProvider;
+    public NotificationService(IRepository<Notification> notifications, IRepository<NotificationPreference> preferences, IRepository<NotificationTypeMute> typeMutes, IRepository<DeviceToken> deviceTokens, IUnitOfWork unitOfWork, ICurrentUserService currentUserService, IDateTimeProvider dateTimeProvider)
     {
         _notifications = notifications;
+        _preferences = preferences;
+        _typeMutes = typeMutes;
         _deviceTokens = deviceTokens;
         _unitOfWork = unitOfWork;
         _currentUserService = currentUserService;
+        _dateTimeProvider = dateTimeProvider;
     }
 
-    public async Task<PagedResult<NotificationResponse>> GetMineAsync(int page, int pageSize, CancellationToken cancellationToken = default)
+    public async Task<PagedResult<NotificationResponse>> GetMineAsync(int page, int pageSize, string? category = null, bool? unreadOnly = null, CancellationToken cancellationToken = default)
     {
         var userId = RequireUserId(_currentUserService);
+        await CleanupOldNotificationsAsync(userId, cancellationToken);
         var query = _notifications.Query().AsNoTracking().Where(x => x.UserId == userId);
+        if (!string.IsNullOrWhiteSpace(category) && !category.Equals(NotificationCategories.All, StringComparison.OrdinalIgnoreCase))
+        {
+            query = ApplyCategoryFilter(query, category);
+        }
+        if (unreadOnly == true)
+        {
+            query = query.Where(x => !x.IsRead);
+        }
         var total = await query.CountAsync(cancellationToken);
         var items = await query.OrderByDescending(x => x.CreatedAt)
             .Skip((page - 1) * pageSize)
@@ -581,10 +653,26 @@ public sealed class NotificationService : ServiceBase, INotificationService
 
         return new PagedResult<NotificationResponse>
         {
-            Items = items.Adapt<IReadOnlyCollection<NotificationResponse>>(),
+            Items = items.Select(ToResponse).ToList(),
             Page = page,
             PageSize = pageSize,
             TotalCount = total
+        };
+    }
+
+    public async Task<NotificationSummaryResponse> GetSummaryAsync(CancellationToken cancellationToken = default)
+    {
+        var userId = RequireUserId(_currentUserService);
+        var unreadTypes = await _notifications.Query().AsNoTracking()
+            .Where(x => x.UserId == userId && !x.IsRead)
+            .Select(x => x.Type)
+            .ToListAsync(cancellationToken);
+        return new NotificationSummaryResponse
+        {
+            UnreadCount = unreadTypes.Count,
+            UnreadByCategory = unreadTypes
+                .GroupBy(NotificationCategories.FromType)
+                .ToDictionary(x => x.Key, x => x.Count())
         };
     }
 
@@ -597,6 +685,160 @@ public sealed class NotificationService : ServiceBase, INotificationService
         _notifications.Update(notification);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
     }
+
+    public async Task MarkAllAsReadAsync(string? category = null, CancellationToken cancellationToken = default)
+    {
+        var userId = RequireUserId(_currentUserService);
+        var query = _notifications.Query().Where(x => x.UserId == userId && !x.IsRead);
+        if (!string.IsNullOrWhiteSpace(category) && !category.Equals(NotificationCategories.All, StringComparison.OrdinalIgnoreCase))
+        {
+            query = ApplyCategoryFilter(query, category);
+        }
+        var notifications = await query.ToListAsync(cancellationToken);
+        foreach (var notification in notifications)
+        {
+            notification.IsRead = true;
+            _notifications.Update(notification);
+        }
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task DeleteAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var userId = RequireUserId(_currentUserService);
+        var notification = await _notifications.Query().FirstOrDefaultAsync(x => x.Id == id && x.UserId == userId, cancellationToken)
+            ?? throw new NotFoundException("Bildirim bulunamadi.");
+        _notifications.Delete(notification);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task DeleteAllAsync(string? category = null, CancellationToken cancellationToken = default)
+    {
+        var userId = RequireUserId(_currentUserService);
+        var query = _notifications.Query().Where(x => x.UserId == userId);
+        if (!string.IsNullOrWhiteSpace(category) && !category.Equals(NotificationCategories.All, StringComparison.OrdinalIgnoreCase))
+        {
+            query = ApplyCategoryFilter(query, category);
+        }
+        var notifications = await query.ToListAsync(cancellationToken);
+        foreach (var notification in notifications)
+        {
+            _notifications.Delete(notification);
+        }
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<NotificationPreferencesResponse> GetPreferencesAsync(CancellationToken cancellationToken = default)
+        => await ToResponseAsync(await GetOrCreatePreferencesAsync(cancellationToken), cancellationToken);
+
+    public async Task<NotificationPreferencesResponse> UpdatePreferencesAsync(UpdateNotificationPreferencesRequest request, CancellationToken cancellationToken = default)
+    {
+        var preference = await GetOrCreatePreferencesAsync(cancellationToken);
+        preference.SocialEnabled = request.SocialEnabled;
+        preference.ChatEnabled = request.ChatEnabled;
+        preference.EventEnabled = request.EventEnabled;
+        preference.ReservationEnabled = request.ReservationEnabled;
+        preference.SystemEnabled = request.SystemEnabled;
+        _preferences.Update(preference);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return await ToResponseAsync(preference, cancellationToken);
+    }
+
+    public async Task<NotificationPreferencesResponse> UpdateTypeMuteAsync(string type, bool isMuted, CancellationToken cancellationToken = default)
+    {
+        var userId = RequireUserId(_currentUserService);
+        var normalizedType = type.Trim();
+        if (string.IsNullOrWhiteSpace(normalizedType) || normalizedType.Length > 100)
+        {
+            throw new BusinessException("Gecersiz bildirim tipi.");
+        }
+        var existing = await _typeMutes.Query().FirstOrDefaultAsync(x => x.UserId == userId && x.Type == normalizedType, cancellationToken);
+        if (isMuted && existing is null)
+        {
+            await _typeMutes.AddAsync(new NotificationTypeMute { UserId = userId, Type = normalizedType }, cancellationToken);
+        }
+        else if (!isMuted && existing is not null)
+        {
+            _typeMutes.Delete(existing);
+        }
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return await ToResponseAsync(await GetOrCreatePreferencesAsync(cancellationToken), cancellationToken);
+    }
+
+    private async Task<NotificationPreference> GetOrCreatePreferencesAsync(CancellationToken cancellationToken)
+    {
+        var userId = RequireUserId(_currentUserService);
+        var preference = await _preferences.Query().FirstOrDefaultAsync(x => x.UserId == userId, cancellationToken);
+        if (preference is not null) return preference;
+        preference = new NotificationPreference { UserId = userId };
+        await _preferences.AddAsync(preference, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return preference;
+    }
+
+    private static NotificationResponse ToResponse(Notification notification) => new()
+    {
+        Id = notification.Id,
+        Title = notification.Title,
+        Body = notification.Body,
+        Type = notification.Type,
+        Category = NotificationCategories.FromType(notification.Type),
+        Data = NotificationData.Deserialize(notification.DataJson),
+        IsRead = notification.IsRead,
+        CreatedAt = notification.CreatedAt
+    };
+
+    private async Task<NotificationPreferencesResponse> ToResponseAsync(NotificationPreference preference, CancellationToken cancellationToken) => new()
+    {
+        SocialEnabled = preference.SocialEnabled,
+        ChatEnabled = preference.ChatEnabled,
+        EventEnabled = preference.EventEnabled,
+        ReservationEnabled = preference.ReservationEnabled,
+        SystemEnabled = preference.SystemEnabled,
+        MutedTypes = await _typeMutes.Query().AsNoTracking()
+            .Where(x => x.UserId == preference.UserId)
+            .OrderBy(x => x.Type)
+            .Select(x => x.Type)
+            .ToListAsync(cancellationToken)
+    };
+
+    private async Task CleanupOldNotificationsAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        var cutoff = _dateTimeProvider.UtcNow.AddDays(-90);
+        var expired = await _notifications.Query()
+            .Where(x => x.UserId == userId && x.CreatedAt < cutoff)
+            .ToListAsync(cancellationToken);
+        if (expired.Count == 0) return;
+        foreach (var notification in expired)
+        {
+            _notifications.Delete(notification);
+        }
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+    }
+
+    private static string[] NotificationTypesForCategory(string category) =>
+        KnownNotificationTypes.Where(x => NotificationCategories.FromType(x).Equals(category, StringComparison.OrdinalIgnoreCase)).ToArray();
+
+    private static IQueryable<Notification> ApplyCategoryFilter(IQueryable<Notification> query, string category)
+    {
+        if (category.Equals(NotificationCategories.System, StringComparison.OrdinalIgnoreCase))
+        {
+            var nonSystemTypes = KnownNotificationTypes.Where(x => NotificationCategories.FromType(x) != NotificationCategories.System).ToArray();
+            return query.Where(x => !nonSystemTypes.Contains(x.Type));
+        }
+        var types = NotificationTypesForCategory(category);
+        return query.Where(x => types.Contains(x.Type));
+    }
+
+    private static readonly string[] KnownNotificationTypes =
+    [
+        "FollowRequest", "ClubJoinRequest", "ClubNewEvent", "PostLiked", "PostCommented", "StoryReaction",
+        "StoryReply", "NewPrivateMessage", "ChatMessage", "ChatModeration",
+        "EventInvitation", "EventReminder", "MotorRideStarted", "MotorRideDeviation", "MotorRideRestStop", "MotorRideEndReached",
+        "FootActivityStarted", "FootActivityDeviation", "FootActivityRestStop", "FootActivityEndReached",
+        "ReservationCreated", "ReservationConfirmed", "ReservationCancelled", "ReservationNoShow", "ReservationRefunded",
+        "ComplaintUpdated", "BadgeEarned", "SubscriptionActivated", "SubscriptionCancelled", "BoostExpiring"
+    ];
 
     public async Task RegisterDeviceTokenAsync(RegisterDeviceTokenRequest request, CancellationToken cancellationToken = default)
     {
@@ -920,7 +1162,8 @@ public sealed class VenueOwnerService : ServiceBase, IVenueOwnerService
             Body = refundAmount > 0
                 ? $"{reservation.Venue.Name} rezervasyonunuz iptal edildi. {refundAmount:0.##} ₺ iade kayda gecirildi."
                 : $"{reservation.Venue.Name} rezervasyonunuz iptal edildi. Slot tekrar musait hale getirildi.",
-            Type = "ReservationCancelled"
+            Type = "ReservationCancelled",
+            DataJson = NotificationData.Serialize(new Dictionary<string, string> { ["reservationId"] = reservation.Id.ToString() })
         }, cancellationToken);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
@@ -1008,7 +1251,8 @@ public sealed class VenueOwnerService : ServiceBase, IVenueOwnerService
             UserId = reservation.UserId,
             Title = "Kalan odeme tahsil edildi",
             Body = $"{reservation.Venue.Name} rezervasyonunuz icin {collectedAmount:0.##} ₺ kalan odeme kayda gecirildi.",
-            Type = "ReservationPayment"
+            Type = "ReservationPayment",
+            DataJson = NotificationData.Serialize(new Dictionary<string, string> { ["reservationId"] = reservation.Id.ToString() })
         }, cancellationToken);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
@@ -1066,7 +1310,8 @@ public sealed class VenueOwnerService : ServiceBase, IVenueOwnerService
             UserId = reservation.UserId,
             Title = "Rezervasyon tamamlandi",
             Body = $"{reservation.Venue.Name} rezervasyonunuz basariyla tamamlandi.",
-            Type = "ReservationCompleted"
+            Type = "ReservationCompleted",
+            DataJson = NotificationData.Serialize(new Dictionary<string, string> { ["reservationId"] = reservation.Id.ToString() })
         }, cancellationToken);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
@@ -1128,7 +1373,8 @@ public sealed class VenueOwnerService : ServiceBase, IVenueOwnerService
             UserId = reservation.UserId,
             Title = "Rezervasyon no-show islendi",
             Body = $"{reservation.Venue.Name} rezervasyonunuz icin gelmedi kaydi acildi.",
-            Type = "ReservationNoShow"
+            Type = "ReservationNoShow",
+            DataJson = NotificationData.Serialize(new Dictionary<string, string> { ["reservationId"] = reservation.Id.ToString() })
         }, cancellationToken);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
@@ -1209,7 +1455,8 @@ public sealed class VenueOwnerService : ServiceBase, IVenueOwnerService
             UserId = reservation.UserId,
             Title = "Iade kayda gecirildi",
             Body = $"{reservation.Venue.Name} rezervasyonunuz icin {request.Amount:0.##} TL iade kayda gecirildi.",
-            Type = "ReservationRefund"
+            Type = "ReservationRefund",
+            DataJson = NotificationData.Serialize(new Dictionary<string, string> { ["reservationId"] = reservation.Id.ToString() })
         }, cancellationToken);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
@@ -1534,6 +1781,7 @@ public sealed class AdminService : ServiceBase, IAdminService
     private readonly INotificationSender _notificationSender;
     private readonly IValidator<RejectVenueRequest> _rejectVenueValidator;
     private readonly IMotorRideService _motorRideService;
+    private readonly IFootActivityService _footActivityService;
 
     public AdminService(
         IRepository<User> users,
@@ -1553,7 +1801,8 @@ public sealed class AdminService : ServiceBase, IAdminService
         ICurrentUserService currentUserService,
         INotificationSender notificationSender,
         IValidator<RejectVenueRequest> rejectVenueValidator,
-        IMotorRideService motorRideService)
+        IMotorRideService motorRideService,
+        IFootActivityService footActivityService)
     {
         _users = users;
         _events = events;
@@ -1573,6 +1822,7 @@ public sealed class AdminService : ServiceBase, IAdminService
         _notificationSender = notificationSender;
         _rejectVenueValidator = rejectVenueValidator;
         _motorRideService = motorRideService;
+        _footActivityService = footActivityService;
     }
 
     public async Task<PagedResult<UserResponse>> GetUsersAsync(int page, int pageSize, CancellationToken cancellationToken = default)
@@ -1591,6 +1841,8 @@ public sealed class AdminService : ServiceBase, IAdminService
             .Include(x => x.Category)
             .Include(x => x.OrganizerUser)
             .Include(x => x.MotorRideDetail!)
+                .ThenInclude(x => x.RestStops)
+            .Include(x => x.FootActivityDetail!)
                 .ThenInclude(x => x.RestStops);
         var total = await query.CountAsync(cancellationToken);
         var events = await query.OrderByDescending(x => x.CreatedAt)
@@ -1618,7 +1870,8 @@ public sealed class AdminService : ServiceBase, IAdminService
             Level = x.Level.ToString(),
             Status = x.Status.ToString(),
             IsJoinedByCurrentUser = false,
-            MotorRideDetails = _motorRideService.TryMapDetail(x)
+            MotorRideDetails = _motorRideService.TryMapDetail(x),
+            FootActivityDetails = _footActivityService.TryMapDetail(x)
         }).ToList();
         return new PagedResult<EventListItemResponse> { Items = items, Page = page, PageSize = pageSize, TotalCount = total };
     }
@@ -2146,12 +2399,119 @@ public sealed class AdminService : ServiceBase, IAdminService
         await _unitOfWork.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task<AdminFootActivityStatsResponse> GetFootActivityStatsAsync(CancellationToken cancellationToken = default)
+    {
+        RequireRole(_currentUserService, nameof(UserRole.Admin));
+        var details = await _events.Query().AsNoTracking()
+            .Where(x => x.FootActivityDetail != null)
+            .Select(x => new { x.FootActivityDetail!.SessionStatus, x.FootActivityDetail.Mode })
+            .ToListAsync(cancellationToken);
+
+        return new AdminFootActivityStatsResponse
+        {
+            TotalFootEvents = details.Count,
+            ActiveSessions = details.Count(x => x.SessionStatus is FootActivitySessionStatus.InProgress or FootActivitySessionStatus.AtRestStop or FootActivitySessionStatus.Briefing),
+            ScheduledSessions = details.Count(x => x.SessionStatus == FootActivitySessionStatus.Scheduled),
+            CompletedSessions = details.Count(x => x.SessionStatus == FootActivitySessionStatus.Completed),
+            CancelledSessions = details.Count(x => x.SessionStatus == FootActivitySessionStatus.Cancelled),
+            WalkEvents = details.Count(x => x.Mode == FootActivityMode.Walk),
+            RunEvents = details.Count(x => x.Mode == FootActivityMode.Run)
+        };
+    }
+
+    public async Task<PagedResult<EventListItemResponse>> GetFootActivitiesAsync(int page, int pageSize, string? sessionStatus = null, string? mode = null, CancellationToken cancellationToken = default)
+    {
+        RequireRole(_currentUserService, nameof(UserRole.Admin));
+        var query = _events.Query().AsNoTracking()
+            .Include(x => x.Category)
+            .Include(x => x.OrganizerUser)
+            .Include(x => x.FootActivityDetail!)
+                .ThenInclude(x => x.RestStops)
+            .Where(x => x.FootActivityDetail != null);
+
+        if (!string.IsNullOrWhiteSpace(sessionStatus))
+        {
+            if (string.Equals(sessionStatus, "Active", StringComparison.OrdinalIgnoreCase))
+            {
+                query = query.Where(x =>
+                    x.FootActivityDetail!.SessionStatus == FootActivitySessionStatus.Briefing ||
+                    x.FootActivityDetail!.SessionStatus == FootActivitySessionStatus.InProgress ||
+                    x.FootActivityDetail!.SessionStatus == FootActivitySessionStatus.AtRestStop);
+            }
+            else if (Enum.TryParse<FootActivitySessionStatus>(sessionStatus, true, out var parsedStatus))
+            {
+                query = query.Where(x => x.FootActivityDetail!.SessionStatus == parsedStatus);
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(mode) && Enum.TryParse<FootActivityMode>(mode, true, out var parsedMode))
+        {
+            query = query.Where(x => x.FootActivityDetail!.Mode == parsedMode);
+        }
+
+        var total = await query.CountAsync(cancellationToken);
+        var events = await query.OrderByDescending(x => x.StartDate)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(cancellationToken);
+
+        var items = events.Select(x => new EventListItemResponse
+        {
+            Id = x.Id,
+            Title = x.Title,
+            CategoryName = x.Category.Name,
+            CategoryIconName = x.Category.IconName,
+            OrganizerName = x.OrganizerUser.FullName,
+            OrganizerRating = x.OrganizerUser.Rating,
+            City = x.City,
+            District = x.District,
+            LocationName = x.LocationName,
+            Latitude = x.Latitude,
+            Longitude = x.Longitude,
+            StartDate = x.StartDate,
+            EndDate = x.EndDate,
+            MaxParticipants = x.MaxParticipants,
+            CurrentParticipants = x.CurrentParticipants,
+            RemainingParticipantCount = x.MaxParticipants - x.CurrentParticipants,
+            PricePerPerson = x.PricePerPerson,
+            RequiresApproval = x.RequiresApproval,
+            Level = x.Level.ToString(),
+            Status = x.Status.ToString(),
+            IsJoinedByCurrentUser = false,
+            FootActivityDetails = _footActivityService.TryMapDetail(x)
+        }).ToList();
+
+        return new PagedResult<EventListItemResponse> { Items = items, Page = page, PageSize = pageSize, TotalCount = total };
+    }
+
+    public async Task AdminCompleteFootActivityAsync(Guid eventId, bool force, CancellationToken cancellationToken = default)
+    {
+        RequireRole(_currentUserService, nameof(UserRole.Admin));
+        await _footActivityService.CompleteActivityAsync(eventId, force, cancellationToken);
+        await AddAuditLogAsync(
+            "FootActivityCompleted",
+            "Event",
+            eventId,
+            force ? "Yuruyus/kosu etkinligi admin tarafindan zorla tamamlandi." : "Yuruyus/kosu etkinligi admin tarafindan tamamlandi.",
+            null,
+            cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task AdminCancelFootActivityAsync(Guid eventId, CancellationToken cancellationToken = default)
+    {
+        RequireRole(_currentUserService, nameof(UserRole.Admin));
+        await _footActivityService.CancelActivityAsync(eventId, cancellationToken);
+        await AddAuditLogAsync("FootActivityCancelled", "Event", eventId, "Yuruyus/kosu etkinligi admin tarafindan iptal edildi.", null, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+    }
+
     private async Task NotifyModerationAsync(Guid userId, string title, string? reason, string type, IDictionary<string, string> data, CancellationToken cancellationToken)
     {
         var body = string.IsNullOrWhiteSpace(reason)
             ? "Icerik moderasyon kurallari nedeniyle kaldirildi."
             : $"Icerik moderasyon kurallari nedeniyle kaldirildi. Gerekce: {reason.Trim()}";
-        await _notifications.AddAsync(new Notification { UserId = userId, Title = title, Body = body, Type = type }, cancellationToken);
+        await _notifications.AddAsync(new Notification { UserId = userId, Title = title, Body = body, Type = type, DataJson = NotificationData.Serialize(data) }, cancellationToken);
         await _notificationSender.SendAsync(userId, title, body, type, data, cancellationToken);
     }
 

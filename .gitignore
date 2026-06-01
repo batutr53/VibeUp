@@ -364,3 +364,7 @@ FodyWeavers.xsd
 
 # Local secrets (Firebase service account, etc.)
 src/VibeUp.Api/secrets/*.json
+!src/VibeUp.Api/secrets/*.json.example
+
+# Runtime uploads
+src/VibeUp.Api/uploads/

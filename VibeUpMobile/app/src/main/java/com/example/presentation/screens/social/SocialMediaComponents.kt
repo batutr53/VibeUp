@@ -42,11 +42,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
+import coil.request.CachePolicy
+import coil.request.ImageRequest
 import com.example.domain.model.SocialPost
 import com.example.domain.model.SocialPostMedia
 import com.example.domain.model.Story
+import com.example.ui.theme.SocialOrange
+import com.example.ui.theme.SocialPink
+import com.example.ui.theme.SocialPurple
 import com.example.ui.theme.responsiveMediaHeight
 
 @Composable
@@ -122,12 +128,18 @@ fun SocialMediaFrame(
     enableVideoPlayback: Boolean = false
 ) {
     val isVideo = media.isVideo()
+    val context = LocalContext.current
     Box(modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant)) {
         if (isVideo && enableVideoPlayback) {
             VideoPlayer(url = media.url, modifier = Modifier.fillMaxSize())
         } else {
             AsyncImage(
-                model = media.thumbnailUrl ?: media.url,
+                model = ImageRequest.Builder(context)
+                    .data(media.thumbnailUrl ?: media.url)
+                    .crossfade(true)
+                    .memoryCachePolicy(CachePolicy.ENABLED)
+                    .diskCachePolicy(CachePolicy.ENABLED)
+                    .build(),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
@@ -175,9 +187,9 @@ fun StoryMediaSurface(story: Story, modifier: Modifier = Modifier) {
                         parseComposeColor(story.backgroundColor)?.let { Brush.linearGradient(listOf(it, it)) }
                             ?: Brush.linearGradient(
                                 listOf(
-                                    MaterialTheme.colorScheme.primary,
-                                    MaterialTheme.colorScheme.tertiary,
-                                    MaterialTheme.colorScheme.secondary
+                                    SocialOrange,
+                                    SocialPink,
+                                    SocialPurple
                                 )
                             )
                     )
@@ -197,7 +209,7 @@ fun StoryMediaSurface(story: Story, modifier: Modifier = Modifier) {
                 color = textColor,
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.ExtraBold,
-                modifier = Modifier.align(if (media == null) Alignment.Center else Alignment.BottomStart).padding(24.dp)
+                modifier = Modifier.align(if (media == null) Alignment.Center else Alignment.BottomStart).padding(16.dp)
             )
         }
     }

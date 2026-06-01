@@ -1,6 +1,7 @@
 package com.example.presentation.components
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -123,8 +124,11 @@ fun AppTextField(
             singleLine = singleLine,
             minLines = minLines,
             maxLines = maxLines,
+            shape = RoundedCornerShape(8.dp),
             colors = AppTextFieldDefaults.colors(errorText != null),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
         )
 
         if (showCharCounter && maxLength != null) {
@@ -227,8 +231,11 @@ private fun FormattedAppTextField(
             singleLine = singleLine,
             minLines = minLines,
             maxLines = maxLines,
+            shape = RoundedCornerShape(8.dp),
             colors = AppTextFieldDefaults.colors(errorText != null),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
         )
 
         if (showCharCounter && maxLength != null) {
@@ -285,7 +292,7 @@ private object AppTextFieldDefaults {
     @Composable
     fun colors(isError: Boolean) = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = MaterialTheme.colorScheme.primary,
-        unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+        unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
         errorBorderColor = MaterialTheme.colorScheme.error
     )
 }

@@ -373,8 +373,33 @@ data class AppNotification(
     val title: String,
     val body: String,
     val type: String,
+    val category: String,
+    val data: Map<String, String> = emptyMap(),
     val isRead: Boolean,
     val createdAt: String
+)
+
+data class SocialConnection(
+    val userId: String,
+    val fullName: String,
+    val username: String? = null,
+    val avatarUrl: String? = null,
+    val relationshipStatus: String = "None",
+    val canMessage: Boolean = false
+)
+
+data class NotificationSummary(
+    val unreadCount: Int = 0,
+    val unreadByCategory: Map<String, Int> = emptyMap()
+)
+
+data class NotificationPreferences(
+    val socialEnabled: Boolean = true,
+    val chatEnabled: Boolean = true,
+    val eventEnabled: Boolean = true,
+    val reservationEnabled: Boolean = true,
+    val systemEnabled: Boolean = true,
+    val mutedTypes: List<String> = emptyList()
 )
 
 data class Complaint(
@@ -549,7 +574,102 @@ data class CompletionSummary(
     val durationMinutes: Int,
     val earnedBadgeCodes: List<String> = emptyList(),
     val newBonds: List<UserRideBond> = emptyList(),
-    val totalXpEarned: Int = 0
+    val totalXpEarned: Int = 0,
+    val mode: String? = null
+)
+
+data class FootActivityDetail(
+    val id: String = "",
+    val eventId: String = "",
+    val mode: String = "Walk",
+    val maxParticipants: Int,
+    val minGroupSizeToStart: Int = 2,
+    val paceLevel: String = "Moderate",
+    val safetyBriefingRequired: Boolean = true,
+    val rulesMarkdown: String = "",
+    val startLatitude: Double,
+    val startLongitude: Double,
+    val startLabel: String = "",
+    val endLatitude: Double,
+    val endLongitude: Double,
+    val endLabel: String = "",
+    val routePolyline: String? = null,
+    val totalDistanceKm: Double,
+    val estimatedDurationMinutes: Int,
+    val sessionStatus: String = "Scheduled",
+    val sessionStartedAt: String? = null,
+    val sessionCompletedAt: String? = null,
+    val restStops: List<RestStop> = emptyList()
+)
+
+data class CreateFootActivityDetail(
+    val mode: String = "Walk",
+    val maxParticipants: Int,
+    val minGroupSizeToStart: Int = 2,
+    val paceLevel: String = "Moderate",
+    val safetyBriefingRequired: Boolean = true,
+    val rulesMarkdown: String = "",
+    val startLatitude: Double,
+    val startLongitude: Double,
+    val startLabel: String = "",
+    val endLatitude: Double,
+    val endLongitude: Double,
+    val endLabel: String = "",
+    val routePolyline: String? = null,
+    val totalDistanceKm: Double,
+    val estimatedDurationMinutes: Int,
+    val restStops: List<RestStop> = emptyList()
+)
+
+data class JoinFootActivityRequest(
+    val fitnessLevel: String,
+    val preferredPace: String,
+    val emergencyContact: String? = null,
+    val medicalNotes: String? = null,
+    val gearConfirmed: Boolean = false,
+    val briefingAcknowledged: Boolean = false
+)
+
+data class FootActivityParticipantProfile(
+    val id: String,
+    val participantId: String,
+    val userId: String,
+    val fullName: String,
+    val fitnessLevel: String,
+    val preferredPace: String,
+    val emergencyContact: String? = null,
+    val medicalNotes: String? = null,
+    val gearConfirmed: Boolean = false,
+    val briefingAcknowledged: Boolean = false,
+    val lastLatitude: Double? = null,
+    val lastLongitude: Double? = null,
+    val lastLocationAt: String? = null,
+    val currentRestStopId: String? = null,
+    val hasReachedEnd: Boolean = false
+)
+
+data class FootActivityLiveParticipant(
+    val userId: String,
+    val fullName: String,
+    val avatarUrl: String? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val lastLocationAt: String? = null,
+    val currentRestStopId: String? = null,
+    val currentRestStopName: String? = null,
+    val hasReachedEnd: Boolean = false,
+    val fitnessLevel: String = ""
+)
+
+data class FootActivityLiveStatus(
+    val eventId: String,
+    val sessionStatus: String,
+    val sessionStartedAt: String? = null,
+    val approvedParticipantCount: Int = 0,
+    val atRestStopCount: Int = 0,
+    val completedCount: Int = 0,
+    val detail: FootActivityDetail,
+    val participants: List<FootActivityLiveParticipant> = emptyList()
 )
 
 data class EventCategory(
@@ -595,6 +715,7 @@ data class Event(
     val status: String, // "Açık", "Dolu", "İptal"
     val sportDetails: SportDetails? = null,
     val motorRideDetail: MotorRideDetail? = null,
+    val footActivityDetail: FootActivityDetail? = null,
     val participants: List<EventParticipantSummary> = emptyList(),
     val participantIds: List<String> = emptyList(), // User tracking
     val waitlistCount: Int = 0,
@@ -697,6 +818,28 @@ data class Reservation(
     val depositAmount: Double,
     val status: String, // "Onaylandı", "Tamamlandı", "İptal"
     val paymentStatus: String // "Kapora Ödendi", "Tamamı Ödendi"
+)
+
+data class ReservationDetail(
+    val reservation: Reservation,
+    val remainingAmount: Double,
+    val isCustomer: Boolean,
+    val isVenueOwner: Boolean,
+    val canCancel: Boolean,
+    val canCollectRemainingPayment: Boolean,
+    val canComplete: Boolean,
+    val canMarkNoShow: Boolean,
+    val canManualRefund: Boolean,
+    val payments: List<ReservationPayment> = emptyList(),
+    val history: List<ReservationHistory> = emptyList()
+)
+
+data class ReservationPayment(
+    val id: String,
+    val amount: Double,
+    val status: String,
+    val provider: String,
+    val createdAt: String
 )
 
 data class ChatRoom(
@@ -1015,6 +1158,15 @@ data class PaywallInfo(
     val used: Int? = null,
     val limit: Int? = null,
     val period: String? = null
+)
+
+data class RouteEventAccess(
+    val canCreateMapRoute: Boolean = false,
+    val hasPremiumAccess: Boolean = false,
+    val isClubOwner: Boolean = false,
+    val isClubMember: Boolean = false,
+    val accessSource: String = "none",
+    val paywall: PaywallInfo? = null
 )
 
 data class EventOrganizerPremiumCapabilities(

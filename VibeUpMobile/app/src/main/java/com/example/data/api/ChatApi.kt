@@ -151,6 +151,32 @@ interface ChatApi {
         @Path("chatRoomId") chatRoomId: String,
         @Path("messageId") messageId: String
     ): ApiResponse<Any?>
+
+    @GET("api/chats/{chatRoomId}/voice")
+    suspend fun getVoiceStatus(
+        @Path("chatRoomId") chatRoomId: String
+    ): ApiResponse<ChatVoiceStatusResponseDto>
+
+    @POST("api/chats/{chatRoomId}/voice/start")
+    suspend fun startVoiceSession(
+        @Path("chatRoomId") chatRoomId: String
+    ): ApiResponse<ChatVoiceStatusResponseDto>
+
+    @POST("api/chats/{chatRoomId}/voice/join")
+    suspend fun joinVoiceSession(
+        @Path("chatRoomId") chatRoomId: String,
+        @Query("enableMic") enableMic: Boolean = false
+    ): ApiResponse<ChatVoiceJoinResponseDto>
+
+    @POST("api/chats/{chatRoomId}/voice/leave")
+    suspend fun leaveVoiceSession(
+        @Path("chatRoomId") chatRoomId: String
+    ): ApiResponse<ChatVoiceStatusResponseDto>
+
+    @POST("api/chats/{chatRoomId}/voice/end")
+    suspend fun endVoiceSession(
+        @Path("chatRoomId") chatRoomId: String
+    ): ApiResponse<ChatVoiceStatusResponseDto>
 }
 
 data class ChatRoomListItemDto(
@@ -297,6 +323,17 @@ data class UserTypingSignalRPayloadDto(
     val fullName: String
 )
 
+data class ChatOnlineUsersSignalRPayloadDto(
+    val chatRoomId: String,
+    val userIds: List<String>
+)
+
+data class UserPresenceSignalRPayloadDto(
+    val chatRoomId: String,
+    val userId: String,
+    val isOnline: Boolean
+)
+
 data class ChatModerationReportDto(
     val id: String,
     val chatRoomId: String,
@@ -307,4 +344,34 @@ data class ChatModerationReportDto(
     val description: String,
     val status: String,
     val createdAt: String
+)
+
+data class ChatVoiceStatusResponseDto(
+    val isMotorRideChat: Boolean = false,
+    val canStart: Boolean = false,
+    val canJoin: Boolean = false,
+    val canEnd: Boolean = false,
+    val isActive: Boolean = false,
+    val isCurrentUserInVoice: Boolean = false,
+    val activeParticipantCount: Int = 0,
+    val maxParticipants: Int = 0,
+    val serverUrl: String? = null,
+    val liveKitRoomName: String? = null,
+    val sessionId: String? = null,
+    val startedByUserId: String? = null,
+    val startedByName: String? = null,
+    val startedAt: String? = null
+)
+
+data class ChatVoiceJoinResponseDto(
+    val token: String,
+    val serverUrl: String,
+    val liveKitRoomName: String,
+    val canPublish: Boolean,
+    val status: ChatVoiceStatusResponseDto
+)
+
+data class VoiceSessionChangedSignalRPayloadDto(
+    val chatRoomId: String,
+    val status: ChatVoiceStatusResponseDto
 )

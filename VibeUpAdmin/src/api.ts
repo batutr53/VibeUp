@@ -20,10 +20,15 @@ import type {
   UpdateCategoryPayload,
   AdminPostComment,
   AdminMotorRideStats,
+  AdminFootActivityStats,
   MotorRideLiveStatus,
+  FootActivityLiveStatus,
   MotorRideParticipantProfile,
+  FootActivityParticipantProfile,
   MotorRideLocationPing,
-  MotorRideGeofenceEvent
+  FootActivityLocationPing,
+  MotorRideGeofenceEvent,
+  FootActivityGeofenceEvent
 } from "./types";
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? "http://localhost:5023").replace(/\/$/, "");
@@ -381,6 +386,31 @@ export const api = {
     }),
   cancelMotorRide: (eventId: string) =>
     request<void>(`/api/admin/motor-rides/${eventId}/cancel`, {
+      method: "POST"
+    }),
+  footActivityStats: () => request<AdminFootActivityStats>("/api/admin/foot-activities/stats"),
+  footActivities: (page: number, pageSize: number, sessionStatus?: string, mode?: string) =>
+    request<PagedResponse<EventItem>>(withPagination("/api/admin/foot-activities", page, pageSize, { sessionStatus, mode })),
+  footActivityLive: (eventId: string) => request<FootActivityLiveStatus>(`/api/admin/foot-activities/${eventId}/live`),
+  footActivityParticipants: (eventId: string) => request<FootActivityParticipantProfile[]>(`/api/admin/foot-activities/${eventId}/participants`),
+  footActivityLocationPings: (eventId: string, userId?: string, limit = 500) => {
+    const params = new URLSearchParams({ limit: String(limit) });
+    if (userId) params.set("userId", userId);
+    return request<FootActivityLocationPing[]>(`/api/admin/foot-activities/${eventId}/location-pings?${params.toString()}`);
+  },
+  footActivityGeofenceEvents: (eventId: string, userId?: string) => {
+    const params = new URLSearchParams();
+    if (userId) params.set("userId", userId);
+    const query = params.toString();
+    return request<FootActivityGeofenceEvent[]>(`/api/admin/foot-activities/${eventId}/geofence-events${query ? `?${query}` : ""}`);
+  },
+  completeFootActivity: (eventId: string, force = false) =>
+    request<void>(`/api/admin/foot-activities/${eventId}/complete`, {
+      method: "POST",
+      body: JSON.stringify({ force })
+    }),
+  cancelFootActivity: (eventId: string) =>
+    request<void>(`/api/admin/foot-activities/${eventId}/cancel`, {
       method: "POST"
     }),
   removeReview: (id: string, reason?: string) =>

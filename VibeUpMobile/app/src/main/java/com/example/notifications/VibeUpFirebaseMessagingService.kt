@@ -42,7 +42,8 @@ class VibeUpFirebaseMessagingService : FirebaseMessagingService() {
         super.onMessageReceived(message)
         val title = message.notification?.title ?: message.data["title"] ?: "VibeUp"
         val body = message.notification?.body ?: message.data["body"] ?: "Yeni bir bildirimin var."
-        Log.d(TAG, "Push message received. Title=$title, body=$body, data=${message.data}")
+        Log.d(TAG, "Push message received. Type=${message.data["type"].orEmpty()}")
+        NotificationRefreshBus.notifyChanged()
         showNotification(title, body, message.data)
     }
 

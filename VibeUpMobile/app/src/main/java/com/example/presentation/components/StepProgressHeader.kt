@@ -26,7 +26,7 @@ fun StepProgressHeader(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(16.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row(
@@ -55,15 +55,15 @@ fun StepProgressHeader(
 
                 Box(
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(26.dp)
                         .clip(CircleShape)
                         .background(indicatorColor),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = step.toString(),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
                         color = textColor
                     )
                 }
@@ -76,7 +76,7 @@ fun StepProgressHeader(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(4.dp)
+                            .height(2.dp)
                             .background(lineColor)
                     )
                 }
@@ -84,11 +84,11 @@ fun StepProgressHeader(
         }
         
         if (stepTitles.isNotEmpty() && currentStep <= stepTitles.size) {
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = "${currentStep}. Aşama: ${stepTitles[currentStep - 1]}",
                 style = MaterialTheme.typography.bodyMedium.copy(
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary
                 )
             )

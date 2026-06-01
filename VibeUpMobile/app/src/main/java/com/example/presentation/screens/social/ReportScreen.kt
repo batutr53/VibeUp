@@ -56,7 +56,7 @@ fun ReportScreen(
         }
     ) { padding ->
         Column(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(20.dp),
+            modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text("İçerik türü: $targetType", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -66,7 +66,7 @@ fun ReportScreen(
                 label = { Text("Sebep") },
                 placeholder = { Text("Spam, taciz, uygunsuz içerik...") },
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(8.dp),
                 singleLine = true
             )
             OutlinedTextField(
@@ -74,7 +74,7 @@ fun ReportScreen(
                 onValueChange = { description = it },
                 label = { Text("Açıklama") },
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(8.dp),
                 minLines = 5
             )
             Button(
@@ -93,7 +93,7 @@ fun ReportScreen(
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp)
+                shape = RoundedCornerShape(8.dp)
             ) {
                 Text(if (isSending) "Gönderiliyor..." else "Şikayeti Gönder", fontWeight = FontWeight.Bold)
             }

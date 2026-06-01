@@ -23,11 +23,10 @@ fun VenueCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isDark = androidx.compose.foundation.isSystemInDarkTheme()
-    val borderColor = if (isDark) MaterialTheme.colorScheme.outlineVariant else Color(0xFFDDE2EA)
+    val borderColor = MaterialTheme.colorScheme.outlineVariant
     OutlinedCard(
         onClick = onClick,
-        shape = RoundedCornerShape(24.dp),
+        shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.outlinedCardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
@@ -45,14 +44,14 @@ fun VenueCard(
                 contentDescription = venue.name,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .size(90.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .size(82.dp)
+                    .clip(RoundedCornerShape(8.dp))
             )
-            Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(12.dp))
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(90.dp),
+                    .height(82.dp),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
                 Column {
@@ -63,7 +62,7 @@ fun VenueCard(
                     ) {
                         Text(
                             text = venue.name,
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                             modifier = Modifier.weight(1f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

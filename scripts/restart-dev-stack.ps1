@@ -101,7 +101,7 @@ if (-not (Get-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContin
 Write-Host "API arka planda baslatiliyor: http://0.0.0.0:$Port"
 $env:ASPNETCORE_URLS = "http://0.0.0.0:$Port"
 $env:ASPNETCORE_ENVIRONMENT = "Development"
-Start-Process -FilePath "dotnet" -ArgumentList @("run", "--project", $apiProject, "--launch-profile", "http", "--no-build") -WorkingDirectory $ProjectRoot
+Start-Process -FilePath "dotnet" -ArgumentList @("run", "--project", $apiProject, "--launch-profile", "http", "--no-build") -WorkingDirectory $ProjectRoot -WindowStyle Hidden
 
 Start-Sleep -Seconds 8
 

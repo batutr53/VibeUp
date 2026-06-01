@@ -24,7 +24,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.VibeUpApp
+import com.example.presentation.components.AppScreenTitle
+import com.example.presentation.components.AppSearchBar
+import com.example.presentation.components.EmptyState
+import com.example.presentation.components.LoadingContent
 import com.example.presentation.viewmodel.ChatsViewModel
+import com.example.ui.theme.spacing
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -66,11 +71,7 @@ fun ChatsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = "Sohbetler",
-                            fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.headlineMedium
-                        )
+                        AppScreenTitle(text = "Sohbetler")
                         if (isLoading || isRefreshing) {
                             Spacer(modifier = Modifier.width(12.dp))
                             CircularProgressIndicator(
@@ -91,7 +92,7 @@ fun ChatsScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
+                    containerColor = MaterialTheme.colorScheme.background
                 )
             )
         },
@@ -109,109 +110,45 @@ fun ChatsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.surface)
+                    .background(MaterialTheme.colorScheme.background)
             ) {
-                // Search Bar
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { viewModel.onSearchChanged(it) },
-                    placeholder = { Text("Sohbet ara...") },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.Search,
-                            contentDescription = "Search Icon",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { viewModel.onSearchChanged("") }) {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = "Clear",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(24.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f),
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f)
-                    ),
+                AppSearchBar(
+                    query = searchQuery,
+                    onQueryChange = { viewModel.onSearchChanged(it) },
+                    placeholder = "Sohbet ara...",
+                    onClearClick = { viewModel.onSearchChanged("") },
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                        .padding(horizontal = MaterialTheme.spacing.lg, vertical = MaterialTheme.spacing.sm)
                         .testTag("chats_search_input")
                 )
 
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.08f))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
 
-                // Screen Content
                 when {
                     isLoading && chats.isEmpty() -> {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CircularProgressIndicator()
-                        }
+                        LoadingContent(message = "Sohbetler yükleniyor...")
                     }
 
                     errorMessage != null && chats.isEmpty() -> {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(24.dp),
-                            verticalArrangement = Arrangement.Center,
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = errorMessage ?: "Hata oluştu.",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.error,
-                                textAlign = TextAlign.Center
-                            )
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Button(
-                                onClick = { viewModel.loadChats() },
-                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                            ) {
-                                Text("Tekrar Dene")
-                            }
-                        }
+                        EmptyState(
+                            message = errorMessage ?: "Sohbetler yüklenemedi.",
+                            icon = Icons.Default.ChatBubbleOutline,
+                            actionText = "Tekrar dene",
+                            onActionClick = { viewModel.refresh() },
+                            modifier = Modifier.fillMaxSize()
+                        )
                     }
 
                     filteredChats.isEmpty() -> {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(24.dp),
-                            verticalArrangement = Arrangement.Center,
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.ChatBubbleOutline,
-                                contentDescription = "Boş Sohbet",
-                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
-                                modifier = Modifier.size(72.dp)
-                            )
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Text(
-                                text = if (searchQuery.isNotEmpty()) {
-                                    "Aradığın kriterlere uygun sohbet bulunamadı."
-                                } else {
-                                    "Henüz sohbet grubun yok. Bir etkinliğe katıldığında sohbetin burada görünecek."
-                                },
-                                style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 24.sp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth(0.85f)
-                            )
-                        }
+                        EmptyState(
+                            message = if (searchQuery.isNotEmpty()) {
+                                "Aradığın kriterlere uygun sohbet bulunamadı."
+                            } else {
+                                "Henüz sohbet grubun yok. Bir etkinliğe katıldığında sohbetin burada görünecek."
+                            },
+                            icon = Icons.Default.ChatBubbleOutline,
+                            modifier = Modifier.fillMaxSize()
+                        )
                     }
 
                     else -> {

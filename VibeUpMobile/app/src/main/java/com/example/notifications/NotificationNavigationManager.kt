@@ -38,16 +38,31 @@ object NotificationNavigationManager {
 
         val extras = intent.extras ?: return
         val type = extras.getString(EXTRA_TYPE)
-        val chatRoomId = extras.getString(EXTRA_CHAT_ROOM_ID)
-        val eventId = extras.getString(EXTRA_EVENT_ID)
-        val reservationId = extras.getString(EXTRA_RESERVATION_ID)
-        val postId = extras.getString(EXTRA_POST_ID)
-        val storyId = extras.getString(EXTRA_STORY_ID)
-        val clubId = extras.getString(EXTRA_CLUB_ID)
-        val userId = extras.getString(EXTRA_USER_ID)
-        val followRequestId = extras.getString(EXTRA_FOLLOW_REQUEST_ID)
+        val data = listOf(
+            EXTRA_CHAT_ROOM_ID,
+            EXTRA_EVENT_ID,
+            EXTRA_RESERVATION_ID,
+            EXTRA_POST_ID,
+            EXTRA_STORY_ID,
+            EXTRA_CLUB_ID,
+            EXTRA_USER_ID,
+            EXTRA_FOLLOW_REQUEST_ID
+        ).mapNotNull { key -> extras.getString(key)?.let { key to it } }.toMap()
 
-        _pendingTarget.value = when {
+        _pendingTarget.value = targetFor(type, data)
+    }
+
+    fun targetFor(type: String?, data: Map<String, String>): NotificationNavigationTarget? {
+        val chatRoomId = data[EXTRA_CHAT_ROOM_ID]
+        val eventId = data[EXTRA_EVENT_ID]
+        val reservationId = data[EXTRA_RESERVATION_ID]
+        val postId = data[EXTRA_POST_ID]
+        val storyId = data[EXTRA_STORY_ID]
+        val clubId = data[EXTRA_CLUB_ID]
+        val userId = data[EXTRA_USER_ID]
+        val followRequestId = data[EXTRA_FOLLOW_REQUEST_ID]
+
+        return when {
             !chatRoomId.isNullOrBlank() -> NotificationNavigationTarget(
                 route = Screen.ChatDetail.createRoute(chatRoomId),
                 sourceType = type
@@ -63,6 +78,12 @@ object NotificationNavigationManager {
                 sourceType = type
             )
 
+            !followRequestId.isNullOrBlank() ||
+                type.equals("FollowRequest", ignoreCase = true) -> NotificationNavigationTarget(
+                route = Screen.FollowRequests.route,
+                sourceType = type
+            )
+
             !clubId.isNullOrBlank() -> NotificationNavigationTarget(
                 route = Screen.ClubProfile.createRoute(clubId),
                 sourceType = type
@@ -73,14 +94,13 @@ object NotificationNavigationManager {
                 sourceType = type
             )
 
-            !followRequestId.isNullOrBlank() ||
-                type.equals("FollowRequest", ignoreCase = true) -> NotificationNavigationTarget(
-                route = Screen.FollowRequests.route,
+            !eventId.isNullOrBlank() && isMotorRideLiveType(type) -> NotificationNavigationTarget(
+                route = Screen.MotorRideLive.createRoute(eventId),
                 sourceType = type
             )
 
-            !eventId.isNullOrBlank() && isMotorRideLiveType(type) -> NotificationNavigationTarget(
-                route = Screen.MotorRideLive.createRoute(eventId),
+            !eventId.isNullOrBlank() && isFootActivityLiveType(type) -> NotificationNavigationTarget(
+                route = Screen.FootActivityLive.createRoute(eventId),
                 sourceType = type
             )
 
@@ -90,7 +110,7 @@ object NotificationNavigationManager {
             )
 
             !reservationId.isNullOrBlank() -> NotificationNavigationTarget(
-                route = Screen.Profile.route,
+                route = Screen.ReservationDetail.createRoute(reservationId),
                 sourceType = type
             )
 
@@ -119,6 +139,16 @@ object NotificationNavigationManager {
             "motorridedeviation",
             "motorridereststop",
             "motorrideendreached" -> true
+            else -> false
+        }
+    }
+
+    private fun isFootActivityLiveType(type: String?): Boolean {
+        return when (type?.lowercase()) {
+            "footactivitystarted",
+            "footactivitydeviation",
+            "footactivityreststop",
+            "footactivityendreached" -> true
             else -> false
         }
     }

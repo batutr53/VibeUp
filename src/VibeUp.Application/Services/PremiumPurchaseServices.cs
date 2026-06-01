@@ -248,6 +248,19 @@ public sealed class PremiumFacadeService : ServiceBase, IPremiumFacadeService
     public async Task<ClubPremiumSummaryResponse> GetClubPremiumSummaryAsync(Guid clubId, CancellationToken cancellationToken = default)
     {
         var currentPlan = await _subscriptionService.GetClubSubscriptionSummaryAsync(clubId, cancellationToken);
+        if (currentPlan is null)
+        {
+            var planCode = await _entitlementService.GetCurrentClubPlanCodeAsync(clubId, cancellationToken);
+            var plan = await _planService.GetPlanByCodeAsync(planCode, cancellationToken);
+            currentPlan = new CurrentSubscriptionResponse
+            {
+                Code = plan.Code,
+                Name = plan.Name,
+                Status = SubscriptionStatus.Active.ToString(),
+                StartedAt = _dateTimeProvider.UtcNow
+            };
+        }
+
         var entitlements = await _entitlementService.GetEffectiveClubEntitlementsAsync(clubId, cancellationToken);
         return new ClubPremiumSummaryResponse
         {

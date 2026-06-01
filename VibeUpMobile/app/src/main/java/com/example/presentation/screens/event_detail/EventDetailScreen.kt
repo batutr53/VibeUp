@@ -27,17 +27,23 @@ import com.example.domain.model.EventAdvancedStats
 import com.example.domain.model.EventOrganizerPremiumCapabilities
 import com.example.domain.repository.NetworkResult
 import com.example.presentation.components.CategoryIcon
+import com.example.presentation.components.AppScreenTitle
+import com.example.presentation.components.AppSectionTitle
+import com.example.presentation.components.AppCardTitle
 import com.example.presentation.components.RatingBadge
 import com.example.presentation.components.TrustScoreBadge
+import com.example.presentation.components.decodeRoutePolyline
 import com.example.presentation.components.getCategoryColor
 import com.example.presentation.screens.motor_ride.MotorRideJoinSheet
+import com.example.presentation.screens.foot_activity.FootActivityJoinSheet
 import com.example.presentation.viewmodel.AppViewModel
-import com.google.android.gms.maps.CameraUpdateFactory
+import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 import com.google.maps.android.compose.GoogleMap
 import com.google.maps.android.compose.MapUiSettings
 import com.google.maps.android.compose.Marker
 import com.google.maps.android.compose.MarkerState
+import com.google.maps.android.compose.Polyline
 import com.google.maps.android.compose.rememberCameraPositionState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -52,7 +58,8 @@ fun EventDetailScreen(
     onShareEvent: (String) -> Unit = {},
     onReportEvent: (String) -> Unit = {},
     onOpenPremium: () -> Unit = {},
-    onNavigateToMotorRideLive: (String) -> Unit = {}
+    onNavigateToMotorRideLive: (String) -> Unit = {},
+    onNavigateToFootActivityLive: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val appContainer = (context.applicationContext as VibeUpApp).container
@@ -85,12 +92,19 @@ fun EventDetailScreen(
     var aiResult by remember(eventId) { mutableStateOf<String?>(null) }
     var isGeneratingAi by remember(eventId) { mutableStateOf(false) }
     var showMotorJoinSheet by remember(eventId) { mutableStateOf(false) }
+    var showFootJoinSheet by remember(eventId) { mutableStateOf(false) }
     var isMotorProfileSubmitting by remember(eventId) { mutableStateOf(false) }
+    var isFootProfileSubmitting by remember(eventId) { mutableStateOf(false) }
     var isMotorActionLoading by remember(eventId) { mutableStateOf(false) }
+    var isFootActionLoading by remember(eventId) { mutableStateOf(false) }
     var motorProfileSaved by remember(eventId) { mutableStateOf(false) }
+    var footProfileSaved by remember(eventId) { mutableStateOf(false) }
     var completionSummary by remember(eventId) { mutableStateOf<com.example.domain.model.CompletionSummary?>(null) }
+    var footCompletionSummary by remember(eventId) { mutableStateOf<com.example.domain.model.CompletionSummary?>(null) }
     var isCompletionLoading by remember(eventId) { mutableStateOf(false) }
+    var isFootCompletionLoading by remember(eventId) { mutableStateOf(false) }
     var showCompleteRideDialog by remember(eventId) { mutableStateOf(false) }
+    var showCompleteFootDialog by remember(eventId) { mutableStateOf(false) }
 
     LaunchedEffect(eventId, joinStatus) {
         isEventLoading = true
@@ -179,7 +193,9 @@ fun EventDetailScreen(
 
     val themeColor = getCategoryColor(eventDetail.category)
     val motorDetail = eventDetail.motorRideDetail
+    val footDetail = eventDetail.footActivityDetail
     val isMotorEvent = motorDetail != null
+    val isFootEvent = footDetail != null
     val isLiveRide = motorDetail?.sessionStatus.equals("InProgress", ignoreCase = true) ||
         motorDetail?.sessionStatus.equals("AtRestStop", ignoreCase = true) ||
         motorDetail?.sessionStatus.equals("Briefing", ignoreCase = true)
@@ -207,6 +223,30 @@ fun EventDetailScreen(
         }
     }
 
+    val footSessionStatus = footDetail?.sessionStatus.orEmpty()
+    val isLiveFootActivity = footDetail?.sessionStatus.equals("InProgress", ignoreCase = true) ||
+        footDetail?.sessionStatus.equals("AtRestStop", ignoreCase = true) ||
+        footDetail?.sessionStatus.equals("Briefing", ignoreCase = true)
+    val canStartFootBriefing = isOrganizer && footSessionStatus.equals("Scheduled", ignoreCase = true)
+    val canStartFootActivity = isOrganizer && (
+        footSessionStatus.equals("Scheduled", ignoreCase = true) ||
+            footSessionStatus.equals("Briefing", ignoreCase = true)
+        )
+    val canCompleteFootActivity = isOrganizer && (
+        footSessionStatus.equals("InProgress", ignoreCase = true) ||
+            footSessionStatus.equals("AtRestStop", ignoreCase = true)
+        )
+
+    LaunchedEffect(eventId, footDetail?.sessionStatus) {
+        if (footDetail?.sessionStatus.equals("Completed", ignoreCase = true)) {
+            isFootCompletionLoading = true
+            viewModel.getFootActivityCompletionSummary(eventId) { result ->
+                isFootCompletionLoading = false
+                result.onSuccess { footCompletionSummary = it }
+            }
+        }
+    }
+
     if (eventDetail.friendsGoing.friendsCount > 0) {
         LaunchedEffect(eventDetail.id, eventDetail.friendsGoing.friendsCount) {
             // Backend now sends friends-going context with event detail; no extra call is needed here.
@@ -230,7 +270,7 @@ fun EventDetailScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Etkinlik Detayı", fontWeight = FontWeight.Bold) },
+                title = { AppScreenTitle(text = "Etkinlik Detayı") },
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri")
@@ -272,7 +312,7 @@ fun EventDetailScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(20.dp),
+                        .padding(16.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -284,8 +324,8 @@ fun EventDetailScreen(
                         )
                         Text(
                             text = if (eventDetail.pricePerPerson == 0.0) "Ücretsiz" else "${eventDetail.pricePerPerson.toInt()} ₺",
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
-                            color = MaterialTheme.colorScheme.primary
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
 
@@ -302,7 +342,7 @@ fun EventDetailScreen(
                                     disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
                                     disabledContentColor = themeColor
                                 ),
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier
                                     .width(110.dp)
                                     .height(52.dp)
@@ -321,7 +361,7 @@ fun EventDetailScreen(
                                     disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                                     disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
                                 ),
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier
                                     .width(110.dp)
                                     .height(52.dp)
@@ -350,7 +390,7 @@ fun EventDetailScreen(
                                         containerColor = if (isInWaitlist) MaterialTheme.colorScheme.secondaryContainer else themeColor,
                                         contentColor = if (isInWaitlist) MaterialTheme.colorScheme.onSecondaryContainer else Color.White
                                     ),
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = RoundedCornerShape(8.dp),
                                     modifier = Modifier
                                         .width(180.dp)
                                         .height(52.dp)
@@ -375,7 +415,7 @@ fun EventDetailScreen(
                                         containerColor = themeColor,
                                         contentColor = Color.White
                                     ),
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = RoundedCornerShape(8.dp),
                                     modifier = Modifier
                                                 .width(180.dp)
                                                 .height(52.dp)
@@ -432,15 +472,8 @@ fun EventDetailScreen(
                 }
             }
 
-            Column(modifier = Modifier.padding(24.dp)) {
-                Text(
-                    text = eventDetail.title,
-                    style = MaterialTheme.typography.headlineSmall.copy(
-                        fontWeight = FontWeight.ExtraBold,
-                        lineHeight = 32.sp
-                    ),
-                    color = MaterialTheme.colorScheme.onBackground
-                )
+            Column(modifier = Modifier.padding(16.dp)) {
+                AppScreenTitle(text = eventDetail.title, maxLines = 3)
                 
                 Spacer(modifier = Modifier.height(12.dp))
 
@@ -469,11 +502,11 @@ fun EventDetailScreen(
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surface
                     ),
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        modifier = Modifier.padding(20.dp),
+                        modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         // Date Slot
@@ -623,6 +656,57 @@ fun EventDetailScreen(
                     }
                 }
 
+                if (isFootEvent && footDetail != null) {
+                    Spacer(modifier = Modifier.height(24.dp))
+                    FootActivityEventSection(
+                        detail = footDetail,
+                        isOrganizer = isOrganizer,
+                        isParticipant = isUserPart,
+                        approvedParticipant = approvedParticipant,
+                        isLiveActivity = isLiveFootActivity,
+                        canStartBriefing = canStartFootBriefing,
+                        canStartActivity = canStartFootActivity,
+                        canCompleteActivity = canCompleteFootActivity,
+                        footProfileSaved = footProfileSaved,
+                        isFootActionLoading = isFootActionLoading,
+                        onOpenJoinSheet = { showFootJoinSheet = true },
+                        onStartBriefing = {
+                            isFootActionLoading = true
+                            viewModel.startFootActivityBriefing(eventId) { result ->
+                                isFootActionLoading = false
+                                result.onSuccess {
+                                    Toast.makeText(context, "Brifing başlatıldı!", Toast.LENGTH_SHORT).show()
+                                    scope.launch { event = viewModel.getEventDetail(eventId) }
+                                }.onFailure { error ->
+                                    Toast.makeText(context, error.message ?: "Brifing başlatılamadı.", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        },
+                        onStartActivity = {
+                            isFootActionLoading = true
+                            viewModel.startFootActivity(eventId) { result ->
+                                isFootActionLoading = false
+                                result.onSuccess {
+                                    Toast.makeText(context, "Etkinlik başlatıldı!", Toast.LENGTH_SHORT).show()
+                                    scope.launch { event = viewModel.getEventDetail(eventId) }
+                                }.onFailure { error ->
+                                    Toast.makeText(context, error.message ?: "Başlatılamadı.", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        },
+                        onCompleteActivity = { showCompleteFootDialog = true },
+                        onOpenLive = { onNavigateToFootActivityLive(eventId) }
+                    )
+
+                    if (footDetail.sessionStatus.equals("Completed", ignoreCase = true)) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        FootActivityCompletionCard(
+                            summary = footCompletionSummary,
+                            isLoading = isFootCompletionLoading
+                        )
+                    }
+                }
+
                 // 3. Football Section (SportDetails match) - Display extra visual layout
                 if (eventDetail.category.lowercase() == "futbol" && eventDetail.sportDetails != null) {
                     Spacer(modifier = Modifier.height(24.dp))
@@ -636,7 +720,7 @@ fun EventDetailScreen(
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.05f)
                         ),
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -679,7 +763,7 @@ fun EventDetailScreen(
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
                     ),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -807,7 +891,7 @@ fun EventDetailScreen(
                     Spacer(modifier = Modifier.height(16.dp))
                     Card(
                         colors = CardDefaults.cardColors(containerColor = themeColor.copy(alpha = 0.08f)),
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -848,7 +932,7 @@ fun EventDetailScreen(
                         colors = CardDefaults.cardColors(
                             containerColor = themeColor.copy(alpha = 0.08f)
                         ),
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(18.dp)) {
@@ -1051,10 +1135,7 @@ fun EventDetailScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 12.dp)
             ) {
-                Text(
-                    text = "Etkinliğe Davet Gönder",
-                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold)
-                )
+                AppSectionTitle(text = "Etkinliğe Davet Gönder")
                 Text(
                     text = "Kullanıcı ara, seç ve istersen kısa bir not ekle.",
                     style = MaterialTheme.typography.bodyMedium,
@@ -1071,7 +1152,7 @@ fun EventDetailScreen(
                     singleLine = true,
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp)
+                    shape = RoundedCornerShape(8.dp)
                 )
 
                 OutlinedTextField(
@@ -1083,7 +1164,7 @@ fun EventDetailScreen(
                         .padding(top = 12.dp),
                     minLines = 3,
                     maxLines = 4,
-                    shape = RoundedCornerShape(18.dp)
+                    shape = RoundedCornerShape(8.dp)
                 )
 
                 Text(
@@ -1126,7 +1207,7 @@ fun EventDetailScreen(
                                             selectedInviteUserIds + user.id
                                         }
                                     },
-                                    shape = RoundedCornerShape(18.dp),
+                                    shape = RoundedCornerShape(8.dp),
                                     colors = CardDefaults.cardColors(
                                         containerColor = if (isSelected) {
                                             themeColor.copy(alpha = 0.12f)
@@ -1200,7 +1281,7 @@ fun EventDetailScreen(
                         containerColor = themeColor,
                         contentColor = Color.White
                     ),
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(8.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(54.dp)
@@ -1293,6 +1374,174 @@ fun EventDetailScreen(
             }
         )
     }
+
+    if (showCompleteFootDialog) {
+        AlertDialog(
+            onDismissRequest = { showCompleteFootDialog = false },
+            title = { Text("Etkinliği Tamamla") },
+            text = { Text("Yürüyüş/koşu etkinliğini şimdi sonlandırmak istiyor musunuz?") },
+            confirmButton = {
+                Button(onClick = {
+                    isFootActionLoading = true
+                    viewModel.completeFootActivity(eventId, force = false) { result ->
+                        isFootActionLoading = false
+                        showCompleteFootDialog = false
+                        result.onSuccess {
+                            Toast.makeText(context, "Etkinlik tamamlandı!", Toast.LENGTH_SHORT).show()
+                            scope.launch { event = viewModel.getEventDetail(eventId) }
+                        }.onFailure { error ->
+                            Toast.makeText(context, error.message ?: "Tamamlanamadı.", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }) { Text("Tamamla") }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        isFootActionLoading = true
+                        viewModel.completeFootActivity(eventId, force = true) { result ->
+                            isFootActionLoading = false
+                            showCompleteFootDialog = false
+                            result.onSuccess {
+                                Toast.makeText(context, "Etkinlik zorla tamamlandı.", Toast.LENGTH_SHORT).show()
+                                scope.launch { event = viewModel.getEventDetail(eventId) }
+                            }.onFailure { error ->
+                                Toast.makeText(context, error.message ?: "Tamamlanamadı.", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }) { Text("Zorla") }
+                    OutlinedButton(onClick = { showCompleteFootDialog = false }) { Text("Vazgeç") }
+                }
+            }
+        )
+    }
+
+    if (showFootJoinSheet && footDetail != null) {
+        FootActivityJoinSheet(
+            detail = footDetail,
+            isSubmitting = isFootProfileSubmitting,
+            onDismiss = { showFootJoinSheet = false },
+            onSubmit = { request ->
+                isFootProfileSubmitting = true
+                viewModel.joinFootActivityProfile(eventId, request) { result ->
+                    isFootProfileSubmitting = false
+                    result.onSuccess {
+                        footProfileSaved = true
+                        showFootJoinSheet = false
+                        Toast.makeText(context, "Katılım profili kaydedildi.", Toast.LENGTH_SHORT).show()
+                    }.onFailure { error ->
+                        Toast.makeText(context, error.message ?: "Profil kaydedilemedi.", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun FootActivityCompletionCard(
+    summary: com.example.domain.model.CompletionSummary?,
+    isLoading: Boolean
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f)),
+        shape = RoundedCornerShape(8.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Etkinlik Tamamlandı", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.tertiary)
+            when {
+                isLoading -> CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                summary == null -> Text("Özet yüklenemedi.", style = MaterialTheme.typography.bodySmall)
+                else -> {
+                    Text("${String.format("%.1f", summary.totalDistanceKm)} km • ${summary.durationMinutes} dk • +${summary.totalXpEarned} XP")
+                    if (summary.earnedBadgeCodes.isNotEmpty()) {
+                        Text("Rozetler: ${summary.earnedBadgeCodes.joinToString()}", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FootActivityEventSection(
+    detail: com.example.domain.model.FootActivityDetail,
+    isOrganizer: Boolean,
+    isParticipant: Boolean,
+    approvedParticipant: Boolean,
+    isLiveActivity: Boolean,
+    canStartBriefing: Boolean,
+    canStartActivity: Boolean,
+    canCompleteActivity: Boolean,
+    footProfileSaved: Boolean,
+    isFootActionLoading: Boolean,
+    onOpenJoinSheet: () -> Unit,
+    onStartBriefing: () -> Unit,
+    onStartActivity: () -> Unit,
+    onCompleteActivity: () -> Unit,
+    onOpenLive: () -> Unit
+) {
+    val modeLabel = if (detail.mode.equals("Run", ignoreCase = true)) "Koşu" else "Yürüyüş"
+    Text(
+        text = modeLabel,
+        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+        color = MaterialTheme.colorScheme.primary
+    )
+    Spacer(modifier = Modifier.height(10.dp))
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)),
+        shape = RoundedCornerShape(8.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("${detail.startLabel} → ${detail.endLabel}", fontWeight = FontWeight.SemiBold)
+            Text("Durum: ${detail.sessionStatus}")
+            Text("${String.format("%.1f", detail.totalDistanceKm)} km • ~${detail.estimatedDurationMinutes} dk • Tempo: ${detail.paceLevel}")
+            RouteOverviewMap(
+                routePolyline = detail.routePolyline,
+                startLatitude = detail.startLatitude,
+                startLongitude = detail.startLongitude,
+                startLabel = detail.startLabel,
+                endLatitude = detail.endLatitude,
+                endLongitude = detail.endLongitude,
+                endLabel = detail.endLabel,
+                restStops = detail.restStops,
+                isCompleted = detail.sessionStatus.equals("Completed", ignoreCase = true)
+            )
+            if (detail.rulesMarkdown.isNotBlank()) {
+                Text("Kurallar", fontWeight = FontWeight.Bold)
+                Text(detail.rulesMarkdown, style = MaterialTheme.typography.bodySmall)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                if (isOrganizer && canStartBriefing) {
+                    OutlinedButton(onClick = onStartBriefing, enabled = !isFootActionLoading, modifier = Modifier.weight(1f)) {
+                        Text("Brifing")
+                    }
+                }
+                if (isOrganizer && canStartActivity) {
+                    Button(onClick = onStartActivity, enabled = !isFootActionLoading, modifier = Modifier.weight(1f)) {
+                        Text("Başlat")
+                    }
+                }
+                if (isOrganizer && canCompleteActivity) {
+                    Button(onClick = onCompleteActivity, enabled = !isFootActionLoading, modifier = Modifier.weight(1f)) {
+                        Text("Bitir")
+                    }
+                }
+                if (isLiveActivity && (isParticipant || isOrganizer)) {
+                    Button(onClick = onOpenLive, modifier = Modifier.weight(1f)) {
+                        Text("Canlı")
+                    }
+                }
+            }
+            if (isParticipant && approvedParticipant && !footProfileSaved) {
+                OutlinedButton(onClick = onOpenJoinSheet, modifier = Modifier.fillMaxWidth()) {
+                    Text("Katılım Profilini Tamamla")
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -1302,7 +1551,7 @@ private fun MotorRideCompletionCard(
 ) {
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f)),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(8.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1345,12 +1594,10 @@ private fun MotorRideEventSection(
     onCompleteRide: () -> Unit,
     onOpenLive: () -> Unit
 ) {
-    val cameraPositionState = rememberCameraPositionState()
-    LaunchedEffect(detail.startLatitude, detail.startLongitude) {
-        cameraPositionState.move(
-            CameraUpdateFactory.newLatLngZoom(LatLng(detail.startLatitude, detail.startLongitude), 10f)
-        )
+    val cameraPositionState = rememberCameraPositionState {
+        position = CameraPosition.fromLatLngZoom(LatLng(detail.startLatitude, detail.startLongitude), 10f)
     }
+    val routePoints = remember(detail.routePolyline) { decodeRoutePolyline(detail.routePolyline) }
 
     Text(
         text = "Motor Sürüşü",
@@ -1360,7 +1607,7 @@ private fun MotorRideEventSection(
     Spacer(modifier = Modifier.height(10.dp))
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(8.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1368,13 +1615,16 @@ private fun MotorRideEventSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(180.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(8.dp))
             ) {
                 GoogleMap(
                     modifier = Modifier.fillMaxSize(),
                     cameraPositionState = cameraPositionState,
                     uiSettings = MapUiSettings(zoomControlsEnabled = false, scrollGesturesEnabled = false, zoomGesturesEnabled = false)
                 ) {
+                    if (routePoints.isNotEmpty()) {
+                        Polyline(points = routePoints, color = MaterialTheme.colorScheme.primary, width = 10f)
+                    }
                     Marker(state = MarkerState(LatLng(detail.startLatitude, detail.startLongitude)), title = detail.startLabel)
                     Marker(state = MarkerState(LatLng(detail.endLatitude, detail.endLongitude)), title = detail.endLabel)
                     detail.restStops.forEach { stop ->
@@ -1385,6 +1635,9 @@ private fun MotorRideEventSection(
             Text("${detail.startLabel} → ${detail.endLabel}", fontWeight = FontWeight.SemiBold)
             Text("Durum: ${detail.sessionStatus}")
             Text("${String.format("%.1f", detail.totalDistanceKm)} km • ~${detail.estimatedDurationMinutes} dk • ${detail.restStops.size} mola")
+            if (detail.sessionStatus.equals("Completed", ignoreCase = true)) {
+                Text("Geçmiş rota özeti", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            }
             if (detail.minEngineCc != null || detail.maxEngineCc != null) {
                 Text("CC: ${detail.minEngineCc ?: "—"} – ${detail.maxEngineCc ?: "—"}")
             }
@@ -1401,7 +1654,7 @@ private fun MotorRideEventSection(
                         onClick = onStartBriefing,
                         enabled = !isMotorActionLoading,
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp)
+                        shape = RoundedCornerShape(8.dp)
                     ) {
                         Text(if (isMotorActionLoading) "..." else "Brifing Başlat")
                     }
@@ -1411,7 +1664,7 @@ private fun MotorRideEventSection(
                         onClick = onStartRide,
                         enabled = !isMotorActionLoading,
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp)
+                        shape = RoundedCornerShape(8.dp)
                     ) {
                         Text(if (isMotorActionLoading) "..." else "Sürüşü Başlat")
                     }
@@ -1421,7 +1674,7 @@ private fun MotorRideEventSection(
                         onClick = onCompleteRide,
                         enabled = !isMotorActionLoading,
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(8.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary)
                     ) {
                         Text("Sürüşü Bitir")
@@ -1431,7 +1684,7 @@ private fun MotorRideEventSection(
                     Button(
                         onClick = onOpenLive,
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp)
+                        shape = RoundedCornerShape(8.dp)
                     ) {
                         Icon(Icons.Default.Map, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
@@ -1440,8 +1693,53 @@ private fun MotorRideEventSection(
                 }
             }
             if (isParticipant && approvedParticipant && !motorProfileSaved) {
-                OutlinedButton(onClick = onOpenJoinSheet, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                OutlinedButton(onClick = onOpenJoinSheet, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp)) {
                     Text("Motor Profilini Tamamla")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RouteOverviewMap(
+    routePolyline: String?,
+    startLatitude: Double,
+    startLongitude: Double,
+    startLabel: String,
+    endLatitude: Double,
+    endLongitude: Double,
+    endLabel: String,
+    restStops: List<com.example.domain.model.RestStop>,
+    isCompleted: Boolean
+) {
+    val routePoints = remember(routePolyline) { decodeRoutePolyline(routePolyline) }
+    val cameraPositionState = rememberCameraPositionState {
+        position = CameraPosition.fromLatLngZoom(LatLng(startLatitude, startLongitude), 10f)
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (isCompleted) {
+            Text("Geçmiş rota özeti", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(180.dp)
+                .clip(RoundedCornerShape(8.dp))
+        ) {
+            GoogleMap(
+                modifier = Modifier.fillMaxSize(),
+                cameraPositionState = cameraPositionState,
+                uiSettings = MapUiSettings(zoomControlsEnabled = false, scrollGesturesEnabled = false, zoomGesturesEnabled = false)
+            ) {
+                if (routePoints.isNotEmpty()) {
+                    Polyline(points = routePoints, color = MaterialTheme.colorScheme.primary, width = 10f)
+                }
+                Marker(state = MarkerState(LatLng(startLatitude, startLongitude)), title = startLabel)
+                Marker(state = MarkerState(LatLng(endLatitude, endLongitude)), title = endLabel)
+                restStops.forEach { stop ->
+                    Marker(state = MarkerState(LatLng(stop.latitude, stop.longitude)), title = stop.name)
                 }
             }
         }
@@ -1482,7 +1780,7 @@ private fun OrganizerManagementPanel(
 
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(8.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -1554,12 +1852,12 @@ private fun OrganizerManagementPanel(
                 }
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    Button(onClick = onOpenQrScanner, modifier = Modifier.weight(1f), shape = RoundedCornerShape(16.dp)) {
+                    Button(onClick = onOpenQrScanner, modifier = Modifier.weight(1f), shape = RoundedCornerShape(8.dp)) {
                         Icon(Icons.Default.QrCodeScanner, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("QR Tara")
                     }
-                    OutlinedButton(onClick = onOpenManualCheckIn, modifier = Modifier.weight(1f), shape = RoundedCornerShape(16.dp)) {
+                    OutlinedButton(onClick = onOpenManualCheckIn, modifier = Modifier.weight(1f), shape = RoundedCornerShape(8.dp)) {
                         Text("Kod Gir")
                     }
                 }
@@ -1630,7 +1928,7 @@ private fun OrganizerManagementPanel(
                     onClick = onGenerateAi,
                     enabled = aiPrompt.isNotBlank() && !isGeneratingAi,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp)
+                    shape = RoundedCornerShape(8.dp)
                 ) {
                     if (isGeneratingAi) {
                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
@@ -1684,7 +1982,7 @@ private fun OrganizerManagementPanel(
                 onClick = onSendAnnouncement,
                 enabled = canSendAnnouncement && announcementText.isNotBlank() && !isSendingAnnouncement,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp)
+                shape = RoundedCornerShape(8.dp)
             ) {
                 if (isSendingAnnouncement) {
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
@@ -1703,7 +2001,7 @@ private fun OrganizerManagementPanel(
 private fun OrganizerMetricChip(label: String, value: String, modifier: Modifier = Modifier) {
     Surface(
         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(8.dp),
         modifier = modifier
     ) {
         Column(modifier = Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1739,7 +2037,7 @@ private fun ParticipantApprovalRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1774,7 +2072,7 @@ private fun CheckInParticipantRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f), RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f), RoundedCornerShape(8.dp))
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -1816,7 +2114,7 @@ private fun InviteHintCard(text: String) {
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
         ),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(8.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Text(
@@ -1892,7 +2190,7 @@ private fun OrganizerPremiumFeatureCard(
                 MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
             }
         ),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(8.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(

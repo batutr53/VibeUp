@@ -26,16 +26,17 @@ fun AppPrimaryButton(
     Button(
         onClick = onClick,
         enabled = enabled && !isLoading,
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.medium,
         colors = ButtonDefaults.buttonColors(
             containerColor = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary,
-            disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.40f),
-            disabledContentColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.60f)
+            disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+            disabledContentColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.72f)
         ),
         modifier = modifier
             .then(if (fullWidth) Modifier.fillMaxWidth() else Modifier)
-            .height(responsiveButtonHeight())
+            .height(responsiveButtonHeight()),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp)
     ) {
         if (isLoading) {
             CircularProgressIndicator(
@@ -52,17 +53,13 @@ fun AppPrimaryButton(
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                 }
                 Text(
                     text = text,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp,
-                        letterSpacing = 0.5.sp
-                    ),
+                    style = MaterialTheme.typography.labelLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

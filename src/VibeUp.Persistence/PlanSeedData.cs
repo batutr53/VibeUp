@@ -98,7 +98,8 @@ internal static class PlanSeedData
         Feature(PremiumFeatureCodes.EventParticipantExport, false),
         Feature(PremiumFeatureCodes.EventPostEventReport, false),
         Feature(PremiumFeatureCodes.EventBoost, false),
-        Feature(PremiumFeatureCodes.ClubCreate, true),
+        Feature(PremiumFeatureCodes.EventMapRoute, false),
+        Feature(PremiumFeatureCodes.ClubCreate, false),
         Feature(PremiumFeatureCodes.ClubMaxMembers, true, 50),
         Feature(PremiumFeatureCodes.ClubRoles, false),
         Feature(PremiumFeatureCodes.ClubAnalytics, false),
@@ -109,7 +110,7 @@ internal static class PlanSeedData
     );
 
     private static PlanDefinition PlusPlan() => new(
-        "plus", "Plus", "Bireysel premium deneyim.", PlanType.Plus, 99m, 990m, false, 10,
+        "plus", "VibeUp Premium", "Tum premium ozellikleri tek planda.", PlanType.Plus, 199m, 1990m, true, 10,
         Feature(PremiumFeatureCodes.ProfileVisitors, true),
         Feature(PremiumFeatureCodes.ProfileTheme, true),
         Feature(PremiumFeatureCodes.ProfileBadgeShowcase, true),
@@ -117,13 +118,40 @@ internal static class PlanSeedData
         Feature(PremiumFeatureCodes.NotificationFavoriteAlerts, true),
         Feature(PremiumFeatureCodes.ProfileBoost, true),
         Feature(PremiumFeatureCodes.AiRecommendations, true),
-        Feature(PremiumFeatureCodes.AiMonthlyCredits, true, 20, LimitPeriod.Monthly),
-        Feature(PremiumFeatureCodes.StoryMonthlyLimit, true, 50, LimitPeriod.Monthly),
-        Feature(PremiumFeatureCodes.PostMonthlyLimit, true, 100, LimitPeriod.Monthly)
+        Feature(PremiumFeatureCodes.EventCreate, true),
+        Feature(PremiumFeatureCodes.EventCreateMonthlyLimit, true, 100, LimitPeriod.Monthly),
+        Feature(PremiumFeatureCodes.EventMaxParticipants, true, 500),
+        Feature(PremiumFeatureCodes.EventQrCheckin, true),
+        Feature(PremiumFeatureCodes.EventWaitlist, true),
+        Feature(PremiumFeatureCodes.EventApprovalRequired, true),
+        Feature(PremiumFeatureCodes.EventBulkInvite, true),
+        Feature(PremiumFeatureCodes.EventBulkInviteMonthlyLimit, true, 1000, LimitPeriod.Monthly),
+        Feature(PremiumFeatureCodes.EventBulkAnnouncement, true),
+        Feature(PremiumFeatureCodes.EventBulkAnnouncementMonthlyLimit, true, 100, LimitPeriod.Monthly),
+        Feature(PremiumFeatureCodes.EventAdvancedStats, true),
+        Feature(PremiumFeatureCodes.EventNoShowAnalysis, true),
+        Feature(PremiumFeatureCodes.EventParticipantExport, true),
+        Feature(PremiumFeatureCodes.EventPostEventReport, true),
+        Feature(PremiumFeatureCodes.EventBoost, true),
+        Feature(PremiumFeatureCodes.EventMapRoute, true),
+        Feature(PremiumFeatureCodes.ClubCreate, true),
+        Feature(PremiumFeatureCodes.ClubMaxMembers, true, 1000),
+        Feature(PremiumFeatureCodes.ClubRoles, true),
+        Feature(PremiumFeatureCodes.ClubAnalytics, true),
+        Feature(PremiumFeatureCodes.ClubVerifiedBadge, true),
+        Feature(PremiumFeatureCodes.ClubCustomSlug, true),
+        Feature(PremiumFeatureCodes.ClubBulkAnnouncement, true, 100, LimitPeriod.Monthly),
+        Feature(PremiumFeatureCodes.ClubPolls, true),
+        Feature(PremiumFeatureCodes.ClubAlbum, true),
+        Feature(PremiumFeatureCodes.ClubBoost, true),
+        Feature(PremiumFeatureCodes.AiEventAssistant, true),
+        Feature(PremiumFeatureCodes.AiMonthlyCredits, true, 100, LimitPeriod.Monthly),
+        Feature(PremiumFeatureCodes.StoryMonthlyLimit, true, 100, LimitPeriod.Monthly),
+        Feature(PremiumFeatureCodes.PostMonthlyLimit, true, 200, LimitPeriod.Monthly)
     );
 
     private static PlanDefinition OrganizerProPlan() => new(
-        "organizer_pro", "Organizer Pro", "Etkinliklerini profesyonel yonet.", PlanType.OrganizerPro, 299m, 2990m, true, 20,
+        "organizer_pro", "Organizer Pro", "Eski etkinlik premium plani.", PlanType.OrganizerPro, 299m, 2990m, false, 20,
         Feature(PremiumFeatureCodes.EventCreate, true),
         Feature(PremiumFeatureCodes.EventCreateMonthlyLimit, true, 100, LimitPeriod.Monthly),
         Feature(PremiumFeatureCodes.EventMaxParticipants, true, 250),
@@ -139,12 +167,13 @@ internal static class PlanSeedData
         Feature(PremiumFeatureCodes.EventParticipantExport, true),
         Feature(PremiumFeatureCodes.EventPostEventReport, true),
         Feature(PremiumFeatureCodes.EventBoost, true),
+        Feature(PremiumFeatureCodes.EventMapRoute, true),
         Feature(PremiumFeatureCodes.AiEventAssistant, true),
         Feature(PremiumFeatureCodes.AiMonthlyCredits, true, 50, LimitPeriod.Monthly)
     );
 
     private static PlanDefinition ClubProPlan() => new(
-        "club_pro", "Club Pro", "Kulubunu buyut ve yonet.", PlanType.ClubPro, 399m, 3990m, true, 30,
+        "club_pro", "Club Pro", "Eski kulup premium plani.", PlanType.ClubPro, 399m, 3990m, false, 30,
         Feature(PremiumFeatureCodes.ClubCreate, true),
         Feature(PremiumFeatureCodes.ClubMaxMembers, true, 1000),
         Feature(PremiumFeatureCodes.ClubRoles, true),
@@ -156,7 +185,8 @@ internal static class PlanSeedData
         Feature(PremiumFeatureCodes.ClubAlbum, true),
         Feature(PremiumFeatureCodes.ClubBoost, true),
         Feature(PremiumFeatureCodes.EventCreateMonthlyLimit, true, 100, LimitPeriod.Monthly),
-        Feature(PremiumFeatureCodes.EventMaxParticipants, true, 500)
+        Feature(PremiumFeatureCodes.EventMaxParticipants, true, 500),
+        Feature(PremiumFeatureCodes.EventMapRoute, true)
     );
 
     private static PlanDefinition EnterprisePlan() => new(
@@ -170,7 +200,8 @@ internal static class PlanSeedData
         Feature(PremiumFeatureCodes.EventParticipantExport, true),
         Feature(PremiumFeatureCodes.ClubMaxMembers, true, null),
         Feature(PremiumFeatureCodes.ClubRoles, true),
-        Feature(PremiumFeatureCodes.AiMonthlyCredits, true, null, LimitPeriod.Monthly)
+        Feature(PremiumFeatureCodes.AiMonthlyCredits, true, null, LimitPeriod.Monthly),
+        Feature(PremiumFeatureCodes.EventMapRoute, true)
     );
 
     private static FeatureSeed Feature(string code, bool enabled, int? limit = null, LimitPeriod period = LimitPeriod.None)
@@ -207,6 +238,7 @@ internal static class PremiumFeatureCodes
     public const string EventParticipantExport = "event.participant_export";
     public const string EventPostEventReport = "event.post_event_report";
     public const string EventBoost = "event.boost";
+    public const string EventMapRoute = "event.map_route";
     public const string ClubCreate = "club.create";
     public const string ClubMaxMembers = "club.max_members";
     public const string ClubRoles = "club.roles";

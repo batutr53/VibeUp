@@ -1,49 +1,102 @@
 package com.example.presentation.screens.social
 
-import android.widget.Toast
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.AutoStories
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.domain.model.User
 import com.example.presentation.viewmodel.AppViewModel
-import com.example.ui.theme.responsiveMediaHeight
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private val visibilityOptions = listOf(
     "Public" to "Herkes",
-    "Followers" to "Takipçiler",
-    "Friends" to "Arkadaşlar",
+    "Followers" to "Takipciler",
+    "Friends" to "Arkadaslar",
     "Private" to "Sadece ben"
 )
 
 private val messageOptions = listOf(
     "Everyone" to "Herkes",
-    "Followers" to "Takipçiler",
-    "Friends" to "Arkadaşlar",
-    "Nobody" to "Hiç kimse"
+    "Followers" to "Takipciler",
+    "Friends" to "Arkadaslar",
+    "Nobody" to "Hic kimse"
 )
 
 private data class SelectedSocialMedia(
@@ -53,7 +106,8 @@ private data class SelectedSocialMedia(
     val contentType: String
 ) {
     val isImage: Boolean get() = contentType.startsWith("image/")
-    val type: String get() = if (contentType.startsWith("video/")) "Video" else "Image"
+    val isVideo: Boolean get() = contentType.startsWith("video/")
+    val type: String get() = if (isVideo) "Video" else "Gorsel"
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -64,48 +118,46 @@ fun CreatePostScreen(
     onCreated: () -> Unit
 ) {
     val context = LocalContext.current
+    val draftPreferences = remember { context.getSharedPreferences("social_composer", android.content.Context.MODE_PRIVATE) }
     val user by viewModel.currentUser.collectAsState()
-    var text by remember { mutableStateOf("") }
+    var text by remember { mutableStateOf(draftPreferences.getString("post_text", "").orEmpty()) }
     var visibility by remember { mutableStateOf("Public") }
     var isSubmitting by remember { mutableStateOf(false) }
-    var selectedMedia by remember { mutableStateOf<SelectedSocialMedia?>(null) }
+    var selectedMedia by remember { mutableStateOf<List<SelectedSocialMedia>>(emptyList()) }
     val scope = rememberCoroutineScope()
-    val promptChips = listOf(
-        "Etkinlikten bir an paylaş",
-        "Bugün ne keşfettin?",
-        "Katılımcı arıyorum",
-        "Mekan önerisi"
-    )
-    val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    val prompts = listOf("Etkinlikten bir an", "Katilimci ariyorum", "Mekan onerisi", "Bugun kesfettim")
+    val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         scope.launch {
-            selectedMedia = readSelectedSocialMedia(context, uri)
+            selectedMedia = uris.take(10).mapNotNull { readSelectedSocialMedia(context, it) }
         }
     }
 
     SocialEditorScaffold(
-        title = "Yeni Gönderi",
-        actionText = "Paylaş",
-        canSubmit = (text.isNotBlank() || selectedMedia != null) && !isSubmitting,
+        title = "Gonderi",
+        actionText = "Paylas",
+        canSubmit = (text.isNotBlank() || selectedMedia.isNotEmpty()) && !isSubmitting,
+        isSubmitting = isSubmitting,
         onBackClick = onBackClick,
         onSubmit = {
             scope.launch {
                 isSubmitting = true
-                val upload = selectedMedia?.let { media ->
-                    viewModel.uploadSocialMedia(media.bytes, media.fileName, media.contentType).getOrElse {
+                val uploads = mutableListOf<com.example.domain.model.SocialMediaUpload>()
+                selectedMedia.forEach { media ->
+                    uploads += viewModel.uploadSocialMedia(media.bytes, media.fileName, media.contentType).getOrElse {
                         isSubmitting = false
-                        Toast.makeText(context, it.message ?: "Medya yüklenemedi.", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, it.message ?: "Medya yuklenemedi.", Toast.LENGTH_SHORT).show()
                         return@launch
                     }
                 }
-                viewModel.createPost(text.trim(), visibility, upload) { result ->
+                viewModel.createPost(text.trim(), visibility, uploads) { result ->
                     isSubmitting = false
                     result.fold(
                         onSuccess = {
-                            Toast.makeText(context, "Gönderi paylaşıldı.", Toast.LENGTH_SHORT).show()
+                            draftPreferences.edit().remove("post_text").apply()
+                            Toast.makeText(context, "Gonderi paylasildi.", Toast.LENGTH_SHORT).show()
                             onCreated()
                         },
-                        onFailure = { Toast.makeText(context, it.message ?: "Gönderi paylaşılamadı.", Toast.LENGTH_SHORT).show() }
+                        onFailure = { Toast.makeText(context, it.message ?: "Gonderi paylasilamadi.", Toast.LENGTH_SHORT).show() }
                     )
                 }
             }
@@ -116,60 +168,26 @@ fun CreatePostScreen(
                 .padding(padding)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            AuthorRow(user = user)
-            EditorHeroCard(
-                icon = Icons.Default.Edit,
-                title = "Profil akışında yayınla",
-                body = "Düşünceni, etkinlik çağrını veya gün içindeki anını takipçilerinle paylaş."
-            )
-            VisibilitySelector(value = visibility, options = visibilityOptions, onChange = { visibility = it })
-            PromptChipRow(
-                prompts = promptChips,
-                onPromptClick = { prompt ->
-                    if (text.isBlank()) text = prompt else text = "$text\n$prompt"
-                }
-            )
-            MediaPickerCard(
-                selectedMedia = selectedMedia,
-                onPick = { mediaPicker.launch("*/*") },
-                onRemove = { selectedMedia = null }
-            )
-            Card(
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    OutlinedTextField(
-                        value = text,
-                        onValueChange = { if (it.length <= 3000) text = it },
-                        placeholder = { Text("Bugün ne oldu? Etkinlik anını, düşünceni veya duyurunu paylaş...") },
-                        minLines = 8,
-                        maxLines = 14,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp)
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "${text.length}/3000",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (text.length > 2700) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            text = visibilityLabel(visibility),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Bold
-                        )
+            ComposerIdentityBar(user = user, visibility = visibility, onVisibilityChange = { visibility = it })
+            PostComposerCard(
+                text = text,
+                onTextChange = {
+                    if (it.length <= 3000) {
+                        text = it
+                        draftPreferences.edit().putString("post_text", it).apply()
                     }
-                }
+                },
+                selectedMedia = selectedMedia,
+                onPickMedia = { mediaPicker.launch("*/*") },
+                onRemoveMedia = { selectedMedia = selectedMedia - it }
+            )
+            PromptChipRow(prompts = prompts) { prompt ->
+                text = if (text.isBlank()) prompt else "$text\n$prompt"
             }
-            CapabilityRow()
+            PublishReadinessRow(textLength = text.length, media = selectedMedia.firstOrNull(), visibility = visibility)
         }
     }
 }
@@ -188,7 +206,7 @@ fun CreateStoryScreen(
     var isSubmitting by remember { mutableStateOf(false) }
     var selectedMedia by remember { mutableStateOf<SelectedSocialMedia?>(null) }
     val scope = rememberCoroutineScope()
-    val storyPrompts = listOf("Şu an buradayım", "Katılmak isteyen?", "Maç öncesi", "Kısa duyuru")
+    val prompts = listOf("Su an buradayim", "Katilmak isteyen?", "Mac oncesi", "Kisa duyuru")
     val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
@@ -197,9 +215,10 @@ fun CreateStoryScreen(
     }
 
     SocialEditorScaffold(
-        title = "Yeni Hikaye",
-        actionText = "Yayınla",
+        title = "Hikaye",
+        actionText = "Yayinla",
         canSubmit = (text.isNotBlank() || selectedMedia != null) && !isSubmitting,
+        isSubmitting = isSubmitting,
         onBackClick = onBackClick,
         onSubmit = {
             scope.launch {
@@ -207,7 +226,7 @@ fun CreateStoryScreen(
                 val upload = selectedMedia?.let { media ->
                     viewModel.uploadSocialMedia(media.bytes, media.fileName, media.contentType).getOrElse {
                         isSubmitting = false
-                        Toast.makeText(context, it.message ?: "Medya yüklenemedi.", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, it.message ?: "Medya yuklenemedi.", Toast.LENGTH_SHORT).show()
                         return@launch
                     }
                 }
@@ -215,10 +234,10 @@ fun CreateStoryScreen(
                     isSubmitting = false
                     result.fold(
                         onSuccess = {
-                            Toast.makeText(context, "Hikaye 24 saat yayında.", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "Hikaye yayinlandi.", Toast.LENGTH_SHORT).show()
                             onCreated()
                         },
-                        onFailure = { Toast.makeText(context, it.message ?: "Hikaye yayınlanamadı.", Toast.LENGTH_SHORT).show() }
+                        onFailure = { Toast.makeText(context, it.message ?: "Hikaye yayinlanamadi.", Toast.LENGTH_SHORT).show() }
                     )
                 }
             }
@@ -229,73 +248,21 @@ fun CreateStoryScreen(
                 .padding(padding)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            AuthorRow(user = user)
-            VisibilitySelector(value = visibility, options = visibilityOptions, onChange = { visibility = it })
-            PromptChipRow(
-                prompts = storyPrompts,
-                onPromptClick = { prompt ->
-                    if (text.isBlank()) text = prompt else text = "$text $prompt"
-                }
-            )
-            MediaPickerCard(
+            ComposerIdentityBar(user = user, visibility = visibility, onVisibilityChange = { visibility = it })
+            StoryPreviewComposer(
+                text = text,
+                onTextChange = { if (it.length <= 1000) text = it },
                 selectedMedia = selectedMedia,
-                onPick = { mediaPicker.launch("*/*") },
-                onRemove = { selectedMedia = null }
+                onPickMedia = { mediaPicker.launch("*/*") },
+                onRemoveMedia = { selectedMedia = null }
             )
-            Card(
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(responsiveMediaHeight() + 96.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(20.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        if (selectedMedia?.isImage == true) {
-                            AsyncImage(
-                                model = selectedMedia?.uri,
-                                contentDescription = "Hikaye medyası",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(170.dp)
-                                    .clip(RoundedCornerShape(18.dp))
-                            )
-                            Spacer(modifier = Modifier.height(14.dp))
-                        }
-                        Text(
-                            text.ifBlank { if (selectedMedia == null) "Hikayene kısa bir not yaz..." else "Medya hikayesi" },
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                            lineHeight = 30.sp
-                        )
-                        Spacer(modifier = Modifier.height(18.dp))
-                        OutlinedTextField(
-                            value = text,
-                            onValueChange = { if (it.length <= 1000) text = it },
-                            placeholder = { Text("Metni buraya yaz") },
-                            minLines = 4,
-                            maxLines = 7,
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(18.dp)
-                        )
-                    }
-                }
+            PromptChipRow(prompts = prompts) { prompt ->
+                text = if (text.isBlank()) prompt else "$text $prompt"
             }
-            SuggestionCard(
-                icon = Icons.Default.AutoStories,
-                title = "24 saatlik görünürlük",
-                body = "Hikaye backend’de otomatik sona erme zamanı ile kaydedilir ve feed/story listesinde süresi dolunca görünmez."
-            )
+            PublishReadinessRow(textLength = text.length, media = selectedMedia, visibility = visibility)
         }
     }
 }
@@ -325,7 +292,7 @@ fun PrivacySettingsScreen(
                             viewModel.updatePrivacy(draft) { result ->
                                 isSubmitting = false
                                 result.fold(
-                                    onSuccess = { Toast.makeText(context, "Gizlilik ayarları güncellendi.", Toast.LENGTH_SHORT).show() },
+                                    onSuccess = { Toast.makeText(context, "Gizlilik ayarlari guncellendi.", Toast.LENGTH_SHORT).show() },
                                     onFailure = { Toast.makeText(context, it.message ?: "Ayarlar kaydedilemedi.", Toast.LENGTH_SHORT).show() }
                                 )
                             }
@@ -340,70 +307,20 @@ fun PrivacySettingsScreen(
                 .padding(padding)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            PrivacySection(
-                title = "Profil görünürlüğü",
-                value = draft.profileVisibility,
-                options = visibilityOptions,
-                onChange = { draft = draft.copy(profileVisibility = it) }
-            )
-            PrivacySection(
-                title = "Katıldığım etkinlikler",
-                value = draft.joinedEventsVisibility,
-                options = visibilityOptions,
-                onChange = { draft = draft.copy(joinedEventsVisibility = it) }
-            )
-            PrivacySection(
-                title = "Oluşturduğum etkinlikler",
-                value = draft.createdEventsVisibility,
-                options = visibilityOptions,
-                onChange = { draft = draft.copy(createdEventsVisibility = it) }
-            )
-            PrivacySection(
-                title = "Mesaj alabilenler",
-                value = draft.messagePermission,
-                options = messageOptions,
-                onChange = { draft = draft.copy(messagePermission = it) }
-            )
-            SwitchRow(
-                title = "Geçmiş etkinlikleri göster",
-                checked = draft.showPastEvents,
-                onCheckedChange = { draft = draft.copy(showPastEvents = it) }
-            )
-            SwitchRow(
-                title = "Aktif etkinlikleri göster",
-                checked = draft.showActiveEvents,
-                onCheckedChange = { draft = draft.copy(showActiveEvents = it) }
-            )
-            PrivacySection(
-                title = "Varsayılan gönderi görünürlüğü",
-                value = draft.defaultPostVisibility,
-                options = visibilityOptions,
-                onChange = { draft = draft.copy(defaultPostVisibility = it) }
-            )
-            PrivacySection(
-                title = "Varsayılan hikaye görünürlüğü",
-                value = draft.defaultStoryVisibility,
-                options = visibilityOptions,
-                onChange = { draft = draft.copy(defaultStoryVisibility = it) }
-            )
-            SwitchRow(
-                title = "Ortak etkinlikleri göster",
-                checked = draft.showMutualEvents,
-                onCheckedChange = { draft = draft.copy(showMutualEvents = it) }
-            )
-            SwitchRow(
-                title = "Çevrimiçi durumunu göster",
-                checked = draft.showOnlineStatus,
-                onCheckedChange = { draft = draft.copy(showOnlineStatus = it) }
-            )
-            SwitchRow(
-                title = "Okundu bilgisini göster",
-                checked = draft.showReadReceipts,
-                onCheckedChange = { draft = draft.copy(showReadReceipts = it) }
-            )
+            PrivacySection("Profil gorunurlugu", draft.profileVisibility, visibilityOptions) { draft = draft.copy(profileVisibility = it) }
+            PrivacySection("Katildigim etkinlikler", draft.joinedEventsVisibility, visibilityOptions) { draft = draft.copy(joinedEventsVisibility = it) }
+            PrivacySection("Olusturdugum etkinlikler", draft.createdEventsVisibility, visibilityOptions) { draft = draft.copy(createdEventsVisibility = it) }
+            PrivacySection("Mesaj alabilenler", draft.messagePermission, messageOptions) { draft = draft.copy(messagePermission = it) }
+            SwitchRow("Gecmis etkinlikleri goster", draft.showPastEvents) { draft = draft.copy(showPastEvents = it) }
+            SwitchRow("Aktif etkinlikleri goster", draft.showActiveEvents) { draft = draft.copy(showActiveEvents = it) }
+            PrivacySection("Varsayilan gonderi gorunurlugu", draft.defaultPostVisibility, visibilityOptions) { draft = draft.copy(defaultPostVisibility = it) }
+            PrivacySection("Varsayilan hikaye gorunurlugu", draft.defaultStoryVisibility, visibilityOptions) { draft = draft.copy(defaultStoryVisibility = it) }
+            SwitchRow("Ortak etkinlikleri goster", draft.showMutualEvents) { draft = draft.copy(showMutualEvents = it) }
+            SwitchRow("Cevrimici durumunu goster", draft.showOnlineStatus) { draft = draft.copy(showOnlineStatus = it) }
+            SwitchRow("Okundu bilgisini goster", draft.showReadReceipts) { draft = draft.copy(showReadReceipts = it) }
         }
     }
 }
@@ -414,6 +331,7 @@ private fun SocialEditorScaffold(
     title: String,
     actionText: String,
     canSubmit: Boolean,
+    isSubmitting: Boolean,
     onBackClick: () -> Unit,
     onSubmit: () -> Unit,
     content: @Composable (PaddingValues) -> Unit
@@ -422,46 +340,239 @@ private fun SocialEditorScaffold(
         topBar = {
             TopAppBar(
                 title = { Text(title, fontWeight = FontWeight.ExtraBold) },
-                navigationIcon = { IconButton(onClick = onBackClick) { Icon(Icons.Default.ArrowBack, contentDescription = "Geri") } },
-                actions = {
-                    Button(
-                        enabled = canSubmit,
-                        onClick = onSubmit,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.padding(end = 12.dp)
-                    ) {
-                        Text(actionText, fontWeight = FontWeight.Bold)
+                navigationIcon = {
+                    IconButton(onClick = onBackClick) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Geri")
                     }
                 }
             )
+        },
+        bottomBar = {
+            Surface(tonalElevation = 3.dp) {
+                Button(
+                    enabled = canSubmit,
+                    onClick = onSubmit,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(16.dp)
+                        .height(52.dp)
+                ) {
+                    if (isSubmitting) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                    } else {
+                        Icon(Icons.Default.Send, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(actionText, fontWeight = FontWeight.Bold)
+                }
+            }
         },
         content = content
     )
 }
 
 @Composable
-private fun EditorHeroCard(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    body: String
-) {
-    Card(
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
-    ) {
-        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(46.dp)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f), CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+private fun ComposerIdentityBar(user: User?, visibility: String, onVisibilityChange: (String) -> Unit) {
+    Card(shape = RoundedCornerShape(8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AsyncImage(
+                    model = user?.avatarUrl,
+                    contentDescription = user?.fullName,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(user?.fullName ?: "VibeUp", fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(visibilityLabel(visibility), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                }
+                Icon(visibilityIcon(visibility), contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column {
-                Text(title, fontWeight = FontWeight.ExtraBold)
-                Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            VisibilitySelector(value = visibility, options = visibilityOptions, onChange = onVisibilityChange)
+        }
+    }
+}
+
+@Composable
+private fun PostComposerCard(
+    text: String,
+    onTextChange: (String) -> Unit,
+    selectedMedia: List<SelectedSocialMedia>,
+    onPickMedia: () -> Unit,
+    onRemoveMedia: (SelectedSocialMedia) -> Unit
+) {
+    Card(shape = RoundedCornerShape(8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedTextField(
+                value = text,
+                onValueChange = onTextChange,
+                placeholder = { Text("Bugun ne paylasmak istersin?") },
+                minLines = 8,
+                maxLines = 14,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(8.dp)
+            )
+            if (selectedMedia.isNotEmpty()) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(selectedMedia, key = { it.uri.toString() }) { media ->
+                        Box(Modifier.width(150.dp)) {
+                            MediaPreview(selectedMedia = media, compact = true)
+                            IconButton(onClick = { onRemoveMedia(media) }, modifier = Modifier.align(Alignment.TopEnd)) {
+                                Icon(Icons.Default.Close, contentDescription = "Medyayı kaldır")
+                            }
+                        }
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(onClick = onPickMedia, enabled = selectedMedia.size < 10, shape = RoundedCornerShape(8.dp)) {
+                    Icon(Icons.Default.PhotoCamera, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (selectedMedia.isEmpty()) "Medya seç" else "${selectedMedia.size}/10 medya")
+                }
+                Spacer(Modifier.weight(1f))
+                Text("${text.length}/3000", style = MaterialTheme.typography.labelSmall)
+            }
+        }
+    }
+}
+
+@Composable
+private fun StoryPreviewComposer(
+    text: String,
+    onTextChange: (String) -> Unit,
+    selectedMedia: SelectedSocialMedia?,
+    onPickMedia: () -> Unit,
+    onRemoveMedia: () -> Unit
+) {
+    Card(shape = RoundedCornerShape(8.dp), colors = CardDefaults.cardColors(containerColor = Color.Black)) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(9f / 16f)
+                .background(
+                    Brush.linearGradient(
+                        listOf(Color(0xFF111827), MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary)
+                    )
+                )
+        ) {
+            if (selectedMedia?.isImage == true) {
+                AsyncImage(
+                    model = selectedMedia.uri,
+                    contentDescription = selectedMedia.fileName,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(0.25f), Color.Transparent, Color.Black.copy(0.58f)))))
+            } else if (selectedMedia?.isVideo == true) {
+                Box(Modifier.fillMaxSize().background(Color(0xFF111827)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.PlayCircle, contentDescription = null, tint = Color.White, modifier = Modifier.size(54.dp))
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .statusBarsPadding()
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(shape = CircleShape, color = Color.White.copy(alpha = 0.18f)) {
+                    Icon(Icons.Default.AutoStories, contentDescription = null, tint = Color.White, modifier = Modifier.padding(8.dp).size(18.dp))
+                }
+                Spacer(Modifier.width(8.dp))
+                Text("Hikaye", color = Color.White, fontWeight = FontWeight.Bold)
+            }
+
+            Text(
+                text = text.ifBlank { if (selectedMedia == null) "Bir an yaz..." else "Medya hikayesi" },
+                color = Color.White,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.align(Alignment.Center).padding(horizontal = 22.dp)
+            )
+        }
+    }
+
+    Card(shape = RoundedCornerShape(8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedTextField(
+                value = text,
+                onValueChange = onTextChange,
+                placeholder = { Text("Hikaye metni") },
+                minLines = 3,
+                maxLines = 6,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(8.dp)
+            )
+            ComposerToolRow(
+                selectedMedia = selectedMedia,
+                onPickMedia = onPickMedia,
+                onRemoveMedia = onRemoveMedia,
+                textLength = text.length,
+                maxLength = 1000
+            )
+        }
+    }
+}
+
+@Composable
+private fun ComposerToolRow(
+    selectedMedia: SelectedSocialMedia?,
+    onPickMedia: () -> Unit,
+    onRemoveMedia: () -> Unit,
+    textLength: Int,
+    maxLength: Int
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        OutlinedButton(onClick = onPickMedia, shape = RoundedCornerShape(8.dp)) {
+            Icon(if (selectedMedia == null) Icons.Default.PhotoCamera else Icons.Default.Image, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(if (selectedMedia == null) "Medya" else "Degistir")
+        }
+        if (selectedMedia != null) {
+            TextButton(onClick = onRemoveMedia) {
+                Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Kaldir")
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        Text(
+            "$textLength/$maxLength",
+            style = MaterialTheme.typography.labelSmall,
+            color = if (textLength > maxLength * 0.9f) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun MediaPreview(selectedMedia: SelectedSocialMedia?, compact: Boolean) {
+    if (selectedMedia == null) return
+
+    if (selectedMedia.isImage) {
+        AsyncImage(
+            model = selectedMedia.uri,
+            contentDescription = selectedMedia.fileName,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(if (compact) 128.dp else 220.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+        )
+    } else {
+        Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.PlayCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(selectedMedia.fileName, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                    Text(selectedMedia.type, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
     }
@@ -470,7 +581,7 @@ private fun EditorHeroCard(
 @Composable
 private fun PromptChipRow(prompts: List<String>, onPromptClick: (String) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        prompts.take(2).forEach { prompt ->
+        prompts.take(4).forEach { prompt ->
             Surface(
                 onClick = { onPromptClick(prompt) },
                 shape = RoundedCornerShape(999.dp),
@@ -480,11 +591,11 @@ private fun PromptChipRow(prompts: List<String>, onPromptClick: (String) -> Unit
             ) {
                 Text(
                     text = prompt,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.labelMedium
+                    style = MaterialTheme.typography.labelSmall
                 )
             }
         }
@@ -492,89 +603,25 @@ private fun PromptChipRow(prompts: List<String>, onPromptClick: (String) -> Unit
 }
 
 @Composable
-private fun CapabilityRow() {
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        listOf(
-            Icons.Default.Event to "Etkinlik",
-            Icons.Default.PhotoCamera to "Medya",
-            Icons.Default.Groups to "Kulüp"
-        ).forEach { (icon, label) ->
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                modifier = Modifier.weight(1f)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(label, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
-                }
-            }
-        }
+private fun PublishReadinessRow(textLength: Int, media: SelectedSocialMedia?, visibility: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        ReadinessPill(Icons.Default.CheckCircle, if (textLength > 0) "Metin" else "Bos", textLength > 0, Modifier.weight(1f))
+        ReadinessPill(if (media == null) Icons.Default.MoreHoriz else Icons.Default.Image, media?.type ?: "Medya", media != null, Modifier.weight(1f))
+        ReadinessPill(visibilityIcon(visibility), visibilityLabel(visibility), true, Modifier.weight(1f))
     }
 }
 
 @Composable
-private fun MediaPickerCard(
-    selectedMedia: SelectedSocialMedia?,
-    onPick: () -> Unit,
-    onRemove: () -> Unit
-) {
-    Card(
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+private fun ReadinessPill(icon: ImageVector, label: String, active: Boolean, modifier: Modifier = Modifier) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+        modifier = modifier
     ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.PhotoCamera, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Spacer(modifier = Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Medya", fontWeight = FontWeight.ExtraBold)
-                    Text(
-                        if (selectedMedia == null) "Fotoğraf veya video ekle" else "${selectedMedia.type} seçildi",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Button(onClick = onPick, shape = RoundedCornerShape(14.dp)) {
-                    Text(if (selectedMedia == null) "Seç" else "Değiştir")
-                }
-            }
-            if (selectedMedia != null) {
-                if (selectedMedia.isImage) {
-                    AsyncImage(
-                        model = selectedMedia.uri,
-                        contentDescription = selectedMedia.fileName,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(190.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                    )
-                } else {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.PlayCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(selectedMedia.fileName, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        }
-                    }
-                }
-                TextButton(onClick = onRemove) {
-                    Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Medyayı kaldır")
-                }
-            }
+        Row(Modifier.padding(horizontal = 10.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp), tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(5.dp))
+            Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -589,28 +636,18 @@ private suspend fun readSelectedSocialMedia(
         return@withContext null
     }
     val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: return@withContext null
-    val fallbackName = if (contentType.startsWith("video/")) "story-video.mp4" else "social-image.jpg"
+    val fallbackName = if (contentType.startsWith("video/")) "social-video.mp4" else "social-image.jpg"
     val fileName = uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: fallbackName
     SelectedSocialMedia(uri = uri, bytes = bytes, fileName = fileName, contentType = contentType)
 }
 
 private fun visibilityLabel(value: String): String = visibilityOptions.firstOrNull { it.first == value }?.second ?: value
 
-@Composable
-private fun AuthorRow(user: User?) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        AsyncImage(
-            model = user?.avatarUrl,
-            contentDescription = user?.fullName,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.size(46.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
-        )
-        Spacer(modifier = Modifier.width(12.dp))
-        Column {
-            Text(user?.fullName ?: "VibeUp", fontWeight = FontWeight.ExtraBold)
-            Text("Sosyal profilinde yayınlanacak", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
+private fun visibilityIcon(value: String): ImageVector = when (value) {
+    "Public" -> Icons.Default.Public
+    "Private" -> Icons.Default.Lock
+    "Friends", "Followers" -> Icons.Default.Groups
+    else -> Icons.Default.Public
 }
 
 @Composable
@@ -631,8 +668,8 @@ private fun VisibilitySelector(value: String, options: List<Pair<String, String>
 
 @Composable
 private fun PrivacySection(title: String, value: String, options: List<Pair<String, String>>, onChange: (String) -> Unit) {
-    Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Card(shape = RoundedCornerShape(8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(title, fontWeight = FontWeight.ExtraBold)
             VisibilitySelector(value = value, options = options, onChange = onChange)
         }
@@ -641,28 +678,14 @@ private fun PrivacySection(title: String, value: String, options: List<Pair<Stri
 
 @Composable
 private fun SwitchRow(title: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+    Card(shape = RoundedCornerShape(8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(title, fontWeight = FontWeight.Bold)
+            Text(title, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             Switch(checked = checked, onCheckedChange = onCheckedChange)
-        }
-    }
-}
-
-@Composable
-private fun SuggestionCard(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, body: String) {
-    Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f))) {
-        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
-            Spacer(modifier = Modifier.width(12.dp))
-            Column {
-                Text(title, fontWeight = FontWeight.ExtraBold)
-                Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
         }
     }
 }

@@ -4,6 +4,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.ui.graphics.vector.ImageVector
+import java.util.Locale
 
 private val categoryIconByKey: Map<String, ImageVector> = mapOf(
     // Spor
@@ -112,36 +113,110 @@ private val categoryIconByKey: Map<String, ImageVector> = mapOf(
     "medical_services" to Icons.Default.MedicalServices,
     "healing" to Icons.Default.Healing,
 
+    // Keşif filtreleri
+    "apps" to Icons.Default.Apps,
+    "today" to Icons.Default.Today,
+    "weekend" to Icons.Default.Weekend,
+    "money_off" to Icons.Default.MoneyOff,
+
     // Genel
     "event" to Icons.Outlined.Event,
     "stars" to Icons.Default.Star
 )
 
-private val legacyCategoryNameToIconKey: Map<String, String> = mapOf(
+private val categoryNameToIconKey: Map<String, String> = mapOf(
+    // Spor
     "futbol" to "sports_soccer",
     "voleybol" to "sports_volleyball",
     "basketbol" to "sports_basketball",
     "tenis" to "sports_tennis",
-    "masa tenisi" to "sports_kabaddi",
+    "masa tenisi" to "table_restaurant",
+    "masa-tenisi" to "table_restaurant",
+    "hentbol" to "sports_handball",
+    "golf" to "sports_golf",
+    "yuzme" to "pool",
+    "yüzme" to "pool",
+    "fitness" to "fitness_center",
+    "bisiklet" to "directions_bike",
+
+    // Motor
+    "motor" to "two_wheeler",
+    "motor surusu" to "two_wheeler",
+    "motor sürüşü" to "two_wheeler",
+    "motor-surus" to "two_wheeler",
+    "motosiklet" to "two_wheeler",
+
+    // Yürüyüş / koşu
+    "yuruyus" to "directions_walk",
+    "yürüyüş" to "directions_walk",
+    "kosu" to "directions_run",
+    "koşu" to "directions_run",
+
+    // Sosyal & eğlence
     "sinema" to "movie",
     "kahve" to "local_cafe",
     "date" to "favorite",
-    "yürüyüş" to "directions_walk",
-    "yuruyus" to "directions_walk"
+    "bulusma" to "favorite",
+    "buluşma" to "favorite",
+    "muzik" to "music_note",
+    "müzik" to "music_note",
+    "konser" to "queue_music",
+    "tiyatro" to "theater_comedy",
+    "festival" to "festival",
+    "parti" to "auto_awesome",
+
+    // Keşif filtreleri
+    "hepsi" to "apps",
+    "bugun" to "today",
+    "bugün" to "today",
+    "hafta sonu" to "weekend",
+    "ucretsiz" to "money_off",
+    "ücretsiz" to "money_off"
 )
+
+private fun normalizeCategoryKey(value: String): String =
+    value.trim().lowercase(Locale("tr", "TR"))
+        .replace('ı', 'i')
+        .replace('ğ', 'g')
+        .replace('ü', 'u')
+        .replace('ş', 's')
+        .replace('ö', 'o')
+        .replace('ç', 'c')
+        .replace('-', ' ')
+
+private fun iconForNormalizedName(normalizedName: String): ImageVector? {
+    categoryNameToIconKey[normalizedName]?.let { key ->
+        categoryIconByKey[key]?.let { return it }
+    }
+
+    categoryIconByKey[normalizedName.replace(' ', '_')]?.let { return it }
+
+    when {
+        normalizedName.contains("motor") -> return Icons.Default.TwoWheeler
+        normalizedName.contains("masa tenisi") -> return Icons.Default.TableRestaurant
+        normalizedName.contains("kosu") -> return Icons.Default.DirectionsRun
+        normalizedName.contains("yuruyus") -> return Icons.Default.DirectionsWalk
+        normalizedName.contains("futbol") -> return Icons.Default.SportsSoccer
+        normalizedName.contains("voleybol") -> return Icons.Default.SportsVolleyball
+        normalizedName.contains("basketbol") -> return Icons.Default.SportsBasketball
+        normalizedName.contains("tenis") && !normalizedName.contains("masa") -> return Icons.Default.SportsTennis
+        normalizedName.contains("sinema") -> return Icons.Default.Movie
+        normalizedName.contains("kahve") -> return Icons.Default.LocalCafe
+    }
+
+    return null
+}
 
 fun resolveCategoryIcon(iconName: String?, categoryName: String? = null): ImageVector {
     val normalizedIcon = iconName?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
     if (normalizedIcon != null) {
         categoryIconByKey[normalizedIcon]?.let { return it }
+        iconForNormalizedName(normalizeCategoryKey(normalizedIcon))?.let { return it }
     }
 
-    val normalizedName = categoryName?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
+    val normalizedName = categoryName?.let(::normalizeCategoryKey)?.takeIf { it.isNotBlank() }
     if (normalizedName != null) {
-        legacyCategoryNameToIconKey[normalizedName]?.let { key ->
-            categoryIconByKey[key]?.let { return it }
-        }
-        categoryIconByKey[normalizedName.replace(' ', '_')]?.let { return it }
+        iconForNormalizedName(normalizedName)?.let { return it }
     }
 
     return Icons.Outlined.Event

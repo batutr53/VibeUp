@@ -44,13 +44,16 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.domain.model.LiveStatus
 import com.example.domain.model.MotorRideDetail
+import com.example.presentation.components.appendRouteTrailPoint
+import com.example.presentation.components.calculateRouteProgressMetrics
+import com.example.presentation.components.formatEta
 import com.example.presentation.viewmodel.AppViewModel
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
-import com.google.android.gms.maps.CameraUpdateFactory
+import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 import com.google.maps.android.compose.GoogleMap
 import com.google.maps.android.compose.MapProperties
@@ -80,6 +83,7 @@ fun MotorRideLiveScreen(
     var loadError by remember { mutableStateOf<String?>(null) }
     var myLat by remember { mutableStateOf<Double?>(null) }
     var myLng by remember { mutableStateOf<Double?>(null) }
+    var routeTrail by remember(eventId) { mutableStateOf(emptyList<LatLng>()) }
     val activeRestStops = remember { mutableStateMapOf<String, Boolean>() }
     var endReachedSent by remember { mutableStateOf(false) }
 
@@ -125,9 +129,7 @@ fun MotorRideLiveScreen(
         } else {
             MotorRideTrackingHelper.stop(context)
         }
-        onDispose {
-            MotorRideTrackingHelper.stop(context)
-        }
+        onDispose { }
     }
 
     DisposableEffect(eventId, locationGranted, liveStatus?.detail) {
@@ -144,14 +146,7 @@ fun MotorRideLiveScreen(
                     val location = result.lastLocation ?: return
                     myLat = location.latitude
                     myLng = location.longitude
-
-                    viewModel.sendMotorRideLocationPing(
-                        eventId = eventId,
-                        latitude = location.latitude,
-                        longitude = location.longitude,
-                        speedKmh = if (location.hasSpeed()) location.speed * 3.6 else null,
-                        accuracyMeters = if (location.hasAccuracy()) location.accuracy.toDouble() else null
-                    )
+                    routeTrail = appendRouteTrailPoint(routeTrail, LatLng(location.latitude, location.longitude))
 
                     handleGeofences(
                         detail = detail,
@@ -185,14 +180,26 @@ fun MotorRideLiveScreen(
     val routePoints = remember(detail?.routePolyline) {
         detail?.routePolyline?.let { RouteDirectionsHelper.decodePolyline(it) }.orEmpty()
     }
-    val cameraPositionState = rememberCameraPositionState()
-    LaunchedEffect(detail, myLat, myLng) {
-        val target = when {
+    val routeMetrics = remember(routePoints, myLat, myLng, detail) {
+        calculateRouteProgressMetrics(
+            routePoints = routePoints,
+            currentLocation = if (myLat != null && myLng != null) LatLng(myLat!!, myLng!!) else null,
+            totalDistanceKm = detail?.totalDistanceKm ?: 0.0,
+            estimatedDurationMinutes = detail?.estimatedDurationMinutes ?: 0
+        )
+    }
+    val initialCameraTarget = remember(detail, myLat, myLng) {
+        when {
             myLat != null && myLng != null -> LatLng(myLat!!, myLng!!)
             detail != null -> LatLng(detail.startLatitude, detail.startLongitude)
             else -> LatLng(41.0082, 28.9784)
         }
-        cameraPositionState.move(CameraUpdateFactory.newLatLngZoom(target, 12f))
+    }
+    val cameraPositionState = rememberCameraPositionState {
+        position = CameraPosition.fromLatLngZoom(initialCameraTarget, 12f)
+    }
+    LaunchedEffect(initialCameraTarget) {
+        cameraPositionState.position = CameraPosition.fromLatLngZoom(initialCameraTarget, 12f)
     }
 
     Scaffold(
@@ -245,7 +252,15 @@ fun MotorRideLiveScreen(
                         if (routePoints.isNotEmpty()) {
                             Polyline(
                                 points = routePoints,
-                                color = MaterialTheme.colorScheme.primary
+                                color = MaterialTheme.colorScheme.primary,
+                                width = 10f
+                            )
+                        }
+                        if (routeTrail.size > 1) {
+                            Polyline(
+                                points = routeTrail,
+                                color = MaterialTheme.colorScheme.tertiary,
+                                width = 12f
                             )
                         }
                         Marker(state = MarkerState(LatLng(detail.startLatitude, detail.startLongitude)), title = detail.startLabel)
@@ -262,11 +277,21 @@ fun MotorRideLiveScreen(
                 }
                 Card(
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    shape = RoundedCornerShape(16.dp)
+                    shape = RoundedCornerShape(8.dp)
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("Rota: ${detail.startLabel} → ${detail.endLabel}", fontWeight = FontWeight.SemiBold)
                         Text("${String.format("%.1f", detail.totalDistanceKm)} km • Molada: ${liveStatus?.atRestStopCount ?: 0}")
+                        routeMetrics?.let { metrics ->
+                            Text("İlerleme: %${metrics.progressPercent} • Kalan: ${String.format("%.1f", metrics.remainingDistanceKm)} km • ETA: ${formatEta(metrics.estimatedArrivalMinutes)}")
+                            if (metrics.deviationMeters > MOTOR_ROUTE_DEVIATION_WARNING_METERS) {
+                                Text(
+                                    "Rota sapması: ${metrics.deviationMeters.toInt()} m. Planlanan rotaya dönün.",
+                                    color = MaterialTheme.colorScheme.error,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
                         if (!locationGranted) {
                             Text("Konum izni gerekli — geofence ve canlı takip çalışmaz.", color = MaterialTheme.colorScheme.error)
                         }
@@ -276,6 +301,8 @@ fun MotorRideLiveScreen(
         }
     }
 }
+
+private const val MOTOR_ROUTE_DEVIATION_WARNING_METERS = 250.0
 
 private fun handleGeofences(
     detail: MotorRideDetail,

@@ -242,8 +242,8 @@ fun TeamDetailScreen(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .size(88.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .border(4.dp, MaterialTheme.colorScheme.background, RoundedCornerShape(22.dp))
+                        .clip(RoundedCornerShape(8.dp))
+                        .border(4.dp, MaterialTheme.colorScheme.background, RoundedCornerShape(8.dp))
                 )
             }
 
@@ -286,7 +286,7 @@ fun TeamDetailScreen(
                 }
             }
 
-            Column(modifier = Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 if (teamDetail.description.isNotBlank()) {
                     Text("Takım Hakkında", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(
@@ -298,11 +298,11 @@ fun TeamDetailScreen(
 
                 Text("Takım Bilgileri", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Card(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(8.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                             Spacer(modifier = Modifier.width(10.dp))
@@ -359,7 +359,7 @@ fun TeamDetailScreen(
                 Text("Oyuncular", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 if (teamDetail.members.isEmpty()) {
                     Card(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(8.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
                     ) {
                         Text(

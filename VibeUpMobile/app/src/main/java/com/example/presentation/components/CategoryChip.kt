@@ -29,19 +29,19 @@ fun CategoryChip(
     Surface(
         color = bg,
         contentColor = onBg,
-        shape = RoundedCornerShape(100.dp),
+        shape = RoundedCornerShape(8.dp),
         modifier = modifier
             .clickable(enabled = onClick != null) { onClick?.invoke() }
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
         ) {
             CategoryIcon(category = category, iconName = iconName, tint = onBg)
             Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = category,
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold)
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
             )
         }
     }

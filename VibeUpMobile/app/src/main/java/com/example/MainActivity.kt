@@ -13,6 +13,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -41,7 +42,10 @@ import com.example.presentation.screens.auth.SplashScreen
 import com.example.presentation.screens.create_event.CreateEventScreen
 import com.example.presentation.screens.motor_ride.CreateMotorRideScreen
 import com.example.presentation.screens.motor_ride.MotorRideLiveScreen
+import com.example.presentation.screens.foot_activity.CreateFootActivityScreen
+import com.example.presentation.screens.foot_activity.FootActivityLiveScreen
 import com.example.presentation.screens.discover.DiscoverScreen
+import com.example.presentation.screens.discover.AdvancedSearchScreen
 import com.example.presentation.screens.event_detail.EventDetailScreen
 import com.example.presentation.screens.home.HomeScreen
 import com.example.presentation.screens.owner.VenueOwnerDashboardScreen
@@ -56,6 +60,7 @@ import com.example.presentation.screens.social.ClubsScreen
 import com.example.presentation.screens.social.ClubProfileScreen
 import com.example.presentation.screens.social.BlockedUsersScreen
 import com.example.presentation.screens.social.FollowRequestsScreen
+import com.example.presentation.screens.social.SocialConnectionsScreen
 import com.example.presentation.screens.social.PostDetailScreen
 import com.example.presentation.screens.social.PrivacySettingsScreen
 import com.example.presentation.screens.social.NotificationsScreen
@@ -66,6 +71,7 @@ import com.example.presentation.screens.social.StoryViewerScreen
 import com.example.presentation.screens.social.UserProfileByUsernameScreen
 import com.example.presentation.screens.social.UserProfileScreen
 import com.example.presentation.screens.reservation.ReservationScreen
+import com.example.presentation.screens.reservation.ReservationDetailScreen
 import com.example.presentation.screens.teams.TeamDetailScreen
 import com.example.presentation.screens.teams.TeamsScreen
 import com.example.presentation.screens.venues.VenueDetailScreen
@@ -75,6 +81,7 @@ import com.example.presentation.screens.chat.ChatDetailScreen
 import com.example.presentation.screens.chat.ChatRoomInfoScreen
 import com.example.presentation.viewmodel.AppViewModel
 import com.example.ui.theme.MyApplicationTheme
+import com.example.ui.theme.isCompactWidth
 import com.example.notifications.NotificationNavigationManager
 
 class MainActivity : ComponentActivity() {
@@ -158,9 +165,9 @@ fun MainAppContainer(viewModel: AppViewModel) {
 
         val now = System.currentTimeMillis()
         val lastRefreshAt = routeRefreshTimes[routeKey] ?: 0L
-        if (now - lastRefreshAt >= 1_500L) {
+        if (now - lastRefreshAt >= 30_000L) {
             routeRefreshTimes[routeKey] = now
-            viewModel.refreshAll()
+            viewModel.refreshForRoute(routeKey)
         }
     }
 
@@ -185,22 +192,50 @@ fun MainAppContainer(viewModel: AppViewModel) {
                 currentRoute == Screen.Chats.route
     }
 
+    val compactNav = isCompactWidth()
+
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         floatingActionButton = {
             if (showBottomBar && currentRoute != Screen.CreateEvent.route) {
-                ExtendedFloatingActionButton(
-                    onClick = { navController.navigate(if (currentRoute == Screen.SocialFeed.route) Screen.CreatePost.route else Screen.CreateEvent.route) },
-                    icon = { Icon(Icons.Default.Add, contentDescription = if (currentRoute == Screen.SocialFeed.route) "Gönderi Paylaş" else "Etkinlik Oluştur") },
-                    text = { Text(if (currentRoute == Screen.SocialFeed.route) "Paylaş" else "Etkinlik Oluştur", fontWeight = FontWeight.Bold) }
-                )
+                val fabLabel = if (currentRoute == Screen.SocialFeed.route) "Paylaş" else "Oluştur"
+                val fabAction = {
+                    navController.navigate(
+                        if (currentRoute == Screen.SocialFeed.route) Screen.CreatePost.route else Screen.CreateEvent.route
+                    )
+                }
+                if (compactNav) {
+                    FloatingActionButton(
+                        onClick = fabAction,
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        shape = MaterialTheme.shapes.large
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = fabLabel)
+                    }
+                } else {
+                    ExtendedFloatingActionButton(
+                        onClick = fabAction,
+                        icon = {
+                            Icon(
+                                Icons.Default.Add,
+                                contentDescription = fabLabel
+                            )
+                        },
+                        text = { Text(fabLabel, style = MaterialTheme.typography.labelLarge) },
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        shape = MaterialTheme.shapes.large
+                    )
+                }
             }
         },
         bottomBar = {
             if (showBottomBar) {
                 NavigationBar(
                     containerColor = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 6.dp
+                    tonalElevation = 0.dp,
+                    modifier = Modifier.navigationBarsPadding()
                 ) {
                     val currentDest = navBackStackEntry?.destination
                     navigationItems.forEach { item ->
@@ -212,9 +247,9 @@ fun MainAppContainer(viewModel: AppViewModel) {
                             selected = isSel,
                             onClick = {
                                 if (isSel) {
-                                    viewModel.refreshAll()
+                                    viewModel.refreshForRoute(item.route)
                                 } else if (item.route == Screen.Home.route) {
-                                    viewModel.refreshAll()
+                                    viewModel.refreshForRoute(Screen.Home.route)
                                     val returnedToHome = navController.popBackStack(Screen.Home.route, inclusive = false)
                                     if (!returnedToHome) {
                                         navController.navigate(Screen.Home.route) {
@@ -222,7 +257,6 @@ fun MainAppContainer(viewModel: AppViewModel) {
                                         }
                                     }
                                 } else {
-                                    viewModel.refreshAll()
                                     navController.navigate(item.route) {
                                         popUpTo(Screen.Home.route) {
                                             saveState = true
@@ -238,7 +272,7 @@ fun MainAppContainer(viewModel: AppViewModel) {
                                     contentDescription = item.title
                                 )
                             },
-                            alwaysShowLabel = false,
+                            alwaysShowLabel = isSel,
                             label = {
                                 Text(
                                     text = item.title,
@@ -247,7 +281,14 @@ fun MainAppContainer(viewModel: AppViewModel) {
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                            }
+                            },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+                            )
                         )
                     }
                 }
@@ -339,7 +380,7 @@ fun AppNavigationHost(
                     navController.navigate(Screen.VenueDetail.createRoute(venueId))
                 },
                 onSearchClick = {
-                    navController.navigate(Screen.Discover.route)
+                    navController.navigate(Screen.AdvancedSearch.route)
                 },
                 onTeamsClick = {
                     navController.navigate(Screen.Teams.route)
@@ -439,6 +480,9 @@ fun AppNavigationHost(
                 },
                 onNavigateToMotorRideLive = { liveEventId ->
                     navController.navigate(Screen.MotorRideLive.createRoute(liveEventId))
+                },
+                onNavigateToFootActivityLive = { liveEventId ->
+                    navController.navigate(Screen.FootActivityLive.createRoute(liveEventId))
                 }
             )
         }
@@ -469,6 +513,32 @@ fun AppNavigationHost(
             )
         }
 
+        composable(Screen.CreateFootActivity.route) {
+            CreateFootActivityScreen(
+                viewModel = viewModel,
+                onBackClick = { navController.popBackStack() },
+                onSuccessNav = { createdEventId ->
+                    navController.navigate(Screen.EventDetail.createRoute(createdEventId)) {
+                        popUpTo(Screen.CreateFootActivity.route) { inclusive = true }
+                    }
+                },
+                onOpenPremium = {
+                    navController.navigate(Screen.Premium.route)
+                }
+            )
+        }
+
+        composable(
+            route = Screen.FootActivityLive.route,
+            arguments = listOf(navArgument("eventId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            FootActivityLiveScreen(
+                viewModel = viewModel,
+                eventId = backStackEntry.arguments?.getString("eventId").orEmpty(),
+                onBackClick = { navController.popBackStack() }
+            )
+        }
+
         // 6. Create Event Screen
         composable(Screen.CreateEvent.route) {
             CreateEventScreen(
@@ -483,6 +553,9 @@ fun AppNavigationHost(
                 },
                 onNavigateToMotorRide = {
                     navController.navigate(Screen.CreateMotorRide.route)
+                },
+                onNavigateToFootActivity = {
+                    navController.navigate(Screen.CreateFootActivity.route)
                 }
             )
         }
@@ -520,6 +593,17 @@ fun AppNavigationHost(
                 onVenueClick = { venueId ->
                     navController.navigate(Screen.VenueDetail.createRoute(venueId))
                 }
+            )
+        }
+
+        composable(Screen.AdvancedSearch.route) {
+            AdvancedSearchScreen(
+                viewModel = viewModel,
+                onBackClick = { navController.popBackStack() },
+                onUserClick = { navController.navigate(Screen.UserProfile.createRoute(it)) },
+                onEventClick = { navController.navigate(Screen.EventDetail.createRoute(it)) },
+                onClubClick = { navController.navigate(Screen.ClubProfile.createRoute(it)) },
+                onVenueClick = { navController.navigate(Screen.VenueDetail.createRoute(it)) }
             )
         }
 
@@ -576,6 +660,18 @@ fun AppNavigationHost(
         }
 
         // 12. Profile Screen
+        composable(
+            route = Screen.ReservationDetail.route,
+            arguments = listOf(navArgument("reservationId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            ReservationDetailScreen(
+                viewModel = viewModel,
+                reservationId = backStackEntry.arguments?.getString("reservationId").orEmpty(),
+                onBackClick = { navController.popBackStack() }
+            )
+        }
+
+        // 12. Profile Screen
         composable(Screen.Profile.route) {
             ProfileScreen(
                 viewModel = viewModel,
@@ -619,6 +715,12 @@ fun AppNavigationHost(
                 },
                 onOpenProfileEdit = {
                     navController.navigate(Screen.ProfileEdit.route)
+                },
+                onOpenReservationDetail = { reservationId ->
+                    navController.navigate(Screen.ReservationDetail.createRoute(reservationId))
+                },
+                onOpenConnections = { userId, mode ->
+                    navController.navigate(Screen.SocialConnections.createRoute(userId, mode))
                 }
             )
         }
@@ -741,7 +843,10 @@ fun AppNavigationHost(
                 onBackClick = { navController.popBackStack() },
                 onOpenFollowRequests = { navController.navigate(Screen.FollowRequests.route) },
                 onOpenChats = { navController.navigate(Screen.Chats.route) },
-                onOpenClubs = { navController.navigate(Screen.Clubs.route) }
+                onOpenClubs = { navController.navigate(Screen.Clubs.route) },
+                onOpenEvents = { navController.navigate(Screen.Discover.route) },
+                onOpenReservations = { navController.navigate(Screen.Profile.route) },
+                onNavigate = { navController.navigate(it) }
             )
         }
 
@@ -765,7 +870,8 @@ fun AppNavigationHost(
             ClubsScreen(
                 viewModel = viewModel,
                 onBackClick = { navController.popBackStack() },
-                onClubClick = { clubId -> navController.navigate(Screen.ClubProfile.createRoute(clubId)) }
+                onClubClick = { clubId -> navController.navigate(Screen.ClubProfile.createRoute(clubId)) },
+                onOpenPremium = { navController.navigate(Screen.Premium.route) }
             )
         }
 
@@ -806,7 +912,8 @@ fun AppNavigationHost(
                 onBackClick = { navController.popBackStack() },
                 onOpenChat = { chatRoomId -> navController.navigate(Screen.ChatDetail.createRoute(chatRoomId)) },
                 onReportUser = { id -> navController.navigate(Screen.Report.createRoute("User", id)) },
-                onStoryClick = { storyId -> navController.navigate(Screen.StoryViewer.createRoute(storyId)) }
+                onStoryClick = { storyId -> navController.navigate(Screen.StoryViewer.createRoute(storyId)) },
+                onOpenConnections = { id, mode -> navController.navigate(Screen.SocialConnections.createRoute(id, mode)) }
             )
         }
 
@@ -816,7 +923,26 @@ fun AppNavigationHost(
                 onBackClick = { navController.popBackStack() },
                 onVenueClick = { venueId ->
                     navController.navigate(Screen.VenueDetail.createRoute(venueId))
+                },
+                onReservationClick = { reservationId ->
+                    navController.navigate(Screen.ReservationDetail.createRoute(reservationId))
                 }
+            )
+        }
+
+        composable(
+            route = Screen.SocialConnections.route,
+            arguments = listOf(
+                navArgument("userId") { type = NavType.StringType },
+                navArgument("mode") { type = NavType.StringType }
+            )
+        ) { backStackEntry ->
+            SocialConnectionsScreen(
+                viewModel = viewModel,
+                userId = backStackEntry.arguments?.getString("userId").orEmpty(),
+                mode = backStackEntry.arguments?.getString("mode").orEmpty(),
+                onBackClick = { navController.popBackStack() },
+                onUserClick = { navController.navigate(Screen.UserProfile.createRoute(it)) }
             )
         }
 

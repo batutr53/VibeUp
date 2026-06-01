@@ -4,6 +4,7 @@ import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -47,7 +48,8 @@ fun UserProfileScreen(
     onBackClick: () -> Unit,
     onOpenChat: (String) -> Unit = {},
     onReportUser: (String) -> Unit = {},
-    onStoryClick: (String) -> Unit = {}
+    onStoryClick: (String) -> Unit = {},
+    onOpenConnections: (String, String) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -158,7 +160,7 @@ fun UserProfileScreen(
             isLoading -> Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
-            error != null -> Box(Modifier.padding(padding).fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+            error != null -> Box(Modifier.padding(padding).fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Default.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                     Spacer(Modifier.height(10.dp))
@@ -285,7 +287,8 @@ fun UserProfileScreen(
                             onFailure = { Toast.makeText(context, it.message ?: "Hikayeler açılamadı.", Toast.LENGTH_SHORT).show() }
                         )
                     }
-                }
+                },
+                onOpenConnections = { mode -> onOpenConnections(userId, mode) }
             )
         }
     }
@@ -315,7 +318,8 @@ private fun PublicProfileContent(
     onMessage: () -> Unit,
     feedStoryGroup: StoryFeedGroup? = null,
     onStoryClick: (String) -> Unit = {},
-    onOpenStories: () -> Unit = {}
+    onOpenStories: () -> Unit = {},
+    onOpenConnections: (String) -> Unit = {}
 ) {
     val compact = isCompactWidth()
     val horizontalPadding = responsiveHorizontalPadding()
@@ -369,8 +373,8 @@ private fun PublicProfileContent(
                     Spacer(Modifier.width(if (compact) 12.dp else 18.dp))
                     Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween) {
                         ProfileStat("Gönderi", stats.postsCount.toString())
-                        ProfileStat("Takipçi", stats.followersCount.toString())
-                        ProfileStat("Takip", stats.followingCount.toString())
+                        ProfileStat("Takipçi", stats.followersCount.toString()) { onOpenConnections("followers") }
+                        ProfileStat("Takip", stats.followingCount.toString()) { onOpenConnections("following") }
                     }
                 }
                 Spacer(Modifier.height(12.dp))
@@ -477,7 +481,7 @@ private fun ProfileActionButtons(
         val status = normalizeRelationshipStatus(profile.relationshipStatus)
         when (status) {
             "Friends", "Friend" -> {
-                Button(onClick = onUnfollow, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(14.dp)) {
+                Button(onClick = onUnfollow, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(8.dp)) {
                     Text("Arkadaşsınız", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -485,36 +489,36 @@ private fun ProfileActionButtons(
                 Button(
                     onClick = onUnfollow,
                     modifier = Modifier.weight(1f).height(46.dp),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(8.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
                 ) { Text("Takibi bırak", maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
             "RequestedByMe", "Requested" -> {
-                FilledTonalButton(onClick = onCancelFollowRequest, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(14.dp)) {
+                FilledTonalButton(onClick = onCancelFollowRequest, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(8.dp)) {
                     Text("İsteği iptal et", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             "RequestedMe" -> {
-                Button(onClick = onAcceptFollowRequest, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(14.dp)) {
+                Button(onClick = onAcceptFollowRequest, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(8.dp)) {
                     Text("Kabul et", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                FilledTonalButton(onClick = onRejectFollowRequest, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(14.dp)) {
+                FilledTonalButton(onClick = onRejectFollowRequest, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(8.dp)) {
                     Text("Reddet", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             "BlockedByMe", "Blocked" -> {
-                FilledTonalButton(onClick = {}, enabled = false, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(14.dp)) {
+                FilledTonalButton(onClick = {}, enabled = false, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(8.dp)) {
                     Text("Engelledin", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             "BlockedMe" -> {
-                FilledTonalButton(onClick = {}, enabled = false, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(14.dp)) {
+                FilledTonalButton(onClick = {}, enabled = false, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(8.dp)) {
                     Text("Profil kısıtlı", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             else -> {
                 if (profile.permissions.canFollow) {
-                    Button(onClick = onFollow, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(14.dp)) {
+                    Button(onClick = onFollow, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(8.dp)) {
                         Text(if (status == "FollowedBy" || status == "Follower") "Geri takip et" else "Takip et", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
@@ -524,7 +528,7 @@ private fun ProfileActionButtons(
             onClick = onMessage,
             enabled = profile.permissions.canMessage,
             modifier = Modifier.weight(1f).height(46.dp),
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(8.dp),
             colors = ButtonDefaults.filledTonalButtonColors(
                 containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                 contentColor = MaterialTheme.colorScheme.onTertiaryContainer
@@ -537,7 +541,7 @@ private fun ProfileActionButtons(
         if (profile.permissions.canBlock) {
             IconButton(
                 onClick = onBlock,
-                modifier = Modifier.size(48.dp).background(MaterialTheme.colorScheme.errorContainer, RoundedCornerShape(14.dp))
+                modifier = Modifier.size(48.dp).background(MaterialTheme.colorScheme.errorContainer, RoundedCornerShape(8.dp))
             ) {
                 Icon(Icons.Default.Block, contentDescription = "Engelle", tint = MaterialTheme.colorScheme.error)
             }
@@ -548,7 +552,7 @@ private fun ProfileActionButtons(
 @Composable
 private fun MutualFriendsBanner(mutual: ProfileMutualSummary, modifier: Modifier = Modifier) {
     Card(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)),
         modifier = modifier.fillMaxWidth()
     ) {
@@ -587,8 +591,8 @@ private fun MutualFriendsBanner(mutual: ProfileMutualSummary, modifier: Modifier
 }
 
 @Composable
-private fun ProfileStat(title: String, value: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+private fun ProfileStat(title: String, value: String, onClick: (() -> Unit)? = null) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)) {
         Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
         Text(title, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -615,7 +619,7 @@ private fun PublicProfileTabs(selected: String, onSelected: (String) -> Unit) {
             val isSelected = selected == label
             Surface(
                 onClick = { onSelected(label) },
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(8.dp),
                 color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
                 contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.height(44.dp)
@@ -638,7 +642,7 @@ private fun PublicProfileTabs(selected: String, onSelected: (String) -> Unit) {
 private fun PublicProfilePosts(posts: List<SocialPost>, isLoading: Boolean) {
     Spacer(Modifier.height(14.dp))
     when {
-        isLoading -> Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
+        isLoading -> Box(Modifier.fillMaxWidth().padding(18.dp), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
         }
         posts.isEmpty() -> RestrictedProfileMessage("Bu profilde henüz görünür gönderi yok.")
@@ -660,7 +664,7 @@ private fun PublicProfilePosts(posts: List<SocialPost>, isLoading: Boolean) {
 private fun PublicProfileStories(profile: ProfileDetail) {
     Spacer(Modifier.height(14.dp))
     Card(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)
     ) {
@@ -699,7 +703,7 @@ private fun PublicProfileStories(profile: ProfileDetail) {
 private fun PublicProfileEvents(section: ProfileEventsSection?, isLoading: Boolean) {
     Spacer(Modifier.height(14.dp))
     when {
-        isLoading -> Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
+        isLoading -> Box(Modifier.fillMaxWidth().padding(18.dp), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
         }
         section == null -> RestrictedProfileMessage("Etkinlikler yüklenemedi.")
@@ -724,7 +728,7 @@ private fun PublicProfileEvents(section: ProfileEventsSection?, isLoading: Boole
 
 @Composable
 private fun PublicProfileEventRow(event: Event) {
-    Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+    Card(shape = RoundedCornerShape(8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(10.dp))
@@ -740,13 +744,13 @@ private fun PublicProfileEventRow(event: Event) {
 private fun PublicProfileClubs(clubs: List<Club>, isLoading: Boolean) {
     Spacer(Modifier.height(14.dp))
     when {
-        isLoading -> Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
+        isLoading -> Box(Modifier.fillMaxWidth().padding(18.dp), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
         }
         clubs.isEmpty() -> RestrictedProfileMessage("Görünür kulüp bulunmuyor.")
         else -> Column(modifier = Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             clubs.forEach { club ->
-                Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Card(shape = RoundedCornerShape(8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         AsyncImage(
                             model = club.avatarUrl,
@@ -770,13 +774,13 @@ private fun PublicProfileClubs(clubs: List<Club>, isLoading: Boolean) {
 private fun PublicProfileBadges(badges: List<Badge>, isLoading: Boolean) {
     Spacer(Modifier.height(14.dp))
     when {
-        isLoading -> Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
+        isLoading -> Box(Modifier.fillMaxWidth().padding(18.dp), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
         }
         badges.isEmpty() -> RestrictedProfileMessage("Henüz kazanılmış rozet yok.")
         else -> Column(modifier = Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             badges.filter { it.isEarned }.forEach { badge ->
-                Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Card(shape = RoundedCornerShape(8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             modifier = Modifier
@@ -802,7 +806,7 @@ private fun PublicProfileBadges(badges: List<Badge>, isLoading: Boolean) {
 private fun PublicProfileAbout(profile: ProfileDetail) {
     Spacer(Modifier.height(14.dp))
     Card(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)
     ) {
@@ -854,7 +858,7 @@ private fun relationshipLabel(value: String): String = when (normalizeRelationsh
 
 @Composable
 private fun ProfileMetric(title: String, value: String, modifier: Modifier) {
-    Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = modifier) {
+    Card(shape = RoundedCornerShape(8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = modifier) {
         Column(Modifier.padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(value, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
             Text(title, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -865,9 +869,9 @@ private fun ProfileMetric(title: String, value: String, modifier: Modifier) {
 @Composable
 private fun RestrictedProfileMessage(text: String) {
     Card(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.42f)),
-        modifier = Modifier.fillMaxWidth().padding(20.dp)
+        modifier = Modifier.fillMaxWidth().padding(16.dp)
     ) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.error)

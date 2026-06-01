@@ -5,8 +5,10 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.domain.model.*
 import com.example.domain.usecase.*
+import com.example.presentation.navigation.Screen
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import com.example.notifications.NotificationRefreshBus
 
 class AppViewModel(
     private val appRepository: com.example.domain.repository.AppRepository,
@@ -58,6 +60,15 @@ class AppViewModel(
     private val manualRefundVenueOwnerReservationUseCase: ManualRefundVenueOwnerReservationUseCase
 ) : ViewModel() {
 
+    init {
+        viewModelScope.launch {
+            NotificationRefreshBus.events.collect {
+                appRepository.refreshNotificationSummary()
+                appRepository.refreshNotifications()
+            }
+        }
+    }
+
     // Global Reactive States matching Domain flows
     val currentUser = getCurrentUserUseCase().stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val events = getEventsUseCase().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -73,6 +84,9 @@ class AppViewModel(
     val activeStoryGroup = appRepository.activeStoryGroupState.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val clubs = appRepository.clubsState.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val notifications = appRepository.notificationsState.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val notificationSummary = appRepository.notificationSummaryState.stateIn(viewModelScope, SharingStarted.Eagerly, NotificationSummary())
+    val notificationPreferences = appRepository.notificationPreferencesState.stateIn(viewModelScope, SharingStarted.Eagerly, NotificationPreferences())
+    val hasMoreNotifications = appRepository.hasMoreNotificationsState.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     // UI Local state indicators
     private val _authState = MutableStateFlow<AuthUiState>(AuthUiState.Idle)
@@ -83,6 +97,8 @@ class AppViewModel(
 
     private val _reservationStatus = MutableStateFlow<ReservationUiState>(ReservationUiState.Idle)
     val reservationStatus: StateFlow<ReservationUiState> = _reservationStatus.asStateFlow()
+    private val _reservationDetailState = MutableStateFlow<ReservationDetailUiState>(ReservationDetailUiState.Loading)
+    val reservationDetailState: StateFlow<ReservationDetailUiState> = _reservationDetailState.asStateFlow()
 
     private val _eventInvitations = MutableStateFlow<List<EventInvitation>>(emptyList())
     val eventInvitations: StateFlow<List<EventInvitation>> = _eventInvitations.asStateFlow()
@@ -349,6 +365,14 @@ class AppViewModel(
         }
     }
 
+    suspend fun getRouteEventAccess(): Result<RouteEventAccess> = appRepository.getRouteEventAccess()
+
+    fun loadRouteEventAccess(onResult: (Result<RouteEventAccess>) -> Unit) {
+        viewModelScope.launch {
+            onResult(getRouteEventAccess())
+        }
+    }
+
     fun mockSubscribe(planCode: String, onResult: (Result<Unit>) -> Unit) {
         viewModelScope.launch {
             appRepository.mockSubscribe(planCode).fold(
@@ -375,11 +399,78 @@ class AppViewModel(
         }
     }
 
-    fun createNewEvent(event: Event, motorRideDetail: CreateMotorRideDetail? = null, onResult: (Result<Event>) -> Unit) {
+    fun createNewEvent(
+        event: Event,
+        motorRideDetail: CreateMotorRideDetail? = null,
+        footActivityDetail: CreateFootActivityDetail? = null,
+        onResult: (Result<Event>) -> Unit
+    ) {
         viewModelScope.launch {
-            val result = createEventUseCase(event, motorRideDetail)
+            val result = createEventUseCase(event, motorRideDetail, footActivityDetail)
             _lastPaywall.value = appRepository.lastPaywall
             onResult(result)
+        }
+    }
+
+    fun joinFootActivityProfile(eventId: String, request: JoinFootActivityRequest, onResult: (Result<FootActivityParticipantProfile>) -> Unit) {
+        viewModelScope.launch {
+            onResult(appRepository.joinFootActivityProfile(eventId, request))
+        }
+    }
+
+    fun startFootActivityBriefing(eventId: String, onResult: (Result<Unit>) -> Unit) {
+        viewModelScope.launch {
+            onResult(appRepository.startFootActivityBriefing(eventId))
+        }
+    }
+
+    fun startFootActivity(eventId: String, onResult: (Result<Unit>) -> Unit) {
+        viewModelScope.launch {
+            onResult(appRepository.startFootActivity(eventId))
+        }
+    }
+
+    fun completeFootActivity(eventId: String, force: Boolean = false, onResult: (Result<Unit>) -> Unit) {
+        viewModelScope.launch {
+            onResult(appRepository.completeFootActivity(eventId, force))
+        }
+    }
+
+    fun sendFootActivityLocationPing(
+        eventId: String,
+        latitude: Double,
+        longitude: Double,
+        speedKmh: Double? = null,
+        accuracyMeters: Double? = null,
+        onResult: (Result<Unit>) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            onResult(appRepository.sendFootActivityLocationPing(eventId, latitude, longitude, speedKmh, accuracyMeters))
+        }
+    }
+
+    fun sendFootActivityGeofenceEvent(
+        eventId: String,
+        eventType: String,
+        restStopId: String?,
+        latitude: Double,
+        longitude: Double,
+        onResult: (Result<Unit>) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            onResult(appRepository.sendFootActivityGeofenceEvent(eventId, eventType, restStopId, latitude, longitude))
+        }
+    }
+
+    fun getFootActivityLiveStatus(eventId: String, onResult: (Result<FootActivityLiveStatus>) -> Unit) {
+        viewModelScope.launch {
+            onResult(appRepository.getFootActivityLiveStatus(eventId))
+        }
+    }
+
+    fun getFootActivityCompletionSummary(eventId: String, onResult: (Result<CompletionSummary>) -> Unit) {
+        viewModelScope.launch {
+            onResult(appRepository.getFootActivityCompletionSummary(eventId))
         }
     }
 
@@ -683,6 +774,42 @@ class AppViewModel(
         _reservationStatus.value = ReservationUiState.Idle
     }
 
+    fun loadReservationDetail(reservationId: String) {
+        _reservationDetailState.value = ReservationDetailUiState.Loading
+        viewModelScope.launch {
+            appRepository.getReservationDetail(reservationId).fold(
+                onSuccess = { _reservationDetailState.value = ReservationDetailUiState.Success(it) },
+                onFailure = { _reservationDetailState.value = ReservationDetailUiState.Error(it.message ?: "Rezervasyon detayi alinamadi.") }
+            )
+        }
+    }
+
+    fun cancelReservationFromDetail(reservationId: String) {
+        viewModelScope.launch {
+            appRepository.cancelReservation(reservationId).fold(
+                onSuccess = { loadReservationDetail(reservationId) },
+                onFailure = { _reservationDetailState.value = ReservationDetailUiState.Error(it.message ?: "Rezervasyon iptal edilemedi.") }
+            )
+        }
+    }
+
+    fun runOwnerReservationAction(reservationId: String, action: String, amount: Double? = null) {
+        viewModelScope.launch {
+            val result = when (action) {
+                "collect" -> appRepository.collectVenueOwnerRemainingPayment(reservationId)
+                "complete" -> appRepository.completeVenueOwnerReservation(reservationId)
+                "noshow" -> appRepository.markVenueOwnerReservationNoShow(reservationId, null)
+                "refund" -> appRepository.manualRefundVenueOwnerReservation(reservationId, amount ?: 0.0, null)
+                "cancel" -> appRepository.cancelVenueOwnerReservation(reservationId, null)
+                else -> Result.failure(Exception("Gecersiz rezervasyon islemi."))
+            }
+            result.fold(
+                onSuccess = { loadReservationDetail(reservationId) },
+                onFailure = { _reservationDetailState.value = ReservationDetailUiState.Error(it.message ?: "Rezervasyon islemi tamamlanamadi.") }
+            )
+        }
+    }
+
     suspend fun getEventDetail(eventId: String): Event? = getEventByIdUseCase(eventId)
 
     suspend fun getTeamDetail(teamId: String): Team? = getTeamByIdUseCase(teamId)
@@ -694,6 +821,24 @@ class AppViewModel(
             appRepository.refresh()
             refreshProfileFeatures()
             appRepository.refreshSocial()
+        }
+    }
+
+    fun refreshForRoute(routeKey: String) {
+        viewModelScope.launch {
+            when (routeKey) {
+                Screen.Home.route -> {
+                    appRepository.refresh()
+                    refreshProfileFeatures()
+                    appRepository.refreshSocial()
+                    refreshClubs()
+                }
+                Screen.Discover.route, Screen.Venues.route -> appRepository.refresh()
+                Screen.SocialFeed.route -> appRepository.refreshSocial()
+                Screen.Profile.route -> refreshProfileFeatures()
+                Screen.Chats.route -> Unit
+                else -> Unit
+            }
         }
     }
 
@@ -709,8 +854,8 @@ class AppViewModel(
         }
     }
 
-    suspend fun getSocialFeed(scope: String, page: Int = 1, pageSize: Int = 20): Result<List<SocialPost>> =
-        appRepository.getSocialFeed(scope, page, pageSize)
+    suspend fun getSocialFeed(scope: String, page: Int = 1, pageSize: Int = 20, sort: String = "personalized", category: String? = null, city: String? = null): Result<List<SocialPost>> =
+        appRepository.getSocialFeed(scope, page, pageSize, sort, category, city)
 
     suspend fun getUserPosts(userId: String, page: Int = 1, pageSize: Int = 30): Result<List<SocialPost>> =
         appRepository.getUserPosts(userId, page, pageSize)
@@ -729,7 +874,9 @@ class AppViewModel(
 
     fun createClub(name: String, description: String, visibility: String = "Public", onResult: (Result<Club>) -> Unit = {}) {
         viewModelScope.launch {
-            onResult(appRepository.createClub(name, description, visibility))
+            val result = appRepository.createClub(name, description, visibility)
+            _lastPaywall.value = appRepository.lastPaywall
+            onResult(result)
         }
     }
 
@@ -763,15 +910,72 @@ class AppViewModel(
         }
     }
 
-    fun refreshNotifications() {
+    fun refreshNotifications(category: String? = null, unreadOnly: Boolean? = null) {
         viewModelScope.launch {
-            appRepository.refreshNotifications()
+            appRepository.refreshNotifications(category, unreadOnly)
+            appRepository.refreshNotificationSummary()
+            appRepository.refreshNotificationPreferences()
         }
     }
 
     fun markNotificationAsRead(notificationId: String, onResult: (Result<Unit>) -> Unit = {}) {
         viewModelScope.launch {
             onResult(appRepository.markNotificationAsRead(notificationId))
+        }
+    }
+
+    fun loadMoreNotifications(onResult: (Result<Unit>) -> Unit = {}) {
+        viewModelScope.launch {
+            onResult(appRepository.loadMoreNotifications())
+        }
+    }
+
+    fun markAllNotificationsAsRead(category: String? = null, onResult: (Result<Unit>) -> Unit = {}) {
+        viewModelScope.launch {
+            onResult(appRepository.markAllNotificationsAsRead(category))
+        }
+    }
+
+    fun deleteNotification(notificationId: String, onResult: (Result<Unit>) -> Unit = {}) {
+        viewModelScope.launch {
+            onResult(appRepository.deleteNotification(notificationId))
+        }
+    }
+
+    fun deleteAllNotifications(category: String? = null, onResult: (Result<Unit>) -> Unit = {}) {
+        viewModelScope.launch {
+            onResult(appRepository.deleteAllNotifications(category))
+        }
+    }
+
+    fun deleteNotificationGroup(notificationIds: List<String>, onResult: (Result<Unit>) -> Unit = {}) {
+        viewModelScope.launch {
+            for (id in notificationIds) {
+                val result = appRepository.deleteNotification(id)
+                if (result.isFailure) {
+                    onResult(result)
+                    return@launch
+                }
+            }
+            onResult(Result.success(Unit))
+        }
+    }
+
+    suspend fun searchUsers(query: String): Result<List<User>> = appRepository.searchUsers(query)
+
+    suspend fun getFollowers(userId: String): Result<List<SocialConnection>> = appRepository.getFollowers(userId)
+
+    suspend fun getFollowing(userId: String): Result<List<SocialConnection>> = appRepository.getFollowing(userId)
+
+    fun updateNotificationPreferences(preferences: NotificationPreferences, onResult: (Result<Unit>) -> Unit = {}) {
+        viewModelScope.launch {
+            onResult(appRepository.updateNotificationPreferences(preferences))
+        }
+    }
+
+    fun updateNotificationTypeMute(type: String, isMuted: Boolean, onResult: (Result<Unit>) -> Unit = {}) {
+        viewModelScope.launch {
+            onResult(appRepository.updateNotificationTypeMute(type, isMuted))
         }
     }
 
@@ -784,10 +988,18 @@ class AppViewModel(
     suspend fun uploadSocialMedia(byteArray: ByteArray, fileName: String, contentType: String): Result<SocialMediaUpload> =
         appRepository.uploadSocialMedia(byteArray, fileName, contentType)
 
-    fun createPost(text: String, visibility: String = "Public", media: SocialMediaUpload? = null, onResult: (Result<SocialPost>) -> Unit = {}) {
+    fun createPost(text: String, visibility: String = "Public", media: List<SocialMediaUpload> = emptyList(), onResult: (Result<SocialPost>) -> Unit = {}) {
         viewModelScope.launch {
             onResult(appRepository.createPost(text, visibility, media))
         }
+    }
+
+    fun updatePost(postId: String, text: String, visibility: String, onResult: (Result<SocialPost>) -> Unit = {}) {
+        viewModelScope.launch { onResult(appRepository.updatePost(postId, text, visibility)) }
+    }
+
+    fun deletePost(postId: String, onResult: (Result<Unit>) -> Unit = {}) {
+        viewModelScope.launch { onResult(appRepository.deletePost(postId)) }
     }
 
     fun createStory(text: String, visibility: String = "Public", media: SocialMediaUpload? = null, onResult: (Result<Story>) -> Unit = {}) {
@@ -820,9 +1032,9 @@ class AppViewModel(
 
     suspend fun getPostLikes(postId: String): Result<List<PostLikeUser>> = appRepository.getPostLikes(postId)
 
-    fun commentPost(postId: String, text: String, onResult: (Result<PostComment>) -> Unit = {}) {
+    fun commentPost(postId: String, text: String, parentCommentId: String? = null, onResult: (Result<PostComment>) -> Unit = {}) {
         viewModelScope.launch {
-            onResult(appRepository.commentPost(postId, text))
+            onResult(appRepository.commentPost(postId, text, parentCommentId))
         }
     }
 
@@ -1073,7 +1285,12 @@ class AppViewModel(
     fun ensureDeviceRegistered() {
         viewModelScope.launch {
             registerDeviceUseCase()
+            appRepository.refreshNotificationSummary()
         }
+    }
+
+    fun deletePostComment(postId: String, commentId: String, onResult: (Result<Unit>) -> Unit = {}) {
+        viewModelScope.launch { onResult(appRepository.deletePostComment(postId, commentId)) }
     }
 
     private fun loadVenueOwnerDashboard() {
@@ -1358,4 +1575,10 @@ sealed class ReservationUiState {
     object Loading : ReservationUiState()
     data class Success(val reservation: Reservation) : ReservationUiState()
     data class Error(val message: String) : ReservationUiState()
+}
+
+sealed class ReservationDetailUiState {
+    data object Loading : ReservationDetailUiState()
+    data class Success(val detail: ReservationDetail) : ReservationDetailUiState()
+    data class Error(val message: String) : ReservationDetailUiState()
 }

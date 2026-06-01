@@ -30,7 +30,7 @@ interface AppRepository {
     val eventsState: StateFlow<List<Event>>
     val categoriesState: StateFlow<List<EventCategory>>
     suspend fun getEventById(eventId: String): Event?
-    suspend fun createEvent(event: Event, motorRideDetail: CreateMotorRideDetail? = null): Result<Event>
+    suspend fun createEvent(event: Event, motorRideDetail: CreateMotorRideDetail? = null, footActivityDetail: CreateFootActivityDetail? = null): Result<Event>
     suspend fun updateEventCover(eventId: String, byteArray: ByteArray, fileName: String): Result<Event>
     suspend fun joinEvent(eventId: String, userId: String): Result<Event>
     suspend fun approveEventParticipant(eventId: String, participantId: String): Result<Event>
@@ -69,14 +69,18 @@ interface AppRepository {
     val activeStoryGroupState: StateFlow<StoryFeedGroup?>
     val clubsState: StateFlow<List<Club>>
     val notificationsState: StateFlow<List<AppNotification>>
+    val notificationSummaryState: StateFlow<NotificationSummary>
+    val notificationPreferencesState: StateFlow<NotificationPreferences>
+    val hasMoreNotificationsState: StateFlow<Boolean>
     suspend fun refreshSocial(): Result<Unit>
     suspend fun loadMoreSocialFeed(): Result<Unit>
-    suspend fun getSocialFeed(scope: String, page: Int = 1, pageSize: Int = 20): Result<List<SocialPost>>
+    suspend fun getSocialFeed(scope: String, page: Int = 1, pageSize: Int = 20, sort: String = "personalized", category: String? = null, city: String? = null): Result<List<SocialPost>>
     suspend fun getUserPosts(userId: String, page: Int = 1, pageSize: Int = 30): Result<List<SocialPost>>
     suspend fun getPostById(postId: String): Result<SocialPost>
     suspend fun getPostComments(postId: String): Result<List<PostComment>>
     suspend fun getPostLikes(postId: String): Result<List<PostLikeUser>>
-    suspend fun commentPost(postId: String, text: String): Result<PostComment>
+    suspend fun commentPost(postId: String, text: String, parentCommentId: String? = null): Result<PostComment>
+    suspend fun deletePostComment(postId: String, commentId: String): Result<Unit>
     suspend fun getStoryById(storyId: String): Result<Story>
     suspend fun viewStory(storyId: String): Result<Story>
     suspend fun reactStory(storyId: String, type: String): Result<Story>
@@ -86,6 +90,8 @@ interface AppRepository {
     suspend fun getUserStories(userId: String): Result<List<Story>>
     fun setActiveStoryGroup(group: StoryFeedGroup?)
     suspend fun getFollowRequests(): Result<List<FollowRequest>>
+    suspend fun getFollowers(userId: String): Result<List<SocialConnection>>
+    suspend fun getFollowing(userId: String): Result<List<SocialConnection>>
     suspend fun acceptFollowRequest(requestId: String): Result<Unit>
     suspend fun rejectFollowRequest(requestId: String): Result<Unit>
     suspend fun getBlockedUsers(): Result<List<User>>
@@ -97,11 +103,21 @@ interface AppRepository {
     suspend fun getClubJoinRequests(clubId: String): Result<List<ClubJoinRequest>>
     suspend fun approveClubJoinRequest(clubId: String, requestId: String): Result<Club>
     suspend fun rejectClubJoinRequest(clubId: String, requestId: String): Result<Club>
-    suspend fun refreshNotifications(): Result<Unit>
+    suspend fun refreshNotifications(category: String? = null, unreadOnly: Boolean? = null): Result<Unit>
+    suspend fun loadMoreNotifications(): Result<Unit>
+    suspend fun refreshNotificationSummary(): Result<Unit>
     suspend fun markNotificationAsRead(notificationId: String): Result<Unit>
+    suspend fun markAllNotificationsAsRead(category: String? = null): Result<Unit>
+    suspend fun deleteNotification(notificationId: String): Result<Unit>
+    suspend fun deleteAllNotifications(category: String? = null): Result<Unit>
+    suspend fun refreshNotificationPreferences(): Result<Unit>
+    suspend fun updateNotificationPreferences(preferences: NotificationPreferences): Result<Unit>
+    suspend fun updateNotificationTypeMute(type: String, isMuted: Boolean): Result<Unit>
     suspend fun createComplaint(targetType: String, targetId: String, reason: String, description: String): Result<Complaint>
     suspend fun uploadSocialMedia(byteArray: ByteArray, fileName: String, contentType: String): Result<SocialMediaUpload>
-    suspend fun createPost(text: String, visibility: String = "Public", media: SocialMediaUpload? = null): Result<SocialPost>
+    suspend fun createPost(text: String, visibility: String = "Public", media: List<SocialMediaUpload> = emptyList()): Result<SocialPost>
+    suspend fun updatePost(postId: String, text: String, visibility: String): Result<SocialPost>
+    suspend fun deletePost(postId: String): Result<Unit>
     suspend fun createStory(text: String, visibility: String = "Public", media: SocialMediaUpload? = null): Result<Story>
     suspend fun likePost(postId: String, liked: Boolean): Result<SocialPost>
     suspend fun savePost(postId: String, saved: Boolean): Result<SocialPost>
@@ -136,6 +152,8 @@ interface AppRepository {
         slotId: String,
         eventId: String? = null
     ): Result<Reservation>
+    suspend fun getReservationDetail(reservationId: String): Result<ReservationDetail>
+    suspend fun cancelReservation(reservationId: String): Result<Reservation>
     suspend fun getVenueOwnerDashboard(): Result<VenueOwnerDashboard>
     suspend fun getVenueOwnerReservations(
         venueId: String? = null,
@@ -161,6 +179,7 @@ interface AppRepository {
     suspend fun createReview(reviewedUserId: String?, venueId: String?, eventId: String?, rating: Int, comment: String): NetworkResult<Review>
 
     suspend fun getPremiumSummary(): Result<PremiumSummary>
+    suspend fun getRouteEventAccess(): Result<RouteEventAccess>
     suspend fun getClubPremiumSummary(clubId: String): Result<com.example.domain.model.ClubPremiumSummary>
     suspend fun mockSubscribe(planCode: String): Result<Unit>
     suspend fun getEventOrganizerPremium(eventId: String): Result<EventOrganizerPremiumCapabilities>
@@ -176,4 +195,15 @@ interface AppRepository {
     suspend fun sendMotorRideGeofenceEvent(eventId: String, eventType: String, restStopId: String?, latitude: Double, longitude: Double): Result<Unit>
     suspend fun getMotorRideLiveStatus(eventId: String): Result<LiveStatus>
     suspend fun getMotorRideCompletionSummary(eventId: String): Result<CompletionSummary>
+
+    // Foot activity (walk/run)
+    suspend fun getFootActivityDetail(eventId: String): Result<FootActivityDetail>
+    suspend fun joinFootActivityProfile(eventId: String, request: JoinFootActivityRequest): Result<FootActivityParticipantProfile>
+    suspend fun startFootActivityBriefing(eventId: String): Result<Unit>
+    suspend fun startFootActivity(eventId: String): Result<Unit>
+    suspend fun completeFootActivity(eventId: String, force: Boolean = false): Result<Unit>
+    suspend fun sendFootActivityLocationPing(eventId: String, latitude: Double, longitude: Double, speedKmh: Double?, accuracyMeters: Double?): Result<Unit>
+    suspend fun sendFootActivityGeofenceEvent(eventId: String, eventType: String, restStopId: String?, latitude: Double, longitude: Double): Result<Unit>
+    suspend fun getFootActivityLiveStatus(eventId: String): Result<FootActivityLiveStatus>
+    suspend fun getFootActivityCompletionSummary(eventId: String): Result<CompletionSummary>
 }

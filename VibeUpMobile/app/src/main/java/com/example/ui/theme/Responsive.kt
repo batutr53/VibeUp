@@ -28,18 +28,18 @@ fun isCompactWidth(): Boolean = rememberWindowWidthSizeClass() == WindowWidthSiz
 @Composable
 fun responsiveHorizontalPadding(): Dp {
     return when (rememberWindowWidthSizeClass()) {
-        WindowWidthSizeClass.Compact -> 16.dp
-        WindowWidthSizeClass.Medium -> 20.dp
-        WindowWidthSizeClass.Expanded -> 28.dp
+        WindowWidthSizeClass.Compact -> 12.dp
+        WindowWidthSizeClass.Medium -> 16.dp
+        WindowWidthSizeClass.Expanded -> 24.dp
     }
 }
 
 @Composable
 fun responsiveScreenPadding(): Dp {
     return when (rememberWindowWidthSizeClass()) {
-        WindowWidthSizeClass.Compact -> 16.dp
-        WindowWidthSizeClass.Medium -> 20.dp
-        WindowWidthSizeClass.Expanded -> 24.dp
+        WindowWidthSizeClass.Compact -> 12.dp
+        WindowWidthSizeClass.Medium -> 16.dp
+        WindowWidthSizeClass.Expanded -> 20.dp
     }
 }
 
@@ -81,13 +81,13 @@ fun responsiveMaxFormWidth(): Dp = when (rememberWindowWidthSizeClass()) {
 
 @Composable
 fun responsiveFieldSpacing(): Dp = when (rememberWindowWidthSizeClass()) {
-    WindowWidthSizeClass.Compact -> 12.dp
-    WindowWidthSizeClass.Medium -> 14.dp
-    WindowWidthSizeClass.Expanded -> 16.dp
+    WindowWidthSizeClass.Compact -> 10.dp
+    WindowWidthSizeClass.Medium -> 12.dp
+    WindowWidthSizeClass.Expanded -> 14.dp
 }
 
 @Composable
 fun responsiveButtonHeight(): Dp = when (rememberWindowWidthSizeClass()) {
-    WindowWidthSizeClass.Compact -> 52.dp
-    else -> 56.dp
+    WindowWidthSizeClass.Compact -> 44.dp
+    else -> 48.dp
 }

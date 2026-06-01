@@ -39,11 +39,15 @@ public sealed class VibeUpDbContext : DbContext, IUnitOfWork
     public DbSet<Complaint> Complaints => Set<Complaint>();
     public DbSet<AdminAuditLog> AdminAuditLogs => Set<AdminAuditLog>();
     public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<NotificationPreference> NotificationPreferences => Set<NotificationPreference>();
+    public DbSet<NotificationTypeMute> NotificationTypeMutes => Set<NotificationTypeMute>();
     public DbSet<DeviceToken> DeviceTokens => Set<DeviceToken>();
     public DbSet<EventInvitation> EventInvitations => Set<EventInvitation>();
     public DbSet<ChatRoom> ChatRooms => Set<ChatRoom>();
     public DbSet<ChatMember> ChatMembers => Set<ChatMember>();
     public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
+    public DbSet<ChatVoiceSession> ChatVoiceSessions => Set<ChatVoiceSession>();
+    public DbSet<ChatVoiceParticipant> ChatVoiceParticipants => Set<ChatVoiceParticipant>();
     public DbSet<UserFollow> UserFollows => Set<UserFollow>();
     public DbSet<UserBlock> UserBlocks => Set<UserBlock>();
     public DbSet<Post> Posts => Set<Post>();
@@ -79,6 +83,11 @@ public sealed class VibeUpDbContext : DbContext, IUnitOfWork
     public DbSet<EventMotorRideLocationPing> EventMotorRideLocationPings => Set<EventMotorRideLocationPing>();
     public DbSet<EventMotorRideGeofenceEvent> EventMotorRideGeofenceEvents => Set<EventMotorRideGeofenceEvent>();
     public DbSet<UserRideBond> UserRideBonds => Set<UserRideBond>();
+    public DbSet<EventFootActivityDetail> EventFootActivityDetails => Set<EventFootActivityDetail>();
+    public DbSet<EventFootActivityRestStop> EventFootActivityRestStops => Set<EventFootActivityRestStop>();
+    public DbSet<EventFootActivityParticipantProfile> EventFootActivityParticipantProfiles => Set<EventFootActivityParticipantProfile>();
+    public DbSet<EventFootActivityLocationPing> EventFootActivityLocationPings => Set<EventFootActivityLocationPing>();
+    public DbSet<EventFootActivityGeofenceEvent> EventFootActivityGeofenceEvents => Set<EventFootActivityGeofenceEvent>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -145,6 +154,8 @@ public sealed class VibeUpDbContext : DbContext, IUnitOfWork
         modelBuilder.Entity<Review>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<Complaint>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<Notification>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<NotificationPreference>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<NotificationTypeMute>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<DeviceToken>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<EventInvitation>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<ChatRoom>().HasQueryFilter(x => !x.IsDeleted);
@@ -173,6 +184,9 @@ public sealed class VibeUpDbContext : DbContext, IUnitOfWork
         modelBuilder.Entity<EventMotorRideDetail>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<EventMotorRideRestStop>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<EventMotorRideParticipantProfile>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<EventFootActivityDetail>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<EventFootActivityRestStop>().HasQueryFilter(x => !x.IsDeleted);
+        modelBuilder.Entity<EventFootActivityParticipantProfile>().HasQueryFilter(x => !x.IsDeleted);
         modelBuilder.Entity<UserRideBond>().HasQueryFilter(x => !x.IsDeleted);
     }
 }

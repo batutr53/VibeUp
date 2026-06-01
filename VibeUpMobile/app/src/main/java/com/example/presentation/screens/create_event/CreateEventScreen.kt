@@ -25,11 +25,15 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.data.api.entitlementInt
 import com.example.domain.model.Event
 import com.example.domain.model.EventCategory
 import com.example.domain.model.PaywallInfo
 import com.example.domain.model.PremiumSummary
+import com.example.domain.model.RouteEventAccess
 import com.example.domain.model.SportDetails
 import com.example.presentation.components.*
 import com.example.presentation.screens.premium.PaywallBottomSheet
@@ -47,7 +51,8 @@ fun CreateEventScreen(
     viewModel: AppViewModel,
     onSuccessNav: () -> Unit,
     onOpenPremium: () -> Unit = {},
-    onNavigateToMotorRide: () -> Unit = {}
+    onNavigateToMotorRide: () -> Unit = {},
+    onNavigateToFootActivity: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val currentUser by viewModel.currentUser.collectAsState()
@@ -96,14 +101,36 @@ fun CreateEventScreen(
     var selectedCoverBytes by remember { mutableStateOf<ByteArray?>(null) }
     var selectedCoverFileName by remember { mutableStateOf<String?>(null) }
     var premiumSummary by remember { mutableStateOf<PremiumSummary?>(null) }
+    var routeAccess by remember { mutableStateOf<RouteEventAccess?>(null) }
+    var routeCreationMode by remember { mutableStateOf<String?>(null) }
     var showPaywall by remember { mutableStateOf(false) }
     var activePaywall by remember { mutableStateOf<PaywallInfo?>(null) }
     val lastPaywall by viewModel.lastPaywall.collectAsState()
     val apiCategories by viewModel.categories.collectAsState()
+    val lifecycleOwner = LocalLifecycleOwner.current
 
-    LaunchedEffect(Unit) {
+    fun refreshPremiumAccess() {
         viewModel.loadPremiumSummary { result ->
             result.onSuccess { premiumSummary = it }
+        }
+        viewModel.loadRouteEventAccess { result ->
+            result.onSuccess { routeAccess = it }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        refreshPremiumAccess()
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                refreshPremiumAccess()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
 
@@ -137,11 +164,12 @@ fun CreateEventScreen(
                 EventCategory("", "Voleybol", "voleybol", "Sport", "sports_volleyball"),
                 EventCategory("", "Basketbol", "basketbol", "Sport", "sports_basketball"),
                 EventCategory("", "Tenis", "tenis", "Sport", "sports_tennis"),
-                EventCategory("", "Masa Tenisi", "masa-tenisi", "Sport", "sports_kabaddi"),
+                EventCategory("", "Masa Tenisi", "masa-tenisi", "Sport", "table_restaurant"),
                 EventCategory("", "Sinema", "sinema", "Entertainment", "movie"),
                 EventCategory("", "Kahve", "kahve", "Social", "local_cafe"),
                 EventCategory("", "Date", "date", "Dating", "favorite"),
-                EventCategory("", "Yürüyüş", "yuruyus", "Sport", "directions_walk")
+                EventCategory("", "Yürüyüş", "yuruyus", "Sport", "directions_walk"),
+                EventCategory("", "Koşu", "kosu", "Sport", "directions_run")
             )
         }
     }
@@ -150,6 +178,22 @@ fun CreateEventScreen(
         category.contains("motor", ignoreCase = true) ||
             selectedCategoryMeta?.slug?.contains("motor", ignoreCase = true) == true
     }
+    val isFootCategory = remember(category, selectedCategoryMeta) {
+        category.contains("yürüyüş", ignoreCase = true) ||
+            category.contains("yuruyus", ignoreCase = true) ||
+            category.contains("koşu", ignoreCase = true) ||
+            category.contains("kosu", ignoreCase = true) ||
+            selectedCategoryMeta?.slug?.let { it == "yuruyus" || it == "kosu" } == true
+    }
+
+    LaunchedEffect(category, isMotorCategory, isFootCategory, routeAccess) {
+        if (!isMotorCategory && !isFootCategory) {
+            routeCreationMode = null
+        } else if (routeAccess?.canCreateMapRoute != true) {
+            routeCreationMode = "standard"
+        }
+    }
+
     val isSportCategory = selectedCategoryMeta?.type.equals("Sport", ignoreCase = true) ||
         category in listOf("Futbol", "Voleybol", "Basketbol", "Tenis", "Masa Tenisi")
     val sportVenues = venues.filter { venue ->
@@ -162,6 +206,12 @@ fun CreateEventScreen(
             else -> true
         }
     }
+    val hasRouteTypeStep = isMotorCategory || isFootCategory
+    val titleStep = if (hasRouteTypeStep) 3 else 2
+    val scheduleStep = if (hasRouteTypeStep) 4 else 3
+    val participationStep = if (hasRouteTypeStep) 5 else 4
+    val reviewStep = if (hasRouteTypeStep) 6 else 5
+    val totalSteps = if (hasRouteTypeStep) 6 else 5
 
     LaunchedEffect(Unit) {
         viewModel.refreshAll()
@@ -199,7 +249,7 @@ fun CreateEventScreen(
             // Step Indicator Header utilizing the unified StepProgressHeader
             StepProgressHeader(
                 currentStep = currentStep,
-                totalSteps = 5,
+                totalSteps = totalSteps,
                 modifier = Modifier.padding(vertical = 12.dp)
             )
 
@@ -217,9 +267,9 @@ fun CreateEventScreen(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    when (currentStep) {
+                    when {
                         // ADIM 1: SEÇİM KATEGORİSİ
-                        1 -> {
+                        currentStep == 1 -> {
                             Text("Adım 1: Kategori Seçimi", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             Text("Etkinliğinin ana temasını seç, insanları buna göre davet edelim:", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                             categories.forEach { cat ->
@@ -234,7 +284,7 @@ fun CreateEventScreen(
                                     colors = CardDefaults.outlinedCardColors(
                                         containerColor = if (isChosen) color.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surface
                                     ),
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = RoundedCornerShape(8.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
@@ -264,9 +314,101 @@ fun CreateEventScreen(
                             }
                         }
 
+                        currentStep == 2 && hasRouteTypeStep -> {
+                            val activityLabel = if (isMotorCategory) "motor sürüşü" else "yürüyüş/koşu"
+                            Text(
+                                "Adım 2: Etkinlik Türü",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                "$activityLabel için standart etkinlik veya harita/rota planlı oturum seçebilirsin.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.Gray
+                            )
+
+                            if (routeAccess?.canCreateMapRoute == true) {
+                                val mapSelected = routeCreationMode == "map"
+                                val standardSelected = routeCreationMode == "standard"
+                                OutlinedCard(
+                                    onClick = { routeCreationMode = "map" },
+                                    border = BorderStroke(
+                                        width = if (mapSelected) 2.dp else 1.dp,
+                                        color = if (mapSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                                    ),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text("Harita & Rota", fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            "Başlangıç-bitiş, dinlenme noktaları, canlı takip, grup chat ve rozetler.",
+                                            fontSize = 12.sp,
+                                            lineHeight = 16.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        when (routeAccess?.accessSource) {
+                                            "premium" -> Text("Premium erişimin aktif.", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                                            "club_owner" -> Text("Kulüp sahibi erişimin var.", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                                            "club_member" -> Text("Kulüp üyesi erişimin var.", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                                        }
+                                    }
+                                }
+                                OutlinedCard(
+                                    onClick = { routeCreationMode = "standard" },
+                                    border = BorderStroke(
+                                        width = if (standardSelected) 2.dp else 1.dp,
+                                        color = if (standardSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                                    ),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text("Standart etkinlik", fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            "Klasik buluşma: tarih, konum ve katılım bilgileri. Harita rotası olmadan devam eder.",
+                                            fontSize = 12.sp,
+                                            lineHeight = 16.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            } else {
+                                OutlinedCard(
+                                    onClick = { routeCreationMode = "standard" },
+                                    border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text("Standart etkinlik", fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            "Şu an harita/rota özellikleri kapalı. Tarih, konum ve katılım bilgileriyle devam edebilirsin.",
+                                            fontSize = 12.sp,
+                                            lineHeight = 16.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            "Premium, kulüp sahibi veya kulüp üyesi hesaplarla rota planlama, dinlenme noktaları, canlı takip ve rozetler açılır.",
+                                            fontSize = 12.sp,
+                                            lineHeight = 16.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        AppSecondaryButton(
+                                            text = "Premium planları gör",
+                                            onClick = {
+                                                routeAccess?.paywall?.let {
+                                                    activePaywall = it
+                                                    showPaywall = true
+                                                } ?: onOpenPremium()
+                                            },
+                                            fullWidth = true
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
                         // ADIM 2: DETAY BAŞLILARI SIFIRLAMA
-                        2 -> {
-                            Text("Adım 2: Başlık ve Açıklama", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        currentStep == titleStep -> {
+                            Text("Adım $titleStep: Başlık ve Açıklama", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             
                             AppTextField(
                                 value = title,
@@ -298,8 +440,8 @@ fun CreateEventScreen(
                         }
 
                         // ADIM 3: ADRES VE DETAYLAR
-                        3 -> {
-                            Text("Adım 3: Tarih, Saat ve Konum", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        currentStep == scheduleStep -> {
+                            Text("Adım $scheduleStep: Tarih, Saat ve Konum", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             
                             AppAdaptiveFieldRow(
                                 first = {
@@ -358,8 +500,8 @@ fun CreateEventScreen(
                         }
 
                         // ADIM 4: FİYAT VE KAPASİTE KOŞULLARI
-                        4 -> {
-                            Text("Adım 4: Katılım Şartları", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        currentStep == participationStep -> {
+                            Text("Adım $participationStep: Katılım Şartları", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             
                             AppAdaptiveFieldRow(
                                 first = {
@@ -424,7 +566,7 @@ fun CreateEventScreen(
                             if (isSportCategory) {
                                 Card(
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.05f)),
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = RoundedCornerShape(8.dp),
                                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
                                 ) {
                                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -482,7 +624,7 @@ fun CreateEventScreen(
                                                     colors = CardDefaults.outlinedCardColors(
                                                         containerColor = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surface
                                                     ),
-                                                    shape = RoundedCornerShape(14.dp),
+                                                    shape = RoundedCornerShape(8.dp),
                                                     modifier = Modifier.fillMaxWidth()
                                                 ) {
                                                     Row(
@@ -536,7 +678,7 @@ fun CreateEventScreen(
                             if (category == "Kahve" || category == "Sinema" || category == "Date") {
                                 Card(
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.05f)),
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = RoundedCornerShape(8.dp),
                                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
                                 ) {
                                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -561,12 +703,12 @@ fun CreateEventScreen(
                         }
 
                         // ADIM 5: GÖZDEN GEÇİRME VE PAYLAŞMA
-                        5 -> {
-                            Text("Adım 5: Gözden Geçir & Paylaş", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        currentStep == reviewStep -> {
+                            Text("Adım $reviewStep: Gözden Geçir & Paylaş", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
 
                             OutlinedCard(
                                 onClick = { coverPicker.launch("image/*") },
-                                shape = RoundedCornerShape(18.dp),
+                                shape = RoundedCornerShape(8.dp),
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
                                 colors = CardDefaults.outlinedCardColors(
                                     containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.05f)
@@ -595,10 +737,10 @@ fun CreateEventScreen(
                             
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(20.dp),
+                                shape = RoundedCornerShape(8.dp),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
                             ) {
-                                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Text(text = "Özet Bilgiler", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                                     HorizontalDivider()
                                     Row {
@@ -677,27 +819,36 @@ fun CreateEventScreen(
                 }
 
                 AppPrimaryButton(
-                    text = if (currentStep == 5) "Yayına Al" else "İlerle",
+                    text = if (currentStep == reviewStep) "Yayına Al" else "İlerle",
                     isLoading = isSubmitting,
                     enabled = !isSubmitting,
                     fullWidth = false,
                     modifier = Modifier.weight(1.4f),
                     onClick = {
-                        if (currentStep < 5) {
+                        if (currentStep < reviewStep) {
                             when (currentStep) {
                                 1 -> {
                                     if (category.isBlank()) {
                                         Toast.makeText(context, "Lütfen bir kategori seçin.", Toast.LENGTH_SHORT).show()
-                                    } else if (isMotorCategory) {
-                                        onNavigateToMotorRide()
                                     } else {
                                         currentStep++
                                     }
                                 }
-                                2 -> {
+                                2 -> if (hasRouteTypeStep) {
+                                    if (routeAccess?.canCreateMapRoute != true) {
+                                        routeCreationMode = "standard"
+                                    }
+                                    when (routeCreationMode) {
+                                        "map" -> {
+                                            if (isMotorCategory) onNavigateToMotorRide() else onNavigateToFootActivity()
+                                        }
+                                        "standard" -> currentStep++
+                                        else -> Toast.makeText(context, "Harita & rota veya standart etkinlik seç.", Toast.LENGTH_SHORT).show()
+                                    }
+                                } else {
                                     val titleRes = com.example.domain.validation.TitleValidator.validate(title)
                                     val descRes = com.example.domain.validation.DescriptionValidator.validate(description)
-                                    
+
                                     titleError = titleRes.errorMessage
                                     descriptionError = descRes.errorMessage
 
@@ -705,7 +856,18 @@ fun CreateEventScreen(
                                         currentStep++
                                     }
                                 }
-                                3 -> {
+                                titleStep -> {
+                                    val titleRes = com.example.domain.validation.TitleValidator.validate(title)
+                                    val descRes = com.example.domain.validation.DescriptionValidator.validate(description)
+
+                                    titleError = titleRes.errorMessage
+                                    descriptionError = descRes.errorMessage
+
+                                    if (titleRes.isValid && descRes.isValid) {
+                                        currentStep++
+                                    }
+                                }
+                                scheduleStep -> {
                                     val dateTimeRes = com.example.domain.validation.DateTimeValidator.validateDates("$date $time", "")
                                     val locRes = com.example.domain.validation.LocationValidator.validate(city, district, locationName)
 
@@ -717,7 +879,7 @@ fun CreateEventScreen(
                                         currentStep++
                                     }
                                 }
-                                4 -> {
+                                participationStep -> {
                                     val pcRes = com.example.domain.validation.ParticipantCountValidator.validate(maxParticipants)
                                     val prRes = com.example.domain.validation.PriceValidator.validate(pricePerPerson)
                                     val entered = maxParticipants.toIntOrNull() ?: 0

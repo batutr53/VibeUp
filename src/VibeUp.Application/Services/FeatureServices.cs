@@ -40,6 +40,7 @@ public sealed class EventService : ServiceBase, IEventService
     private readonly IValidator<CreateEventRequest> _createValidator;
     private readonly IValidator<UpdateEventRequest> _updateValidator;
     private readonly IMotorRideService _motorRideService;
+    private readonly IFootActivityService _footActivityService;
 
     public EventService(IRepository<Event> events, IRepository<Category> categories, IRepository<EventParticipant> participants, IRepository<EventWaitlistEntry> waitlistEntries, IRepository<EventInvitation> invitations,
         IRepository<EventSportDetail> sportDetails, IRepository<Notification> notifications, IRepository<Venue> venues,
@@ -48,7 +49,7 @@ public sealed class EventService : ServiceBase, IEventService
         IGamificationEventHandler gamificationEventHandler, IEntitlementService entitlementService, IEventBoostService eventBoostService,
         IRepository<PremiumPurchase> premiumPurchases,
         IValidator<CreateEventRequest> createValidator, IValidator<UpdateEventRequest> updateValidator,
-        IMotorRideService motorRideService)
+        IMotorRideService motorRideService, IFootActivityService footActivityService)
     {
         _events = events;
         _categories = categories;
@@ -74,6 +75,7 @@ public sealed class EventService : ServiceBase, IEventService
         _createValidator = createValidator;
         _updateValidator = updateValidator;
         _motorRideService = motorRideService;
+        _footActivityService = footActivityService;
     }
 
     public async Task<PagedResult<EventListItemResponse>> GetEventsAsync(EventQueryRequest request, CancellationToken cancellationToken = default)
@@ -264,6 +266,14 @@ public sealed class EventService : ServiceBase, IEventService
         };
 
         await _events.AddAsync(evt, cancellationToken);
+        await _participants.AddAsync(new EventParticipant
+        {
+            EventId = evt.Id,
+            UserId = userId,
+            Status = EventParticipantStatus.Approved,
+            JoinedAt = _dateTimeProvider.UtcNow,
+            ApprovedAt = _dateTimeProvider.UtcNow
+        }, cancellationToken);
         if (request.SportDetails is not null)
         {
             if (request.SportDetails.VenueId.HasValue && !await _venues.Query().AnyAsync(x => x.Id == request.SportDetails.VenueId.Value, cancellationToken))
@@ -281,9 +291,19 @@ public sealed class EventService : ServiceBase, IEventService
             }, cancellationToken);
         }
 
+        if (request.MotorRideDetails is not null || request.FootActivityDetails is not null)
+        {
+            await _entitlementService.EnsureCanCreateMapRouteEventAsync(userId, cancellationToken);
+        }
+
         if (request.MotorRideDetails is not null)
         {
             await _motorRideService.CreateDetailAsync(evt.Id, request.MotorRideDetails, cancellationToken);
+        }
+
+        if (request.FootActivityDetails is not null)
+        {
+            await _footActivityService.CreateDetailAsync(evt.Id, request.FootActivityDetails, cancellationToken);
         }
 
         var organizer = await _users.GetByIdAsync(userId, cancellationToken) ?? throw new NotFoundException("Kullanici bulunamadi.");
@@ -295,6 +315,12 @@ public sealed class EventService : ServiceBase, IEventService
         await _chatAutomationService.CreateEventChatRoomAsync(evt.Id, userId, evt.Title, cancellationToken);
         await _gamificationEventHandler.OnEventCreatedAsync(userId, evt.Id, cancellationToken);
         return await GetByIdAsync(evt.Id, cancellationToken);
+    }
+
+    public async Task<RouteEventAccessResponse> GetRouteEventAccessAsync(CancellationToken cancellationToken = default)
+    {
+        var userId = RequireUserId(_currentUserService);
+        return await _entitlementService.GetRouteEventAccessAsync(userId, cancellationToken);
     }
 
     public async Task<EventDetailResponse> UpdateAsync(Guid id, UpdateEventRequest request, CancellationToken cancellationToken = default)
@@ -412,7 +438,8 @@ public sealed class EventService : ServiceBase, IEventService
             UserId = evt.OrganizerUserId,
             Title = "Yeni katilim",
             Body = $"{user.FullName} etkinlige katilim gonderdi.",
-            Type = "EventJoin"
+            Type = "EventJoin",
+            DataJson = NotificationData.Serialize(new Dictionary<string, string> { ["eventId"] = evt.Id.ToString() })
         }, cancellationToken);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
@@ -575,7 +602,8 @@ public sealed class EventService : ServiceBase, IEventService
                 UserId = invitedUserId,
                 Title = "Etkinlik daveti aldin",
                 Body = $"{inviter.FullName} seni \"{evt.Title}\" etkinligine davet etti.",
-                Type = "EventInviteReceived"
+                Type = "EventInviteReceived",
+                DataJson = NotificationData.Serialize(new Dictionary<string, string> { ["eventId"] = evt.Id.ToString(), ["inviteId"] = invitation.Id.ToString() })
             }, cancellationToken);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
             await _notificationSender.SendAsync(
@@ -855,6 +883,7 @@ public sealed class EventService : ServiceBase, IEventService
             VenueName = evt.SportDetail.Venue?.Name
         },
         MotorRideDetails = _motorRideService.TryMapDetail(evt),
+        FootActivityDetails = _footActivityService.TryMapDetail(evt),
         Participants = evt.Participants.Select(MapParticipant).ToList()
     };
 
@@ -916,7 +945,8 @@ public sealed class EventService : ServiceBase, IEventService
             Body = evt.RequiresApproval
                 ? $"{evt.Title} etkinligi icin katilim isteginiz olusturuldu."
                 : $"{evt.Title} etkinliginde yer acildi ve katiliminiz onaylandi.",
-            Type = "EventWaitlist"
+            Type = "EventWaitlist",
+            DataJson = NotificationData.Serialize(new Dictionary<string, string> { ["eventId"] = evt.Id.ToString() })
         }, cancellationToken);
 
         if (evt.RequiresApproval)
@@ -926,7 +956,8 @@ public sealed class EventService : ServiceBase, IEventService
                 UserId = evt.OrganizerUserId,
                 Title = "Bekleme listesinden yeni katilim istegi",
                 Body = $"{promotedUser.FullName} bekleme listesinden katilim istegi gonderdi.",
-                Type = "EventWaitlist"
+                Type = "EventWaitlist",
+                DataJson = NotificationData.Serialize(new Dictionary<string, string> { ["eventId"] = evt.Id.ToString() })
             }, cancellationToken);
         }
 
@@ -1177,13 +1208,14 @@ public sealed class EventService : ServiceBase, IEventService
 
     private async Task NotifyInviteAsync(Guid userId, string title, string body, string type, EventInvitation invitation, CancellationToken cancellationToken)
     {
-        await _notifications.AddAsync(new Notification { UserId = userId, Title = title, Body = body, Type = type }, cancellationToken);
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
-        await _notificationSender.SendAsync(userId, title, body, type, new Dictionary<string, string>
+        var data = new Dictionary<string, string>
         {
             ["eventId"] = invitation.EventId.ToString(),
             ["inviteId"] = invitation.Id.ToString()
-        }, cancellationToken);
+        };
+        await _notifications.AddAsync(new Notification { UserId = userId, Title = title, Body = body, Type = type, DataJson = NotificationData.Serialize(data) }, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _notificationSender.SendAsync(userId, title, body, type, data, cancellationToken);
     }
 
     private static string GenerateShareToken()
@@ -1218,7 +1250,7 @@ public sealed class EventService : ServiceBase, IEventService
         InvitedUserName = x.InvitedUser == null ? null : x.InvitedUser.FullName,
         InvitedUserAvatarUrl = x.InvitedUser == null ? null : x.InvitedUser.AvatarUrl,
         InvitedByUserId = x.InvitedByUserId,
-        InvitedByUserName = x.InvitedByUser.FullName,
+        InvitedByFullName = x.InvitedByUser.FullName,
         InvitedByUsername = x.InvitedByUser.Username,
         InvitedByAvatarUrl = x.InvitedByUser.AvatarUrl,
         InviteType = x.InviteType.ToString(),

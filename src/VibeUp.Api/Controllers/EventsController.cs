@@ -4,6 +4,7 @@ using VibeUp.Contracts.Requests;
 using VibeUp.Contracts.Responses;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using VibeUp.Api.Uploads;
 
 namespace VibeUp.Api.Controllers;
 
@@ -31,6 +32,11 @@ public sealed class EventsController : BaseApiController
         => OkResponse(await _eventService.GetByIdAsync(id, cancellationToken), "Detay getirildi");
 
     [Authorize]
+    [HttpGet("route-access")]
+    public async Task<ActionResult<ApiResponse<RouteEventAccessResponse>>> RouteAccess(CancellationToken cancellationToken)
+        => OkResponse(await _eventService.GetRouteEventAccessAsync(cancellationToken), "Rota etkinligi erisimi getirildi");
+
+    [Authorize]
     [HttpPost]
     public async Task<ActionResult<ApiResponse<EventDetailResponse>>> Create([FromBody] CreateEventRequest request, CancellationToken cancellationToken)
         => CreatedResponse(await _eventService.CreateAsync(request, cancellationToken), "Etkinlik olusturuldu");
@@ -46,13 +52,10 @@ public sealed class EventsController : BaseApiController
     public async Task<ActionResult<ApiResponse<EventDetailResponse>>> UploadCover(Guid id, [FromForm] EventCoverUploadForm request, CancellationToken cancellationToken)
     {
         var file = request.File;
-        if (file.Length == 0)
+        var error = await UploadValidation.ValidateAsync(file, 10 * 1024 * 1024, UploadValidation.ImageContentTypes, cancellationToken);
+        if (error is not null)
         {
-            return BadRequest(ApiResponse<EventDetailResponse>.Fail("Dosya bos olamaz."));
-        }
-        if (file.Length > 10 * 1024 * 1024)
-        {
-            return BadRequest(ApiResponse<EventDetailResponse>.Fail("Dosya boyutu 10 MB sinirini asamaz."));
+            return BadRequest(ApiResponse<EventDetailResponse>.Fail(error));
         }
 
         await using var stream = file.OpenReadStream();

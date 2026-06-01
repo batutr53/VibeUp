@@ -82,14 +82,14 @@ fun TeamsScreen(
                                 isRefreshing = false
                             }
                         },
-                        modifier = Modifier.background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(14.dp))
+                        modifier = Modifier.background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))
                     ) {
                         Icon(Icons.Default.Refresh, contentDescription = "Yenile", tint = MaterialTheme.colorScheme.primary)
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     IconButton(
                         onClick = { showCreateTeamDialog = true },
-                        modifier = Modifier.background(MaterialTheme.colorScheme.primary, RoundedCornerShape(14.dp))
+                        modifier = Modifier.background(MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp))
                     ) {
                         Icon(Icons.Default.AddBox, contentDescription = "Takım Oluştur", tint = MaterialTheme.colorScheme.onPrimary)
                     }
@@ -305,13 +305,13 @@ fun FormTeamPromotionCard(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onActionClick() },
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
         )
     ) {
         Column(
-            modifier = Modifier.padding(20.dp)
+            modifier = Modifier.padding(16.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically
@@ -349,7 +349,7 @@ fun FormTeamPromotionCard(
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary
                 ),
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)

@@ -1,4 +1,5 @@
 using VibeUp.Application.Abstractions;
+using VibeUp.Application.Common;
 using VibeUp.Application.Common.Exceptions;
 using VibeUp.Contracts.Responses;
 using VibeUp.Domain.Entities;
@@ -394,6 +395,37 @@ public sealed class GamificationService : IXpService, IBadgeService, IGamificati
         await EvaluateUserBadgesAsync(userId, cancellationToken);
     }
 
+    public async Task OnFootActivityCompletedAsync(Guid userId, Guid eventId, decimal distanceKm, FootActivityMode mode, CancellationToken cancellationToken = default)
+    {
+        await AddXpAsync(userId, 60, nameof(XpReason.EventCheckIn), nameof(GamificationSourceType.Event), eventId, cancellationToken);
+        if (mode == FootActivityMode.Walk)
+        {
+            await AwardBadgeAsync(userId, "FirstWalk", nameof(GamificationSourceType.Event), eventId, cancellationToken);
+            var completedWalks = await _events.Query().AsNoTracking()
+                .CountAsync(x => x.FootActivityDetail != null && x.FootActivityDetail.Mode == FootActivityMode.Walk &&
+                    x.FootActivityDetail.SessionStatus == FootActivitySessionStatus.Completed &&
+                    x.Participants.Any(p => p.UserId == userId && p.Status == EventParticipantStatus.Approved), cancellationToken);
+            if (completedWalks >= 10)
+            {
+                await AwardBadgeAsync(userId, "TenWalks", nameof(GamificationSourceType.Event), eventId, cancellationToken);
+            }
+        }
+        else
+        {
+            await AwardBadgeAsync(userId, "FirstRun", nameof(GamificationSourceType.Event), eventId, cancellationToken);
+            var completedRuns = await _events.Query().AsNoTracking()
+                .CountAsync(x => x.FootActivityDetail != null && x.FootActivityDetail.Mode == FootActivityMode.Run &&
+                    x.FootActivityDetail.SessionStatus == FootActivitySessionStatus.Completed &&
+                    x.Participants.Any(p => p.UserId == userId && p.Status == EventParticipantStatus.Approved), cancellationToken);
+            if (completedRuns >= 10)
+            {
+                await AwardBadgeAsync(userId, "TenRuns", nameof(GamificationSourceType.Event), eventId, cancellationToken);
+            }
+        }
+
+        await EvaluateUserBadgesAsync(userId, cancellationToken);
+    }
+
     private async Task<UserGamificationStats> GetOrCreateStatsAsync(Guid userId, CancellationToken cancellationToken)
     {
         var stats = await _stats.Query().FirstOrDefaultAsync(x => x.UserId == userId, cancellationToken);
@@ -469,7 +501,8 @@ public sealed class GamificationService : IXpService, IBadgeService, IGamificati
             UserId = userId,
             Title = title,
             Body = body,
-            Type = type
+            Type = type,
+            DataJson = NotificationData.Serialize(data)
         }, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         await _notificationSender.SendAsync(userId, title, body, type, data, cancellationToken);

@@ -1,7 +1,18 @@
 package com.example.presentation.screens.chat
 
+import android.Manifest
 import android.net.Uri
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.CallEnd
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
+import com.google.accompanist.permissions.ExperimentalPermissionsApi
+import com.google.accompanist.permissions.isGranted
+import com.google.accompanist.permissions.rememberPermissionState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -13,12 +24,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -32,7 +45,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalPermissionsApi::class)
 @Composable
 fun ChatDetailScreen(
     chatRoomId: String,
@@ -41,6 +54,7 @@ fun ChatDetailScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     val appContainer = (context.applicationContext as VibeUpApp).container
     val viewModel: ChatDetailViewModel = viewModel(
         factory = ChatDetailViewModel.provideFactory(appContainer)
@@ -56,6 +70,7 @@ fun ChatDetailScreen(
     val isSending by viewModel.isSending.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
     val typingUsers by viewModel.typingUsers.collectAsState()
+    val onlineUserIds by viewModel.onlineUserIds.collectAsState()
     val pinnedMessages by viewModel.pinnedMessages.collectAsState()
     val pendingUploads by viewModel.pendingUploads.collectAsState()
     val hasMoreMessages by viewModel.hasMoreMessages.collectAsState()
@@ -64,12 +79,19 @@ fun ChatDetailScreen(
     val isReadOnly by viewModel.isReadOnly.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
     val activeSearchResultIndex by viewModel.activeSearchResultIndex.collectAsState()
+    val voiceStatus by viewModel.voiceStatus.collectAsState()
+    val isInVoice by viewModel.isInVoice.collectAsState()
+    val isMicEnabled by viewModel.isMicEnabled.collectAsState()
+    val isSpeakerMuted by viewModel.isSpeakerMuted.collectAsState()
+    val isVoiceLoading by viewModel.isVoiceLoading.collectAsState()
+    val micPermissionState = rememberPermissionState(Manifest.permission.RECORD_AUDIO)
     var showAnnouncementDialog by remember { mutableStateOf(false) }
     var announcementText by remember { mutableStateOf("") }
     var pinAnnouncement by remember { mutableStateOf(true) }
     var searchMode by remember { mutableStateOf(false) }
     var previewImageUrl by remember { mutableStateOf<String?>(null) }
     var showPinnedArchive by remember { mutableStateOf(false) }
+    var showMediaGallery by remember { mutableStateOf(false) }
     var readInfoMessage by remember { mutableStateOf<com.example.domain.model.ChatMessage?>(null) }
     var reportMessage by remember { mutableStateOf<com.example.domain.model.ChatMessage?>(null) }
     var reportReason by remember { mutableStateOf("") }
@@ -171,7 +193,11 @@ fun ChatDetailScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                val statusText = if (chatRoom?.isActive == false) "Sohbet arşivlendi" else "Aktif"
+                                val statusText = when {
+                                    chatRoom?.isActive == false -> "Sohbet arşivlendi"
+                                    onlineUserIds.isNotEmpty() -> "${onlineUserIds.size} çevrimiçi"
+                                    else -> "Aktif"
+                                }
                                 val typeText = if (chatRoom?.type?.lowercase() == "team") "Takım Grubu" else "Etkinlik Grubu"
                                 Text(
                                     text = "$typeText • $statusText",
@@ -191,6 +217,9 @@ fun ChatDetailScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { showMediaGallery = true }) {
+                        Icon(Icons.Default.PhotoLibrary, contentDescription = "Medya galerisi")
+                    }
                     IconButton(onClick = {
                         searchMode = !searchMode
                         if (!searchMode) {
@@ -218,7 +247,35 @@ fun ChatDetailScreen(
             )
         },
         bottomBar = {
-            ChatInputBar(
+            Column {
+                if (voiceStatus?.isMotorRideChat == true) {
+                    MotorVoiceChatBar(
+                        status = voiceStatus,
+                        isInVoice = isInVoice,
+                        isMicEnabled = isMicEnabled,
+                        isSpeakerMuted = isSpeakerMuted,
+                        isLoading = isVoiceLoading,
+                        onStartClick = {
+                            if (micPermissionState.status.isGranted) {
+                                viewModel.startVoiceSession()
+                            } else {
+                                micPermissionState.launchPermissionRequest()
+                            }
+                        },
+                        onJoinClick = { enableMic ->
+                            if (!enableMic || micPermissionState.status.isGranted) {
+                                viewModel.joinVoiceSession(enableMic = enableMic)
+                            } else {
+                                micPermissionState.launchPermissionRequest()
+                            }
+                        },
+                        onLeaveClick = { viewModel.leaveVoiceSession() },
+                        onEndClick = { viewModel.endVoiceSession() },
+                        onToggleMic = { viewModel.toggleMicrophone() },
+                        onToggleSpeaker = { viewModel.toggleSpeakerMuted() }
+                    )
+                }
+                ChatInputBar(
                 value = messageText,
                 onValueChange = { viewModel.onMessageTextChanged(it) },
                 onSendClick = { viewModel.sendMessage() },
@@ -234,10 +291,11 @@ fun ChatDetailScreen(
                 pendingUploads = pendingUploads,
                 onRetryUpload = viewModel::retryPendingUpload,
                 onRemoveUpload = viewModel::removePendingUpload,
-                onAttachClick = { attachmentPicker.launch("image/*") },
+                onAttachClick = { attachmentPicker.launch("*/*") },
                 onAnnouncementClick = { showAnnouncementDialog = true },
                 modifier = Modifier.testTag("chat_input_container")
             )
+            }
         },
         modifier = modifier
             .fillMaxSize()
@@ -332,7 +390,10 @@ fun ChatDetailScreen(
                             onReplyClick = { viewModel.startReplying(message) },
                             onPinClick = { viewModel.pinMessage(message.id) },
                             onReportClick = { reportMessage = it },
-                            onAttachmentClick = { previewImageUrl = it },
+                            onAttachmentClick = {
+                                if (message.type.equals("Image", ignoreCase = true)) previewImageUrl = it
+                                else uriHandler.openUri(it)
+                            },
                             onReadInfoClick = { readInfoMessage = it },
                             canPinMessage = chatRoom?.canManageRoom == true,
                             searchQuery = searchQuery
@@ -453,6 +514,47 @@ fun ChatDetailScreen(
                         onClick = { previewImageUrl = null },
                         modifier = Modifier.align(Alignment.End)
                     ) {
+                        Text("Kapat")
+                    }
+                }
+            }
+        }
+    }
+
+    if (showMediaGallery) {
+        val galleryMessages = messages.filter { it.type.equals("Image", ignoreCase = true) && !it.attachmentUrl.isNullOrBlank() }
+        Dialog(onDismissRequest = { showMediaGallery = false }) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(14.dp)) {
+                    Text("Sohbet Medyası", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(10.dp))
+                    if (galleryMessages.isEmpty()) {
+                        Text("Bu sohbette henüz görsel paylaşılmadı.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.heightIn(max = responsiveMediaHeight() + 120.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(galleryMessages, key = { it.id }) { message ->
+                                coil.compose.AsyncImage(
+                                    model = message.attachmentUrl,
+                                    contentDescription = "Sohbet görseli",
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(150.dp)
+                                        .clickable {
+                                            previewImageUrl = message.attachmentUrl
+                                            showMediaGallery = false
+                                        }
+                                )
+                            }
+                        }
+                    }
+                    TextButton(onClick = { showMediaGallery = false }, modifier = Modifier.align(Alignment.End)) {
                         Text("Kapat")
                     }
                 }
@@ -706,6 +808,129 @@ fun ChatDetailScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("Kapat")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MotorVoiceChatBar(
+    status: com.example.domain.model.ChatVoiceStatus?,
+    isInVoice: Boolean,
+    isMicEnabled: Boolean,
+    isSpeakerMuted: Boolean,
+    isLoading: Boolean,
+    onStartClick: () -> Unit,
+    onJoinClick: (enableMic: Boolean) -> Unit,
+    onLeaveClick: () -> Unit,
+    onEndClick: () -> Unit,
+    onToggleMic: () -> Unit,
+    onToggleSpeaker: () -> Unit
+) {
+    if (status == null) return
+
+    Surface(
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Motor Sürüşü Sesli Sohbet",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = when {
+                            isInVoice -> "Bağlı • ${status.activeParticipantCount}/${status.maxParticipants} kişi"
+                            status.isActive -> "Aktif • ${status.startedByName ?: "Bir kullanıcı"} başlattı"
+                            else -> "Henüz başlatılmadı"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (isLoading) {
+                    CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                }
+            }
+
+            if (isInVoice) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FilledTonalButton(onClick = onToggleMic, modifier = Modifier.weight(1f)) {
+                        Icon(
+                            imageVector = if (isMicEnabled) Icons.Default.Mic else Icons.Default.MicOff,
+                            contentDescription = null
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(if (isMicEnabled) "Konuş" else "Dinle")
+                    }
+                    FilledTonalButton(onClick = onToggleSpeaker, modifier = Modifier.weight(1f)) {
+                        Icon(
+                            imageVector = if (isSpeakerMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
+                            contentDescription = null
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(if (isSpeakerMuted) "Sessiz" else "Ses")
+                    }
+                    OutlinedButton(onClick = onLeaveClick) {
+                        Icon(Icons.Default.CallEnd, contentDescription = null)
+                    }
+                    if (status.canEnd) {
+                        Button(onClick = onEndClick) {
+                            Text("Bitir")
+                        }
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (status.canStart && !status.isActive) {
+                        Button(
+                            onClick = onStartClick,
+                            enabled = !isLoading,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.Call, contentDescription = null)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Sesli sohbet başlat")
+                        }
+                    }
+                    if (status.canJoin && status.isActive) {
+                        OutlinedButton(
+                            onClick = { onJoinClick(false) },
+                            enabled = !isLoading,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Dinle")
+                        }
+                        Button(
+                            onClick = { onJoinClick(true) },
+                            enabled = !isLoading,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Katıl")
+                        }
+                    }
                 }
             }
         }

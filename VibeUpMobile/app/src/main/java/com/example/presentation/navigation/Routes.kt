@@ -6,11 +6,16 @@ sealed class Screen(val route: String) {
     object Register : Screen("register")
     object Home : Screen("home")
     object Discover : Screen("discover")
+    object AdvancedSearch : Screen("advanced_search")
     object SocialFeed : Screen("social_feed")
     object CreateEvent : Screen("create_event")
     object CreateMotorRide : Screen("create_motor_ride")
+    object CreateFootActivity : Screen("create_foot_activity")
     object MotorRideLive : Screen("motor_ride_live/{eventId}") {
         fun createRoute(eventId: String) = "motor_ride_live/$eventId"
+    }
+    object FootActivityLive : Screen("foot_activity_live/{eventId}") {
+        fun createRoute(eventId: String) = "foot_activity_live/$eventId"
     }
     object Teams : Screen("teams")
     object TeamDetail : Screen("team_detail/{teamId}") {
@@ -26,6 +31,9 @@ sealed class Screen(val route: String) {
     object Reservation : Screen("reservation/{venueId}/{slotId}/{startTime}/{endTime}/{price}") {
         fun createRoute(venueId: String, slotId: String, startTime: String, endTime: String, price: Double) =
             "reservation/$venueId/$slotId/$startTime/$endTime/$price"
+    }
+    object ReservationDetail : Screen("reservation_detail/{reservationId}") {
+        fun createRoute(reservationId: String) = "reservation_detail/$reservationId"
     }
     object Profile : Screen("profile")
     object ProfileEdit : Screen("profile_edit")
@@ -45,6 +53,9 @@ sealed class Screen(val route: String) {
     }
     object FollowRequests : Screen("follow_requests")
     object BlockedUsers : Screen("blocked_users")
+    object SocialConnections : Screen("social_connections/{userId}/{mode}") {
+        fun createRoute(userId: String, mode: String) = "social_connections/$userId/$mode"
+    }
     object Notifications : Screen("notifications")
     object Report : Screen("report/{targetType}/{targetId}") {
         fun createRoute(targetType: String, targetId: String) = "report/$targetType/$targetId"

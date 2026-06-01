@@ -116,7 +116,7 @@ public sealed class ChatService : ServiceBase, IChatService
                     m.ChatRoomId == x.ChatRoomId &&
                     !m.IsDeleted &&
                     m.SenderUserId != userId &&
-                    (m.Type == ChatMessageType.Text || m.Type == ChatMessageType.Announcement || m.Type == ChatMessageType.Image || m.Type == ChatMessageType.Video || m.Type == ChatMessageType.PostShare || m.Type == ChatMessageType.EventShare || m.Type == ChatMessageType.StoryReply || (x.LastReadMessageId == null && m.Type == ChatMessageType.System)) &&
+                    (m.Type == ChatMessageType.Text || m.Type == ChatMessageType.Announcement || m.Type == ChatMessageType.Image || m.Type == ChatMessageType.Video || m.Type == ChatMessageType.File || m.Type == ChatMessageType.PostShare || m.Type == ChatMessageType.EventShare || m.Type == ChatMessageType.StoryReply || (x.LastReadMessageId == null && m.Type == ChatMessageType.System)) &&
                     m.CreatedAt >= x.JoinedAt &&
                     (x.LastReadMessageId == null || m.CreatedAt > _chatMessages.Query().Where(lm => lm.Id == x.LastReadMessageId).Select(lm => lm.CreatedAt).FirstOrDefault()))
             })
@@ -283,29 +283,30 @@ public sealed class ChatService : ServiceBase, IChatService
         await EnsureCanSendAsync(room, userId, cancellationToken);
         await EnsureReplyMessageExistsAsync(chatRoomId, request.ReplyToMessageId, cancellationToken);
 
-        if (string.IsNullOrWhiteSpace(contentType) || !contentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+        if (string.IsNullOrWhiteSpace(contentType))
         {
-            throw new BusinessException("Sadece gorsel dosyalar yuklenebilir.");
+            throw new BusinessException("Dosya turu belirlenemedi.");
         }
 
+        var isImage = contentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase);
         var attachmentUrl = await _fileStorageService.SaveAsync(stream, fileName, "chat", contentType, cancellationToken)
             ?? throw new BusinessException("Dosya kaydedilemedi.");
 
-        var caption = string.IsNullOrWhiteSpace(request.Text) ? "Gorsel paylasildi." : request.Text.Trim();
+        var caption = string.IsNullOrWhiteSpace(request.Text) ? (isImage ? "Gorsel paylasildi." : fileName) : request.Text.Trim();
         var created = await CreateAndLoadMessageAsync(
             room,
             userId,
-            ChatMessageType.Image,
+            isImage ? ChatMessageType.Image : ChatMessageType.File,
             caption,
             attachmentUrl,
             request.ReplyToMessageId,
             cancellationToken,
-            roomLastMessageText: string.IsNullOrWhiteSpace(request.Text) ? "Gorsel paylasildi." : $"Gorsel: {caption}");
+            roomLastMessageText: string.IsNullOrWhiteSpace(request.Text) ? (isImage ? "Gorsel paylasildi." : $"Dosya: {fileName}") : caption);
         var response = MapMessage(created, userId, new[] { created });
 
         await NotifyMembersForUserMessageAsync(room, user, created.Type, created.Text, cancellationToken);
         await _chatRealtimeNotifier.PublishMessageAsync(chatRoomId, response, cancellationToken);
-        return ApiResponse<ChatMessageResponse>.Ok(response, "Gorsel gonderildi");
+        return ApiResponse<ChatMessageResponse>.Ok(response, isImage ? "Gorsel gonderildi" : "Dosya gonderildi");
     }
 
     public async Task<ApiResponse<ChatMessageResponse>> CreateAnnouncementAsync(Guid chatRoomId, CreateChatAnnouncementRequest request, CancellationToken cancellationToken = default)
@@ -1104,7 +1105,8 @@ public sealed class ChatService : ServiceBase, IChatService
                 UserId = member.UserId,
                 Title = room.Title,
                 Body = $"{sender.FullName}: {preview}",
-                Type = "ChatMessage"
+                Type = "ChatMessage",
+                DataJson = NotificationData.Serialize(new Dictionary<string, string> { ["chatRoomId"] = room.Id.ToString() })
             }, cancellationToken);
         }
 
@@ -1198,7 +1200,8 @@ public sealed class ChatService : ServiceBase, IChatService
             UserId = userId,
             Title = title,
             Body = body,
-            Type = "ChatModeration"
+            Type = "ChatModeration",
+            DataJson = NotificationData.Serialize(new Dictionary<string, string> { ["chatRoomId"] = chatRoomId.ToString() })
         }, cancellationToken);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
@@ -1372,7 +1375,7 @@ public sealed class ChatService : ServiceBase, IChatService
             m.ChatRoomId == chatRoomId &&
             !m.IsDeleted &&
             m.SenderUserId != userId &&
-            (m.Type == ChatMessageType.Text || m.Type == ChatMessageType.Announcement || m.Type == ChatMessageType.Image || m.Type == ChatMessageType.Video || m.Type == ChatMessageType.PostShare || m.Type == ChatMessageType.EventShare || m.Type == ChatMessageType.StoryReply || (member.LastReadMessageId == null && m.Type == ChatMessageType.System)) &&
+            (m.Type == ChatMessageType.Text || m.Type == ChatMessageType.Announcement || m.Type == ChatMessageType.Image || m.Type == ChatMessageType.Video || m.Type == ChatMessageType.File || m.Type == ChatMessageType.PostShare || m.Type == ChatMessageType.EventShare || m.Type == ChatMessageType.StoryReply || (member.LastReadMessageId == null && m.Type == ChatMessageType.System)) &&
             m.CreatedAt >= member.JoinedAt &&
             (lastReadCreatedAt == null || m.CreatedAt > lastReadCreatedAt.Value), cancellationToken);
     }

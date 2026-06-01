@@ -23,6 +23,8 @@ public sealed class AppDbInitializer : IAppDbInitializer
         await _dbContext.Database.MigrateAsync(cancellationToken);
         await SeedBadgeDefinitionsAsync(cancellationToken);
         await EnsureMotorCategoryAsync(cancellationToken);
+        await EnsureFootCategoriesAsync(cancellationToken);
+        await EnsureCategoryIconsAsync(cancellationToken);
         await PlanSeedData.SeedAsync(_dbContext, cancellationToken);
 
         if (await _dbContext.Users.AnyAsync(cancellationToken))
@@ -353,6 +355,49 @@ public sealed class AppDbInitializer : IAppDbInitializer
 
         await _dbContext.Categories.AddAsync(CreateCategory("Motor Surusu", "motor-surus", CategoryType.Motor, "two_wheeler", 10), cancellationToken);
         await _dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    private async Task EnsureFootCategoriesAsync(CancellationToken cancellationToken)
+    {
+        if (!await _dbContext.Categories.AnyAsync(x => x.Slug == "yuruyus", cancellationToken))
+        {
+            await _dbContext.Categories.AddAsync(CreateCategory("Yuruyus", "yuruyus", CategoryType.FootActivity, "directions_walk", 11), cancellationToken);
+        }
+
+        if (!await _dbContext.Categories.AnyAsync(x => x.Slug == "kosu", cancellationToken))
+        {
+            await _dbContext.Categories.AddAsync(CreateCategory("Kosu", "kosu", CategoryType.FootActivity, "directions_run", 12), cancellationToken);
+        }
+
+        await _dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    private async Task EnsureCategoryIconsAsync(CancellationToken cancellationToken)
+    {
+        var iconBySlug = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["masa-tenisi"] = "table_restaurant",
+            ["motor-surus"] = "two_wheeler",
+            ["yuruyus"] = "directions_walk",
+            ["kosu"] = "directions_run"
+        };
+
+        var categories = await _dbContext.Categories.ToListAsync(cancellationToken);
+        var changed = false;
+        foreach (var category in categories)
+        {
+            if (iconBySlug.TryGetValue(category.Slug, out var icon) &&
+                !string.Equals(category.IconName, icon, StringComparison.OrdinalIgnoreCase))
+            {
+                category.IconName = icon;
+                changed = true;
+            }
+        }
+
+        if (changed)
+        {
+            await _dbContext.SaveChangesAsync(cancellationToken);
+        }
     }
 
     private static Category CreateCategory(string name, string slug, CategoryType type, string icon, int order) => new()

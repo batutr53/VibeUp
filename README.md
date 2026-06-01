@@ -267,3 +267,48 @@ dotnet ef migrations add InitialCreate -p src/VibeUp.Persistence -s src/VibeUp.A
 dotnet ef database update -p src/VibeUp.Persistence -s src/VibeUp.Api
 docker compose up -d --build
 ```
+
+## Guncel Gelistirme Durumu
+
+`2026-06-01` itibariyla backend, Android uygulamasi ve admin panelinde su moduller bulunur:
+
+- REST + SignalR chat, mesaj sabitleme gecmisi, medya galerisi, upload retry ve arama sonucu gezinme
+- Motor surusu: rota, briefing, canli konum, geofence, admin operasyon paneli ve LiveKit sesli sohbet altyapisi
+- Yuruyus / kosu: rota, briefing, canli konum, geofence, tamamlanma ozeti ve admin operasyon paneli
+- Bildirim merkezi: tercihler, gecmis kontrolleri ve deep link navigasyonu
+- Rezervasyon operasyonlari: no-show, manuel iade ve islem gecmisi
+- Sosyal akis, moderasyon, profil fotografi ve kapak gorseli yukleme
+- Premium plan ve entitlement kontrolleri
+
+Runtime upload dosyalari `src/VibeUp.Api/uploads/` altinda tutulur ve Git'e eklenmez. Upload endpointleri boyut, MIME tipi, uzanti ve dosya imzasi dogrulamasi uygular.
+
+## Gelistirme Dogrulamasi
+
+```powershell
+dotnet test VibeUp.slnx --no-restore
+cd VibeUpAdmin
+npm run build
+cd ..\VibeUpMobile
+.\gradlew.bat testDebugUnitTest assembleDebug
+```
+
+Migration, API, admin ve mobil build yenilemesi icin:
+
+```powershell
+.\scripts\restart-dev-stack.ps1 -InstallMobile
+```
+
+Local API:
+
+- `http://localhost:5023/healthchecks`
+- `http://localhost:5023/swagger`
+
+## Dis Servis Yapilandirmalari
+
+Bu degerler repoya eklenmez:
+
+- Firebase service account ve mobil `google-services.json`
+- `MAPS_API_KEY`
+- LiveKit API key, secret ve server URL
+
+Ornek dosyalar `src/VibeUp.Api/secrets/*.json.example` altindadir.

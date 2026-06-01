@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -66,7 +67,7 @@ import com.example.presentation.components.StepProgressHeader
 import com.example.presentation.components.appFormWidth
 import com.example.presentation.viewmodel.AppViewModel
 import com.example.ui.theme.responsiveScreenPadding
-import com.google.android.gms.maps.CameraUpdateFactory
+import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 import com.google.maps.android.compose.GoogleMap
 import com.google.maps.android.compose.MapProperties
@@ -97,9 +98,38 @@ fun CreateMotorRideScreen(
     val context = LocalContext.current
     val currentUser by viewModel.currentUser.collectAsState()
     val scope = rememberCoroutineScope()
+    var accessChecked by remember { mutableStateOf(false) }
+    var hasRouteAccess by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        viewModel.loadRouteEventAccess { result ->
+            accessChecked = true
+            result.onSuccess { hasRouteAccess = it.canCreateMapRoute }
+                .onFailure { hasRouteAccess = false }
+            if (!hasRouteAccess) {
+                Toast.makeText(
+                    context,
+                    "Harita ve rota etkinliği için premium veya kulüp erişimi gerekir.",
+                    Toast.LENGTH_LONG
+                ).show()
+                onBackClick()
+            }
+        }
+    }
+
+    if (!accessChecked || !hasRouteAccess) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
+        return
+    }
+
     var currentStep by remember { mutableIntStateOf(1) }
     var isSubmitting by remember { mutableStateOf(false) }
 
+    var rideType by remember { mutableStateOf("Gezi Sürüşü") }
+    var rideFormat by remember { mutableStateOf("Grup Sürüşü") }
+    var rideFocus by remember { mutableStateOf("Sosyal") }
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var date by remember { mutableStateOf(LocalDate.now().plusDays(3).format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))) }
@@ -156,9 +186,11 @@ fun CreateMotorRideScreen(
         }
     }
 
-    val cameraPositionState = rememberCameraPositionState()
+    val cameraPositionState = rememberCameraPositionState {
+        position = CameraPosition.fromLatLngZoom(LatLng(startLat, startLng), 10f)
+    }
     LaunchedEffect(startLat, startLng) {
-        cameraPositionState.move(CameraUpdateFactory.newLatLngZoom(LatLng(startLat, startLng), 10f))
+        cameraPositionState.position = CameraPosition.fromLatLngZoom(LatLng(startLat, startLng), 10f)
     }
 
     LaunchedEffect(startLat, startLng, endLat, endLng, restStops.size, restStops.map { it.latitude to it.longitude }) {
@@ -206,7 +238,7 @@ fun CreateMotorRideScreen(
                 .appFormWidth()
                 .padding(responsiveScreenPadding())
         ) {
-            StepProgressHeader(currentStep = currentStep, totalSteps = 5, modifier = Modifier.padding(vertical = 12.dp))
+            StepProgressHeader(currentStep = currentStep, totalSteps = 6, modifier = Modifier.padding(vertical = 12.dp))
 
             Column(
                 modifier = Modifier
@@ -216,7 +248,44 @@ fun CreateMotorRideScreen(
             ) {
                 when (currentStep) {
                     1 -> {
-                        Text("Adım 1: Etkinlik Bilgileri", fontWeight = FontWeight.Bold)
+                        Text("Adım 1: Sürüş Türü", fontWeight = FontWeight.Bold)
+                        Text("Önce sürüşün karakterini seç. Sonraki adımlarda etkinlik bilgileri, güvenlik, rota ve katılımcı kuralları gelecek.", style = MaterialTheme.typography.bodySmall)
+
+                        Text("Etkinlik türü", fontWeight = FontWeight.SemiBold)
+                        listOf(
+                            "Gezi Sürüşü" to "Manzara, rota ve mola odaklı sosyal sürüş.",
+                            "Antrenman Sürüşü" to "Tempo, formasyon ve sürüş disiplini daha belirgin.",
+                            "Buluşma Sürüşü" to "Kısa rota veya ortak buluşma noktasına toplu geçiş."
+                        ).forEach { (type, helper) ->
+                            FilterChip(
+                                selected = rideType == type,
+                                onClick = { rideType = type },
+                                label = {
+                                    Column {
+                                        Text(type, fontWeight = FontWeight.SemiBold)
+                                        Text(helper, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+
+                        Text("Sürüş formatı", fontWeight = FontWeight.SemiBold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("Grup Sürüşü", "Kulüp Sürüşü", "Açık Davet").forEach { format ->
+                                FilterChip(selected = rideFormat == format, onClick = { rideFormat = format }, label = { Text(format) })
+                            }
+                        }
+
+                        Text("Odak", fontWeight = FontWeight.SemiBold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("Sosyal", "Rota", "Güvenlik").forEach { focus ->
+                                FilterChip(selected = rideFocus == focus, onClick = { rideFocus = focus }, label = { Text(focus) })
+                            }
+                        }
+                    }
+                    2 -> {
+                        Text("Adım 2: Etkinlik Bilgileri", fontWeight = FontWeight.Bold)
                         AppTextField(value = title, onValueChange = { title = it }, label = "Başlık", maxLength = 80)
                         AppTextField(value = description, onValueChange = { description = it }, label = "Açıklama", singleLine = false, maxLength = 500)
                         AppEventDateField(value = date, onValueChange = { date = it }, label = "Tarih")
@@ -225,8 +294,8 @@ fun CreateMotorRideScreen(
                         AppTextField(value = district, onValueChange = { district = it }, label = "İlçe")
                         AppTextField(value = locationName, onValueChange = { locationName = it }, label = "Buluşma Noktası")
                     }
-                    2 -> {
-                        Text("Adım 2: Kurallar ve Güvenlik", fontWeight = FontWeight.Bold)
+                    3 -> {
+                        Text("Adım 3: Kurallar ve Güvenlik", fontWeight = FontWeight.Bold)
                         AppTextField(value = rulesMarkdown, onValueChange = { rulesMarkdown = it }, label = "Kurallar (Markdown)", singleLine = false)
                         Text("Tempo", fontWeight = FontWeight.SemiBold)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -257,8 +326,8 @@ fun CreateMotorRideScreen(
                             Text("Katılım onaylı")
                         }
                     }
-                    3 -> {
-                        Text("Adım 3: Rota", fontWeight = FontWeight.Bold)
+                    4 -> {
+                        Text("Adım 4: Rota", fontWeight = FontWeight.Bold)
                         Text("Haritada nokta seçmek için mod değiştir, sonra haritaya dokun.", style = MaterialTheme.typography.bodySmall)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(selected = routePointMode == RoutePointMode.Start, onClick = { routePointMode = RoutePointMode.Start }, label = { Text("Başlangıç") })
@@ -272,7 +341,7 @@ fun CreateMotorRideScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(280.dp)
-                                .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(16.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))
                         ) {
                             GoogleMap(
                                 modifier = Modifier.fillMaxSize(),
@@ -334,8 +403,8 @@ fun CreateMotorRideScreen(
                         }
                         Text("Tahmini mesafe: ${String.format("%.1f", totalDistanceKm)} km • ~$estimatedDurationMinutes dk${if (isRouteLoading) " (rota hesaplanıyor...)" else ""}")
                     }
-                    4 -> {
-                        Text("Adım 4: Katılımcı ve Motor Kuralları", fontWeight = FontWeight.Bold)
+                    5 -> {
+                        Text("Adım 5: Katılımcı ve Motor Kuralları", fontWeight = FontWeight.Bold)
                         AppIntegerField(value = maxRiders, onValueChange = { maxRiders = it }, label = "Max Sürücü")
                         AppIntegerField(value = maxTotalPeople, onValueChange = { maxTotalPeople = it }, label = "Max Toplam Kişi")
                         AppIntegerField(value = maxPillionPerBike, onValueChange = { maxPillionPerBike = it }, label = "Motosiklet Başına Yolcu")
@@ -361,11 +430,12 @@ fun CreateMotorRideScreen(
                             }
                         }
                     }
-                    5 -> {
-                        Text("Adım 5: Özet", fontWeight = FontWeight.Bold)
+                    6 -> {
+                        Text("Adım 6: Özet", fontWeight = FontWeight.Bold)
                         Card(modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(title, fontWeight = FontWeight.Bold)
+                                Text("$rideType • $rideFormat • $rideFocus")
                                 Text("$date $time • $city / $district")
                                 Text("Rota: $startLabel → $endLabel (${String.format("%.1f", totalDistanceKm)} km)")
                                 Text("Sürücü limiti: $maxRiders • CC: ${minEngineCc.ifBlank { "—" }} – ${maxEngineCc.ifBlank { "—" }}")
@@ -385,13 +455,13 @@ fun CreateMotorRideScreen(
                     AppSecondaryButton(text = "Geri", onClick = { currentStep-- }, modifier = Modifier.weight(1f), fullWidth = false)
                 }
                 AppPrimaryButton(
-                    text = if (currentStep < 5) "İleri" else if (isSubmitting) "Yayınlanıyor..." else "Yayınla",
+                    text = if (currentStep < 6) "İleri" else if (isSubmitting) "Yayınlanıyor..." else "Yayınla",
                     enabled = !isSubmitting,
-                    isLoading = isSubmitting && currentStep == 5,
+                    isLoading = isSubmitting && currentStep == 6,
                     modifier = Modifier.weight(1f),
                     fullWidth = false,
                     onClick = {
-                        if (currentStep < 5) {
+                        if (currentStep < 6) {
                             currentStep++
                             return@AppPrimaryButton
                         }
@@ -435,7 +505,12 @@ fun CreateMotorRideScreen(
                         val event = Event(
                             id = "",
                             title = title,
-                            description = description,
+                            description = buildString {
+                                append(description)
+                                append("\n\nSürüş türü: ").append(rideType)
+                                append("\nSürüş formatı: ").append(rideFormat)
+                                append("\nOdak: ").append(rideFocus)
+                            },
                             category = "Motor Sürüşü",
                             organizerId = user.id,
                             organizerName = user.fullName,

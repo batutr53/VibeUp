@@ -42,8 +42,11 @@ class GetEventByIdUseCase(private val repository: AppRepository) {
 }
 
 class CreateEventUseCase(private val repository: AppRepository) {
-    suspend operator fun invoke(event: Event, motorRideDetail: CreateMotorRideDetail? = null): Result<Event> =
-        repository.createEvent(event, motorRideDetail)
+    suspend operator fun invoke(
+        event: Event,
+        motorRideDetail: CreateMotorRideDetail? = null,
+        footActivityDetail: CreateFootActivityDetail? = null
+    ): Result<Event> = repository.createEvent(event, motorRideDetail, footActivityDetail)
 }
 
 class UpdateEventCoverUseCase(private val repository: AppRepository) {

@@ -64,7 +64,28 @@ public sealed class Notification : AuditableEntity
     public string Title { get; set; } = string.Empty;
     public string Body { get; set; } = string.Empty;
     public string Type { get; set; } = string.Empty;
+    public string? DataJson { get; set; }
     public bool IsRead { get; set; }
+
+    public User User { get; set; } = null!;
+}
+
+public sealed class NotificationPreference : AuditableEntity
+{
+    public Guid UserId { get; set; }
+    public bool SocialEnabled { get; set; } = true;
+    public bool ChatEnabled { get; set; } = true;
+    public bool EventEnabled { get; set; } = true;
+    public bool ReservationEnabled { get; set; } = true;
+    public bool SystemEnabled { get; set; } = true;
+
+    public User User { get; set; } = null!;
+}
+
+public sealed class NotificationTypeMute : AuditableEntity
+{
+    public Guid UserId { get; set; }
+    public string Type { get; set; } = string.Empty;
 
     public User User { get; set; } = null!;
 }

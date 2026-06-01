@@ -111,6 +111,8 @@ public sealed class EntitlementService : ServiceBase, IEntitlementService
     private readonly IRepository<SubscriptionPlan> _plans;
     private readonly IRepository<PlanFeature> _planFeatures;
     private readonly IRepository<FeatureOverride> _overrides;
+    private readonly IRepository<Club> _clubs;
+    private readonly IRepository<ClubMember> _clubMembers;
     private readonly ISubscriptionService _subscriptionService;
     private readonly IPlanService _planService;
     private readonly IUsageLimitService _usageLimitService;
@@ -121,6 +123,8 @@ public sealed class EntitlementService : ServiceBase, IEntitlementService
         IRepository<SubscriptionPlan> plans,
         IRepository<PlanFeature> planFeatures,
         IRepository<FeatureOverride> overrides,
+        IRepository<Club> clubs,
+        IRepository<ClubMember> clubMembers,
         ISubscriptionService subscriptionService,
         IPlanService planService,
         IUsageLimitService usageLimitService,
@@ -130,6 +134,8 @@ public sealed class EntitlementService : ServiceBase, IEntitlementService
         _plans = plans;
         _planFeatures = planFeatures;
         _overrides = overrides;
+        _clubs = clubs;
+        _clubMembers = clubMembers;
         _subscriptionService = subscriptionService;
         _planService = planService;
         _usageLimitService = usageLimitService;
@@ -181,7 +187,18 @@ public sealed class EntitlementService : ServiceBase, IEntitlementService
             PremiumFeatureCodes.EventBulkInvite,
             PremiumFeatureCodes.EventBoost,
             PremiumFeatureCodes.AiEventAssistant,
-            PremiumFeatureCodes.EventMaxParticipants
+            PremiumFeatureCodes.EventMaxParticipants,
+            PremiumFeatureCodes.EventMapRoute,
+            PremiumFeatureCodes.ClubCreate,
+            PremiumFeatureCodes.ClubMaxMembers,
+            PremiumFeatureCodes.ClubRoles,
+            PremiumFeatureCodes.ClubAnalytics,
+            PremiumFeatureCodes.ClubVerifiedBadge,
+            PremiumFeatureCodes.ClubPolls,
+            PremiumFeatureCodes.ClubAlbum,
+            PremiumFeatureCodes.ClubBoost,
+            PremiumFeatureCodes.PostMonthlyLimit,
+            PremiumFeatureCodes.StoryMonthlyLimit
         };
 
         var dict = new Dictionary<string, object?>();
@@ -190,6 +207,8 @@ public sealed class EntitlementService : ServiceBase, IEntitlementService
             var feature = await ResolveUserFeatureAsync(userId, code, cancellationToken);
             dict[code] = feature.LimitValue.HasValue ? feature.LimitValue : feature.IsEnabled;
         }
+
+        dict[PremiumFeatureCodes.EventMapRoute] = await CanCreateMapRouteEventAsync(userId, cancellationToken);
 
         return dict;
     }
@@ -236,11 +255,11 @@ public sealed class EntitlementService : ServiceBase, IEntitlementService
         throw new PremiumException(PremiumErrorCodes.FeatureRequiresPremium, "Bu ozellik kulup premium plani gerektirir.", new PaywallResponse
         {
             FeatureCode = featureCode,
-            RequiredPlan = PremiumPlanCodes.ClubPro,
+            RequiredPlan = PremiumPlanCodes.Plus,
             CurrentPlan = await GetCurrentClubPlanCodeAsync(clubId, cancellationToken),
-            Title = "Club Pro gerekli",
-            Description = "Kulup premium ozelliklerine erismek icin Club Pro planina gec.",
-            CtaText = "Club Pro'ya gec"
+            Title = "VibeUp Premium gerekli",
+            Description = "Kulup premium ozelliklerine erismek icin tek VibeUp Premium planina gec.",
+            CtaText = "Premium'a gec"
         });
     }
 
@@ -280,6 +299,51 @@ public sealed class EntitlementService : ServiceBase, IEntitlementService
         }
     }
 
+    public async Task<bool> CanCreateMapRouteEventAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        if (await CanUseFeatureAsync(userId, PremiumFeatureCodes.EventMapRoute, cancellationToken))
+        {
+            return true;
+        }
+
+        if (await _clubs.Query().AsNoTracking().AnyAsync(x => x.OwnerUserId == userId, cancellationToken))
+        {
+            return true;
+        }
+
+        return await _clubMembers.Query().AsNoTracking().AnyAsync(x => x.UserId == userId, cancellationToken);
+    }
+
+    public async Task EnsureCanCreateMapRouteEventAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        if (await CanCreateMapRouteEventAsync(userId, cancellationToken))
+        {
+            return;
+        }
+
+        var paywall = await GetPaywallInfoAsync(userId, PremiumFeatureCodes.EventMapRoute, cancellationToken);
+        throw new PremiumException(PremiumErrorCodes.FeatureRequiresPremium, paywall.Title, paywall);
+    }
+
+    public async Task<RouteEventAccessResponse> GetRouteEventAccessAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        var hasPremium = await CanUseFeatureAsync(userId, PremiumFeatureCodes.EventMapRoute, cancellationToken);
+        var isClubOwner = await _clubs.Query().AsNoTracking().AnyAsync(x => x.OwnerUserId == userId, cancellationToken);
+        var isClubMember = await _clubMembers.Query().AsNoTracking().AnyAsync(x => x.UserId == userId, cancellationToken);
+        var canCreate = hasPremium || isClubOwner || isClubMember;
+        var accessSource = hasPremium ? "premium" : isClubOwner ? "club_owner" : isClubMember ? "club_member" : "none";
+
+        return new RouteEventAccessResponse
+        {
+            CanCreateMapRoute = canCreate,
+            HasPremiumAccess = hasPremium,
+            IsClubOwner = isClubOwner,
+            IsClubMember = isClubMember,
+            AccessSource = accessSource,
+            Paywall = canCreate ? null : await GetPaywallInfoAsync(userId, PremiumFeatureCodes.EventMapRoute, cancellationToken)
+        };
+    }
+
     public async Task<PaywallResponse> GetPaywallInfoAsync(Guid userId, string featureCode, CancellationToken cancellationToken = default)
     {
         var currentPlan = await GetCurrentPlanCodeAsync(userId, cancellationToken);
@@ -292,7 +356,7 @@ public sealed class EntitlementService : ServiceBase, IEntitlementService
             CurrentPlan = currentPlan,
             Title = GetPaywallTitle(featureCode),
             Description = GetPaywallDescription(featureCode),
-            CtaText = requiredPlan == PremiumPlanCodes.ClubPro ? "Club Pro'ya gec" : "Organizer Pro'ya gec",
+            CtaText = "Premium'a gec",
             Plans = publicPlans.Select(x => new PaywallPlanOptionResponse
             {
                 Code = x.Code,
@@ -313,27 +377,66 @@ public sealed class EntitlementService : ServiceBase, IEntitlementService
     public async Task<string> GetCurrentClubPlanCodeAsync(Guid clubId, CancellationToken cancellationToken = default)
     {
         var sub = await _subscriptionService.GetActiveClubSubscriptionAsync(clubId, cancellationToken);
-        return sub?.Plan.Code ?? PremiumPlanCodes.Free;
+        if (sub is not null)
+        {
+            return sub.Plan.Code;
+        }
+
+        var ownerUserId = await _clubs.Query().AsNoTracking()
+            .Where(x => x.Id == clubId)
+            .Select(x => (Guid?)x.OwnerUserId)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (!ownerUserId.HasValue)
+        {
+            return PremiumPlanCodes.Free;
+        }
+
+        var ownerSub = await _subscriptionService.GetActiveUserSubscriptionAsync(ownerUserId.Value, cancellationToken);
+        return ownerSub?.Plan.Code ?? PremiumPlanCodes.Free;
     }
 
     private async Task<ResolvedFeature> ResolveUserFeatureAsync(Guid userId, string featureCode, CancellationToken cancellationToken)
     {
         var sub = await _subscriptionService.GetActiveUserSubscriptionAsync(userId, cancellationToken);
-        var planId = sub?.PlanId ?? await GetFreePlanIdAsync(cancellationToken);
-        return await ResolveFeatureAsync(planId, FeatureOverrideTargetType.User, userId, featureCode, cancellationToken);
+        var freePlanId = await GetFreePlanIdAsync(cancellationToken);
+        var planId = sub?.PlanId ?? freePlanId;
+        return await ResolveFeatureAsync(planId, FeatureOverrideTargetType.User, userId, featureCode, cancellationToken, planId == freePlanId ? null : freePlanId);
     }
 
     private async Task<ResolvedFeature> ResolveClubFeatureAsync(Guid clubId, string featureCode, CancellationToken cancellationToken)
     {
         var sub = await _subscriptionService.GetActiveClubSubscriptionAsync(clubId, cancellationToken);
-        var planId = sub?.PlanId ?? await GetFreePlanIdAsync(cancellationToken);
-        return await ResolveFeatureAsync(planId, FeatureOverrideTargetType.Club, clubId, featureCode, cancellationToken);
+        if (sub is null)
+        {
+            var ownerUserId = await _clubs.Query().AsNoTracking()
+                .Where(x => x.Id == clubId)
+                .Select(x => (Guid?)x.OwnerUserId)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (ownerUserId.HasValue)
+            {
+                var ownerSub = await _subscriptionService.GetActiveUserSubscriptionAsync(ownerUserId.Value, cancellationToken);
+                if (ownerSub is not null)
+                {
+                    sub = new ClubSubscription { ClubId = clubId, PlanId = ownerSub.PlanId, Plan = ownerSub.Plan };
+                }
+            }
+        }
+
+        var freePlanId = await GetFreePlanIdAsync(cancellationToken);
+        var planId = sub?.PlanId ?? freePlanId;
+        return await ResolveFeatureAsync(planId, FeatureOverrideTargetType.Club, clubId, featureCode, cancellationToken, planId == freePlanId ? null : freePlanId);
     }
 
-    private async Task<ResolvedFeature> ResolveFeatureAsync(Guid planId, FeatureOverrideTargetType targetType, Guid targetId, string featureCode, CancellationToken cancellationToken)
+    private async Task<ResolvedFeature> ResolveFeatureAsync(Guid planId, FeatureOverrideTargetType targetType, Guid targetId, string featureCode, CancellationToken cancellationToken, Guid? fallbackPlanId = null)
     {
         var planFeature = await _planFeatures.Query().AsNoTracking()
             .FirstOrDefaultAsync(x => x.PlanId == planId && x.FeatureCode == featureCode, cancellationToken);
+
+        if (planFeature is null && fallbackPlanId.HasValue)
+        {
+            planFeature = await _planFeatures.Query().AsNoTracking()
+                .FirstOrDefaultAsync(x => x.PlanId == fallbackPlanId.Value && x.FeatureCode == featureCode, cancellationToken);
+        }
 
         var resolved = planFeature is null
             ? new ResolvedFeature(false, null, LimitPeriod.None)
@@ -366,26 +469,20 @@ public sealed class EntitlementService : ServiceBase, IEntitlementService
 
     private static string? GetRequiredPlanForFeature(string featureCode)
     {
-        if (featureCode.StartsWith("club.", StringComparison.OrdinalIgnoreCase)) return PremiumPlanCodes.ClubPro;
-        if (featureCode.StartsWith("profile.", StringComparison.OrdinalIgnoreCase) ||
-            featureCode.StartsWith("discovery.", StringComparison.OrdinalIgnoreCase) ||
-            featureCode == PremiumFeatureCodes.AiRecommendations)
-        {
-            return PremiumPlanCodes.Plus;
-        }
-
-        return PremiumPlanCodes.OrganizerPro;
+        return PremiumPlanCodes.Plus;
     }
 
     private static string GetPaywallTitle(string featureCode) => featureCode switch
     {
-        PremiumFeatureCodes.EventQrCheckin => "QR check-in Organizer Pro'da",
-        PremiumFeatureCodes.EventWaitlist => "Waitlist Organizer Pro'da",
-        PremiumFeatureCodes.EventAdvancedStats => "Gelismis istatistikler Organizer Pro'da",
-        PremiumFeatureCodes.EventParticipantExport => "Katilimci export Organizer Pro'da",
+        PremiumFeatureCodes.EventQrCheckin => "QR check-in Premium'da",
+        PremiumFeatureCodes.EventWaitlist => "Waitlist Premium'da",
+        PremiumFeatureCodes.EventAdvancedStats => "Gelismis istatistikler Premium'da",
+        PremiumFeatureCodes.EventParticipantExport => "Katilimci export Premium'da",
         PremiumFeatureCodes.EventCreateMonthlyLimit => "Aylik etkinlik limiti doldu",
         PremiumFeatureCodes.EventMaxParticipants => "Katilimci kapasitesi limiti",
-        PremiumFeatureCodes.AiEventAssistant => "AI asistan Organizer Pro'da",
+        PremiumFeatureCodes.EventMapRoute => "Harita ve rota etkinligi premium'da",
+        PremiumFeatureCodes.ClubCreate => "Kulup olusturma Premium'da",
+        PremiumFeatureCodes.AiEventAssistant => "AI asistan Premium'da",
         PremiumFeatureCodes.PostMonthlyLimit => "Aylik gonderi limiti doldu",
         PremiumFeatureCodes.StoryMonthlyLimit => "Aylik hikaye limiti doldu",
         _ => "Premium ozellik gerekli"
@@ -394,8 +491,10 @@ public sealed class EntitlementService : ServiceBase, IEntitlementService
     private static string GetPaywallDescription(string featureCode) => featureCode switch
     {
         PremiumFeatureCodes.EventQrCheckin => "Katilimcilarini hizlica dogrula, check-in oranlarini takip et ve etkinligini daha profesyonel yonet.",
-        PremiumFeatureCodes.EventCreateMonthlyLimit => "Bu ayki ucretsiz etkinlik olusturma limitine ulastin. Organizer Pro ile daha fazla etkinlik olusturabilirsin.",
-        PremiumFeatureCodes.EventMaxParticipants => "Mevcut planinla daha yuksek katilimci kapasitesi icin planini yukselt.",
+        PremiumFeatureCodes.EventCreateMonthlyLimit => "Bu ayki ucretsiz etkinlik olusturma limitine ulastin. VibeUp Premium ile daha fazla etkinlik olusturabilirsin.",
+        PremiumFeatureCodes.EventMaxParticipants => "VibeUp Premium ile daha yuksek katilimci kapasitesi acilir.",
+        PremiumFeatureCodes.EventMapRoute => "Baslangic-bitis rotasi, dinlenme noktalari, canli takip ve grup surus/yuruyus ozellikleri VibeUp Premium ile acilir.",
+        PremiumFeatureCodes.ClubCreate => "Kulup olusturma sadece VibeUp Premium uyelerine aciktir.",
         _ => "Bu ozellige erismek icin premium plana gecmen gerekiyor."
     };
 }

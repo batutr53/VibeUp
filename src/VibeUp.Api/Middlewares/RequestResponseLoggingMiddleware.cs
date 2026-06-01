@@ -13,7 +13,22 @@ public sealed class RequestResponseLoggingMiddleware
         "token",
         "refreshToken",
         "accessToken",
-        "authorization"
+        "authorization",
+        "apiKey",
+        "apiSecret",
+        "secret",
+        "clientSecret",
+        "connectionString",
+        "email",
+        "emailOrPhone",
+        "phone",
+        "fullName",
+        "firstName",
+        "lastName",
+        "birthDate",
+        "latitude",
+        "longitude",
+        "address"
     };
 
     private readonly RequestDelegate _next;
@@ -87,7 +102,9 @@ public sealed class RequestResponseLoggingMiddleware
 
     private static async Task<string> ReadRequestBodyAsync(HttpContext context, int maxBodyLength)
     {
-        if (context.Request.ContentLength is null or 0 || context.Request.Body.CanSeek == false && context.Request.Body.CanRead == false)
+        if (context.Request.ContentLength is null or 0
+            || context.Request.Body.CanSeek == false && context.Request.Body.CanRead == false
+            || IsBinaryContentType(context.Request.ContentType))
         {
             return string.Empty;
         }
@@ -110,7 +127,9 @@ public sealed class RequestResponseLoggingMiddleware
         await responseBodyStream.CopyToAsync(originalResponseBody);
         response.Body = originalResponseBody;
 
-        return SanitizeBody(rawBody, maxBodyLength);
+        return IsBinaryContentType(response.ContentType)
+            ? "<binary body omitted>"
+            : SanitizeBody(rawBody, maxBodyLength);
     }
 
     private static Dictionary<string, string> SanitizeHeaders(IHeaderDictionary headers)
@@ -131,6 +150,20 @@ public sealed class RequestResponseLoggingMiddleware
         return sanitized.Length <= maxBodyLength
             ? sanitized
             : $"{sanitized[..maxBodyLength]}...<truncated>";
+    }
+
+    private static bool IsBinaryContentType(string? contentType)
+    {
+        if (string.IsNullOrWhiteSpace(contentType))
+        {
+            return false;
+        }
+
+        return contentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase)
+            || contentType.StartsWith("video/", StringComparison.OrdinalIgnoreCase)
+            || contentType.StartsWith("audio/", StringComparison.OrdinalIgnoreCase)
+            || contentType.StartsWith("multipart/", StringComparison.OrdinalIgnoreCase)
+            || contentType.StartsWith("application/octet-stream", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string? TrySanitizeJson(string rawBody)

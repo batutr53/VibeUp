@@ -259,6 +259,7 @@ public sealed class NotificationConfiguration : IEntityTypeConfiguration<Notific
         builder.Property(x => x.Title).HasMaxLength(200).IsRequired();
         builder.Property(x => x.Body).HasMaxLength(1000).IsRequired();
         builder.Property(x => x.Type).HasMaxLength(100).IsRequired();
+        builder.Property(x => x.DataJson).HasColumnType("jsonb");
         builder.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
     }
 }
@@ -273,6 +274,25 @@ public sealed class DeviceTokenConfiguration : IEntityTypeConfiguration<DeviceTo
         builder.HasIndex(x => x.Token).IsUnique();
         builder.HasIndex(x => new { x.UserId, x.Platform });
         builder.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public sealed class NotificationPreferenceConfiguration : IEntityTypeConfiguration<NotificationPreference>
+{
+    public void Configure(EntityTypeBuilder<NotificationPreference> builder)
+    {
+        builder.HasIndex(x => x.UserId).IsUnique();
+        builder.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public sealed class NotificationTypeMuteConfiguration : IEntityTypeConfiguration<NotificationTypeMute>
+{
+    public void Configure(EntityTypeBuilder<NotificationTypeMute> builder)
+    {
+        builder.Property(x => x.Type).HasMaxLength(100).IsRequired();
+        builder.HasIndex(x => new { x.UserId, x.Type }).IsUnique();
+        builder.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
     }
 }
 

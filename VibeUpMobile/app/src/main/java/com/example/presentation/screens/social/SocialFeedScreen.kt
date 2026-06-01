@@ -45,6 +45,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -73,6 +74,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.example.presentation.components.AppScreenTitle
+import com.example.presentation.components.AppSectionTitle
+import com.example.presentation.components.AppCardTitle
+import com.example.presentation.components.AppCaptionText
 import com.example.domain.model.SocialPost
 import com.example.domain.model.Story
 import com.example.presentation.viewmodel.AppViewModel
@@ -85,6 +90,11 @@ private data class FeedScopeOption(val key: String, val label: String, val descr
 private val feedScopes = listOf(
     FeedScopeOption("everyone", "Herkes", "Görünür tüm paylaşımlar"),
     FeedScopeOption("friends", "Arkadaşlarım", "Karşılıklı takipler")
+)
+private val feedSorts = listOf(
+    "personalized" to "Sana Özel",
+    "new" to "Yeni",
+    "popular" to "Popüler"
 )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -100,14 +110,20 @@ fun SocialFeedScreen(
 ) {
     val context = LocalContext.current
     val stories by viewModel.stories.collectAsState()
+    val categories by viewModel.categories.collectAsState()
+    val currentUser by viewModel.currentUser.collectAsState()
     val storyFeedGroups by viewModel.storyFeedGroups.collectAsState()
     var selectedScope by remember { mutableStateOf(feedScopes.first()) }
-    var posts by remember(selectedScope.key) { mutableStateOf<List<SocialPost>>(emptyList()) }
-    var page by remember(selectedScope.key) { mutableIntStateOf(1) }
-    var hasNextPage by remember(selectedScope.key) { mutableStateOf(true) }
-    var isLoading by remember(selectedScope.key) { mutableStateOf(true) }
+    var selectedSort by remember { mutableStateOf(feedSorts.first().first) }
+    var selectedCategory by remember { mutableStateOf<String?>(null) }
+    var nearbyOnly by remember { mutableStateOf(false) }
+    val filterKey = "${selectedScope.key}|$selectedSort|${selectedCategory.orEmpty()}|$nearbyOnly"
+    var posts by remember(filterKey) { mutableStateOf<List<SocialPost>>(emptyList()) }
+    var page by remember(filterKey) { mutableIntStateOf(1) }
+    var hasNextPage by remember(filterKey) { mutableStateOf(true) }
+    var isLoading by remember(filterKey) { mutableStateOf(true) }
     var isRefreshing by remember { mutableStateOf(false) }
-    var error by remember(selectedScope.key) { mutableStateOf<String?>(null) }
+    var error by remember(filterKey) { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val compact = isCompactWidth()
@@ -124,7 +140,14 @@ fun SocialFeedScreen(
             }
             isLoading = true
             val targetPage = if (reset) 1 else page + 1
-            viewModel.getSocialFeed(selectedScope.key, targetPage, 12).fold(
+            viewModel.getSocialFeed(
+                scope = selectedScope.key,
+                page = targetPage,
+                pageSize = 12,
+                sort = selectedSort,
+                category = selectedCategory,
+                city = currentUser?.city?.takeIf { nearbyOnly && it.isNotBlank() }
+            ).fold(
                 onSuccess = { loaded ->
                     posts = if (reset) loaded else (posts + loaded).distinctBy { it.id }
                     page = targetPage
@@ -138,7 +161,7 @@ fun SocialFeedScreen(
         }
     }
 
-    LaunchedEffect(selectedScope.key) {
+    LaunchedEffect(filterKey) {
         load(reset = true)
         viewModel.refreshSocial()
     }
@@ -149,7 +172,7 @@ fun SocialFeedScreen(
             lastVisible >= listState.layoutInfo.totalItemsCount - 4
         }
     }
-    LaunchedEffect(shouldLoadMore, selectedScope.key, hasNextPage, isLoading) {
+    LaunchedEffect(shouldLoadMore, filterKey, hasNextPage, isLoading) {
         if (shouldLoadMore && hasNextPage && !isLoading) load(reset = false)
     }
 
@@ -166,8 +189,8 @@ fun SocialFeedScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text("Sosyal Akış", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(selectedScope.description, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        AppScreenTitle(text = "Sosyal Akış")
+                        AppCaptionText(text = selectedScope.description)
                     }
                     if (!compact) {
                         FeedActionButtons(onCreateStory = onCreateStory, onCreatePost = onCreatePost)
@@ -185,6 +208,33 @@ fun SocialFeedScreen(
                 }
                 Spacer(Modifier.height(12.dp))
                 FeedScopeTabs(selected = selectedScope, onSelected = { selectedScope = it })
+                Spacer(Modifier.height(8.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(feedSorts, key = { it.first }) { option ->
+                        FilterChip(selected = selectedSort == option.first, onClick = { selectedSort = option.first }, label = { Text(option.second) })
+                    }
+                    if (!currentUser?.city.isNullOrBlank()) {
+                        item {
+                            FilterChip(selected = nearbyOnly, onClick = { nearbyOnly = !nearbyOnly }, label = { Text(currentUser?.city.orEmpty()) })
+                        }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item { FilterChip(selected = selectedCategory == null, onClick = { selectedCategory = null }, label = { Text("Tüm Kategoriler") }) }
+                    items(categories, key = { it.id }) { category ->
+                        FilterChip(selected = selectedCategory == category.name, onClick = { selectedCategory = category.name }, label = { Text(category.name) })
+                    }
+                }
+                Text(
+                    text = when (selectedSort) {
+                        "popular" -> "Sıralama nedeni: beğeni, yorum, paylaşım ve kaydetme etkileşimleri."
+                        "new" -> "Sıralama nedeni: en yeni gönderiler önce gösteriliyor."
+                        else -> "Sıralama nedeni: takiplerin, ilgi alanların, şehrin ve etkileşimler."
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     ) { padding ->
@@ -265,7 +315,7 @@ fun SocialFeedScreen(
 
                 if (isLoading && posts.isNotEmpty()) {
                     item {
-                        Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator(modifier = Modifier.size(26.dp), strokeWidth = 2.dp)
                         }
                     }
@@ -280,13 +330,13 @@ private fun FeedActionButtons(
     onCreateStory: () -> Unit,
     onCreatePost: () -> Unit
 ) {
-    FilledTonalButton(onClick = onCreateStory, shape = RoundedCornerShape(14.dp)) {
+    FilledTonalButton(onClick = onCreateStory, shape = RoundedCornerShape(8.dp)) {
         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(5.dp))
         Text("Hikaye", maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     Spacer(Modifier.width(8.dp))
-    Button(onClick = onCreatePost, shape = RoundedCornerShape(14.dp)) {
+    Button(onClick = onCreatePost, shape = RoundedCornerShape(8.dp)) {
         Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(5.dp))
         Text("Post", maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -299,7 +349,7 @@ private fun FeedScopeTabs(selected: FeedScopeOption, onSelected: (FeedScopeOptio
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f), RoundedCornerShape(18.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
@@ -307,7 +357,7 @@ private fun FeedScopeTabs(selected: FeedScopeOption, onSelected: (FeedScopeOptio
             val isSelected = option.key == selected.key
             Surface(
                 onClick = { onSelected(option) },
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(8.dp),
                 color = if (isSelected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0f),
                 contentColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 shadowElevation = if (isSelected) 2.dp else 0.dp,
@@ -318,7 +368,7 @@ private fun FeedScopeTabs(selected: FeedScopeOption, onSelected: (FeedScopeOptio
                     Spacer(Modifier.width(6.dp))
                     Text(
                         if (compact && option.key == "friends") "Arkadaş" else option.label,
-                        fontWeight = FontWeight.ExtraBold,
+                        style = MaterialTheme.typography.labelLarge,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -333,13 +383,13 @@ private fun StoryRail(stories: List<Story>, onStoryClick: (String) -> Unit, modi
     val horizontalPadding = responsiveHorizontalPadding()
     Column(modifier = modifier) {
         Row(Modifier.fillMaxWidth().padding(horizontal = horizontalPadding), verticalAlignment = Alignment.CenterVertically) {
-            Text("Hikayeler", fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+            AppSectionTitle(text = "Hikayeler", modifier = Modifier.weight(1f))
             Text("${stories.size} aktif", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
         }
         Spacer(Modifier.height(10.dp))
         if (stories.isEmpty()) {
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(8.dp),
                 color = MaterialTheme.colorScheme.surface,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = horizontalPadding)
             ) {
@@ -402,7 +452,7 @@ private fun SocialFeedPostCard(
                 )
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f).clickable { onAuthorClick() }) {
-                    Text(post.authorFullName, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    AppCardTitle(text = post.authorFullName, maxLines = 1)
                     Text("${post.createdAt} • ${visibilityLabel(post.visibility)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 IconButton(onClick = onShare) {
@@ -441,7 +491,7 @@ private fun SocialFeedPostCard(
                         )
                     }
                 }
-                Text("${post.likeCount} beğeni", fontWeight = FontWeight.ExtraBold)
+                Text("${post.likeCount} beğeni", style = MaterialTheme.typography.labelLarge)
                 if (post.text.isNotBlank()) {
                     Spacer(Modifier.height(4.dp))
                     Text(
@@ -454,7 +504,7 @@ private fun SocialFeedPostCard(
                 if (post.eventTitle != null) {
                     Spacer(Modifier.height(8.dp))
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(8.dp),
                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                     ) {
@@ -493,7 +543,7 @@ private fun SocialFeedSkeleton() {
                     Box(Modifier.width(90.dp).height(10.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(999.dp)))
                 }
             }
-            Box(Modifier.fillMaxWidth().height(250.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(18.dp)))
+            Box(Modifier.fillMaxWidth().height(250.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp)))
         }
     }
 }
@@ -501,7 +551,7 @@ private fun SocialFeedSkeleton() {
 @Composable
 private fun SocialFeedEmptyState(title: String, description: String, action: String, onAction: () -> Unit) {
     Card(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(8.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         modifier = Modifier.fillMaxWidth().padding(18.dp)
@@ -509,10 +559,10 @@ private fun SocialFeedEmptyState(title: String, description: String, action: Str
         Column(Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(Icons.Default.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(34.dp))
             Spacer(Modifier.height(10.dp))
-            Text(title, fontWeight = FontWeight.ExtraBold)
+            AppSectionTitle(text = title)
             Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(14.dp))
-            OutlinedButton(onClick = onAction, shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary)) {
+            OutlinedButton(onClick = onAction, shape = RoundedCornerShape(8.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary)) {
                 Text(action, fontWeight = FontWeight.Bold)
             }
         }

@@ -491,9 +491,14 @@ public sealed class SocialService : ServiceBase, ISocialService
             permissions: ProfilePermissionsSnapshot.Blocked(blockedByMe: true, blockedMe: false))).ToList();
     }
 
-    public async Task<PagedResult<PostResponse>> GetFeedAsync(int page, int pageSize, string scope = "network", CancellationToken cancellationToken = default)
+    public async Task<PagedResult<PostResponse>> GetFeedAsync(int page, int pageSize, string scope = "network", string sort = "personalized", string? category = null, string? city = null, CancellationToken cancellationToken = default)
     {
         var currentUserId = RequireUserId(_currentUserService);
+        var currentUser = await _users.Query().AsNoTracking().FirstAsync(x => x.Id == currentUserId, cancellationToken);
+        var interestNames = currentUser.Interests
+            .Split(new[] { ',', '|', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .ToList();
+        var profileCity = currentUser.City.Trim().ToLower();
         var isAdmin = string.Equals(_currentUserService.Role, nameof(UserRole.Admin), StringComparison.OrdinalIgnoreCase);
         var followingIds = _follows.Query()
             .Where(x => x.FollowerUserId == currentUserId && x.Status == FollowStatus.Accepted)
@@ -510,7 +515,7 @@ public sealed class SocialService : ServiceBase, ISocialService
 
         var query = _posts.Query().AsNoTracking()
             .Include(x => x.AuthorUser)
-            .Include(x => x.Event)
+            .Include(x => x.Event).ThenInclude(x => x!.Category)
             .Include(x => x.Club)
             .Include(x => x.Media)
             .Where(x => !blockedIds.Contains(x.AuthorUserId));
@@ -523,10 +528,33 @@ public sealed class SocialService : ServiceBase, ISocialService
             _ => query.Where(x => x.AuthorUserId == currentUserId || followingIds.Contains(x.AuthorUserId) || (x.ClubId.HasValue && clubIds.Contains(x.ClubId.Value)) || (x.EventId.HasValue && joinedEventIds.Contains(x.EventId.Value)))
         };
 
-        var raw = await query.OrderByDescending(x =>
-                followingIds.Contains(x.AuthorUserId) && _follows.Query().Any(f => f.FollowerUserId == x.AuthorUserId && f.FollowingUserId == currentUserId && f.Status == FollowStatus.Accepted)
-                    ? x.CreatedAt.AddHours(12)
-                    : x.CreatedAt)
+        if (!string.IsNullOrWhiteSpace(category))
+        {
+            query = query.Where(x => x.Event != null && x.Event.Category.Name == category);
+        }
+        if (!string.IsNullOrWhiteSpace(city))
+        {
+            var normalizedCity = city.Trim().ToLower();
+            query = query.Where(x => x.Event != null && x.Event.LocationName.ToLower().Contains(normalizedCity));
+        }
+
+        var personalized = query.OrderByDescending(x =>
+                (x.AuthorUserId == currentUserId ? 1000 : 0) +
+                (followingIds.Contains(x.AuthorUserId) ? 120 : 0) +
+                (friendIds.Contains(x.AuthorUserId) ? 100 : 0) +
+                (x.ClubId.HasValue && clubIds.Contains(x.ClubId.Value) ? 60 : 0) +
+                (x.EventId.HasValue && joinedEventIds.Contains(x.EventId.Value) ? 70 : 0) +
+                (x.Event != null && interestNames.Contains(x.Event.Category.Name) ? 80 : 0) +
+                (x.Event != null && profileCity != string.Empty && x.Event.LocationName.ToLower().Contains(profileCity) ? 40 : 0) +
+                (x.LikeCount * 2) + (x.CommentCount * 3) + (x.ShareCount * 4) + x.SaveCount)
+            .ThenByDescending(x => x.CreatedAt);
+        var ordered = sort.ToLowerInvariant() switch
+        {
+            "new" or "latest" => query.OrderByDescending(x => x.CreatedAt),
+            "popular" => query.OrderByDescending(x => (x.LikeCount * 2) + (x.CommentCount * 3) + (x.ShareCount * 4) + x.SaveCount).ThenByDescending(x => x.CreatedAt),
+            _ => personalized
+        };
+        var raw = await ordered
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .ToListAsync(cancellationToken);
@@ -675,6 +703,39 @@ public sealed class SocialService : ServiceBase, ISocialService
         return await MapPostAsync(await LoadPostAsync(post.Id, cancellationToken), currentUserId, cancellationToken);
     }
 
+    public async Task<PostResponse> UpdatePostAsync(Guid postId, UpdatePostRequest request, CancellationToken cancellationToken = default)
+    {
+        var currentUserId = RequireUserId(_currentUserService);
+        var post = await LoadPostAsync(postId, cancellationToken);
+        if (post.AuthorUserId != currentUserId)
+        {
+            throw new ForbiddenException("Yalnizca kendi gonderinizi duzenleyebilirsiniz.");
+        }
+        if (string.IsNullOrWhiteSpace(request.Text) && post.Media.Count == 0 && post.EventId is null)
+        {
+            throw new BusinessException("Gonderi icin metin, medya veya etkinlik baglantisi gereklidir.");
+        }
+
+        post.Text = request.Text.Trim();
+        post.Visibility = EnumParser.ParseOrDefault(request.Visibility, post.Visibility);
+        _posts.Update(post);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return await MapPostAsync(post, currentUserId, cancellationToken);
+    }
+
+    public async Task DeletePostAsync(Guid postId, CancellationToken cancellationToken = default)
+    {
+        var currentUserId = RequireUserId(_currentUserService);
+        var post = await LoadPostAsync(postId, cancellationToken);
+        if (post.AuthorUserId != currentUserId)
+        {
+            throw new ForbiddenException("Yalnizca kendi gonderinizi silebilirsiniz.");
+        }
+
+        _posts.Delete(post);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+    }
+
     public Task<PostResponse> LikePostAsync(Guid postId, CancellationToken cancellationToken = default)
         => TogglePostMarkerAsync(postId, true, "like", cancellationToken);
 
@@ -690,7 +751,15 @@ public sealed class SocialService : ServiceBase, ISocialService
         {
             throw new BusinessException("Yorum bos olamaz.");
         }
+        if (request.ParentCommentId.HasValue &&
+            !await _postComments.Query().AnyAsync(x => x.Id == request.ParentCommentId.Value && x.PostId == postId, cancellationToken))
+        {
+            throw new BusinessException("Yanit verilen yorum bu gonderiye ait degil.");
+        }
 
+        var parentComment = request.ParentCommentId.HasValue
+            ? await _postComments.Query().AsNoTracking().FirstOrDefaultAsync(x => x.Id == request.ParentCommentId.Value, cancellationToken)
+            : null;
         var comment = new PostComment { PostId = postId, UserId = currentUserId, ParentCommentId = request.ParentCommentId, Text = request.Text.Trim() };
         await _postComments.AddAsync(comment, cancellationToken);
         post.CommentCount++;
@@ -701,8 +770,39 @@ public sealed class SocialService : ServiceBase, ISocialService
             "PostCommented",
             new Dictionary<string, string> { ["postId"] = postId.ToString() },
             cancellationToken);
+        if (parentComment is not null && parentComment.UserId != currentUserId && parentComment.UserId != post.AuthorUserId)
+        {
+            await NotifyAsync(
+                parentComment.UserId,
+                "Yorumuna yanit geldi",
+                request.Text.Trim(),
+                "PostCommentReplied",
+                new Dictionary<string, string> { ["postId"] = postId.ToString(), ["commentId"] = comment.Id.ToString() },
+                cancellationToken);
+        }
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         return await MapCommentAsync(comment.Id, cancellationToken);
+    }
+
+    public async Task DeletePostCommentAsync(Guid postId, Guid commentId, CancellationToken cancellationToken = default)
+    {
+        var currentUserId = RequireUserId(_currentUserService);
+        var comment = await _postComments.Query().Include(x => x.Post).FirstOrDefaultAsync(x => x.Id == commentId && x.PostId == postId, cancellationToken)
+            ?? throw new NotFoundException("Yorum bulunamadi.");
+        if (comment.UserId != currentUserId)
+        {
+            throw new ForbiddenException("Yalnizca kendi yorumunuzu silebilirsiniz.");
+        }
+
+        var replies = await _postComments.Query().Where(x => x.ParentCommentId == comment.Id).ToListAsync(cancellationToken);
+        foreach (var reply in replies)
+        {
+            _postComments.Delete(reply);
+        }
+        _postComments.Delete(comment);
+        comment.Post.CommentCount = Math.Max(0, comment.Post.CommentCount - 1 - replies.Count);
+        _posts.Update(comment.Post);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
     }
 
     public Task<PostResponse> SavePostAsync(Guid postId, CancellationToken cancellationToken = default)
@@ -1215,7 +1315,7 @@ public sealed class SocialService : ServiceBase, ISocialService
         {
             return;
         }
-        await _notifications.AddAsync(new Notification { UserId = userId, Title = title, Body = body, Type = type }, cancellationToken);
+        await _notifications.AddAsync(new Notification { UserId = userId, Title = title, Body = body, Type = type, DataJson = NotificationData.Serialize(data) }, cancellationToken);
         await _notificationSender.SendAsync(userId, title, body, type, data, cancellationToken);
     }
 

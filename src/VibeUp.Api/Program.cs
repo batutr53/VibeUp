@@ -17,9 +17,64 @@ using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
 
-if (string.IsNullOrWhiteSpace(builder.Configuration["Jwt:Secret"]))
+if (builder.Environment.IsDevelopment())
 {
-    builder.Configuration["Jwt:Secret"] = Environment.GetEnvironmentVariable("VIBEUP_JWT_SECRET") ?? "super-secret-key-change-this-in-production-123456";
+    builder.Configuration.AddJsonFile(
+        Path.Combine("secrets", "development.local.json"),
+        optional: true,
+        reloadOnChange: true);
+}
+
+var connectionString = Environment.GetEnvironmentVariable("VIBEUP_CONNECTION_STRING");
+if (!string.IsNullOrWhiteSpace(connectionString))
+{
+    builder.Configuration["ConnectionStrings:DefaultConnection"] = connectionString;
+}
+
+var liveKitSecretsPath = Path.Combine(builder.Environment.ContentRootPath, "secrets", "livekit.json");
+if (!File.Exists(liveKitSecretsPath) && builder.Environment.IsDevelopment())
+{
+    var examplePath = Path.Combine(builder.Environment.ContentRootPath, "secrets", "livekit.json.example");
+    if (File.Exists(examplePath))
+    {
+        liveKitSecretsPath = examplePath;
+    }
+}
+
+if (File.Exists(liveKitSecretsPath))
+{
+    builder.Configuration.AddJsonFile(liveKitSecretsPath, optional: true, reloadOnChange: true);
+}
+
+var liveKitApiKey = Environment.GetEnvironmentVariable("LIVEKIT_API_KEY");
+var liveKitApiSecret = Environment.GetEnvironmentVariable("LIVEKIT_API_SECRET");
+var liveKitServerUrl = Environment.GetEnvironmentVariable("LIVEKIT_SERVER_URL");
+if (!string.IsNullOrWhiteSpace(liveKitApiKey))
+{
+    builder.Configuration["LiveKit:ApiKey"] = liveKitApiKey;
+}
+if (!string.IsNullOrWhiteSpace(liveKitApiSecret))
+{
+    builder.Configuration["LiveKit:ApiSecret"] = liveKitApiSecret;
+}
+if (!string.IsNullOrWhiteSpace(liveKitServerUrl))
+{
+    builder.Configuration["LiveKit:ServerUrl"] = liveKitServerUrl;
+}
+
+var jwtSecret = Environment.GetEnvironmentVariable("VIBEUP_JWT_SECRET");
+if (!string.IsNullOrWhiteSpace(jwtSecret))
+{
+    builder.Configuration["Jwt:Secret"] = jwtSecret;
+}
+else if (string.IsNullOrWhiteSpace(builder.Configuration["Jwt:Secret"]))
+{
+    if (!builder.Environment.IsDevelopment())
+    {
+        throw new InvalidOperationException("VIBEUP_JWT_SECRET production ortaminda zorunludur.");
+    }
+
+    builder.Configuration["Jwt:Secret"] = "development-only-secret-change-before-production";
 }
 
 var firebaseServiceAccountPath = Environment.GetEnvironmentVariable("VIBEUP_FIREBASE_SERVICE_ACCOUNT_JSON");
@@ -58,7 +113,8 @@ builder.Services.AddControllers().AddJsonOptions(options =>
 });
 builder.Services.AddSignalR();
 
-builder.Services.AddHealthChecks();
+builder.Services.AddHealthChecks()
+    .AddCheck<VibeUp.Api.Health.DatabaseHealthCheck>("database");
 builder.Services.AddVibeUpSwagger();
 builder.Services.AddHostedService<PremiumMaintenanceHostedService>();
 builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection(JwtOptions.SectionName));
@@ -83,12 +139,6 @@ if (pushEnabled && !string.IsNullOrWhiteSpace(pushJsonPath))
 
     candidatePaths.Add(Path.Combine(builder.Environment.ContentRootPath, "secrets", "vibeup-f9620-6e48c1ce1f26.json"));
     candidatePaths.Add(Path.Combine(builder.Environment.ContentRootPath, "secrets", "firebase-admin.json"));
-
-    var secretsDirectory = Path.Combine(builder.Environment.ContentRootPath, "secrets");
-    if (Directory.Exists(secretsDirectory))
-    {
-        candidatePaths.AddRange(Directory.EnumerateFiles(secretsDirectory, "*.json"));
-    }
 
     var resolvedPushJsonPath = candidatePaths.FirstOrDefault(File.Exists);
     if (resolvedPushJsonPath is null)
@@ -137,6 +187,7 @@ app.MapHealthChecks("/healthchecks");
 app.MapControllers();
 app.MapHub<ChatHub>("/hubs/chat");
 app.MapHub<MotorRideHub>("/hubs/motor-ride");
+app.MapHub<FootActivityHub>("/hubs/foot-activity");
 
 using (var scope = app.Services.CreateScope())
 {

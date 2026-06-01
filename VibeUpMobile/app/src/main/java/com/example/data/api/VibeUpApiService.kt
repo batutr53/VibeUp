@@ -29,10 +29,12 @@ import com.example.domain.model.Reservation
 import com.example.domain.model.SportDetails
 import com.example.domain.model.SocialPost
 import com.example.domain.model.SocialPostMedia
+import com.example.domain.model.SocialConnection
 import com.example.domain.model.Story
 import com.example.domain.model.StoryFeedGroup
 import com.example.domain.model.StoryViewerItem
 import com.example.domain.model.PaywallInfo
+import com.example.domain.model.RouteEventAccess
 import com.example.domain.model.PremiumPlan
 import com.example.domain.model.PremiumSummary
 import com.example.domain.model.PremiumUsageItem
@@ -138,6 +140,9 @@ interface VibeUpApiService {
 
     @GET("api/events/{id}")
     suspend fun getEventById(@Path("id") id: String): ApiResponse<EventDetailResponseDto>
+
+    @GET("api/events/route-access")
+    suspend fun getRouteEventAccess(): ApiResponse<RouteEventAccessResponseDto>
 
     @POST("api/events")
     suspend fun createEvent(@Body event: CreateEventRequestDto): ApiResponse<EventDetailResponseDto>
@@ -288,6 +293,12 @@ interface VibeUpApiService {
         @Query("pageSize") pageSize: Int? = null
     ): ApiResponse<PagedResponseDto<ReservationResponseDto>>
 
+    @GET("api/reservations/{id}")
+    suspend fun getReservationDetail(@Path("id") id: String): ApiResponse<ReservationDetailResponseDto>
+
+    @POST("api/reservations/{id}/cancel")
+    suspend fun cancelReservation(@Path("id") id: String): ApiResponse<ReservationResponseDto>
+
     @POST("api/reservations/{id}/confirm-fake-payment")
     suspend fun confirmFakePayment(@Path("id") id: String): ApiResponse<ReservationResponseDto>
 
@@ -353,7 +364,10 @@ interface VibeUpApiService {
     suspend fun getSocialFeed(
         @Query("page") page: Int = 1,
         @Query("pageSize") pageSize: Int = 20,
-        @Query("scope") scope: String = "network"
+        @Query("scope") scope: String = "network",
+        @Query("sort") sort: String = "personalized",
+        @Query("category") category: String? = null,
+        @Query("city") city: String? = null
     ): ApiResponse<PagedResponseDto<PostResponseDto>>
 
     @Multipart
@@ -453,6 +467,12 @@ interface VibeUpApiService {
     @POST("api/social/posts")
     suspend fun createPost(@Body request: CreatePostRequestDto): ApiResponse<PostResponseDto>
 
+    @PUT("api/social/posts/{postId}")
+    suspend fun updatePost(@Path("postId") postId: String, @Body request: UpdatePostRequestDto): ApiResponse<PostResponseDto>
+
+    @DELETE("api/social/posts/{postId}")
+    suspend fun deletePost(@Path("postId") postId: String): ApiResponse<Any?>
+
     @GET("api/social/posts/{postId}")
     suspend fun getPostById(@Path("postId") postId: String): ApiResponse<PostResponseDto>
 
@@ -472,6 +492,9 @@ interface VibeUpApiService {
 
     @POST("api/social/posts/{postId}/comments")
     suspend fun commentPost(@Path("postId") postId: String, @Body request: CreatePostCommentRequestDto): ApiResponse<PostCommentResponseDto>
+
+    @DELETE("api/social/posts/{postId}/comments/{commentId}")
+    suspend fun deletePostComment(@Path("postId") postId: String, @Path("commentId") commentId: String): ApiResponse<Any?>
 
     @POST("api/social/posts/{postId}/like")
     suspend fun likePost(@Path("postId") postId: String): ApiResponse<PostResponseDto>
@@ -573,11 +596,34 @@ interface VibeUpApiService {
     @GET("api/notifications/my")
     suspend fun getMyNotifications(
         @Query("page") page: Int = 1,
-        @Query("pageSize") pageSize: Int = 30
+        @Query("pageSize") pageSize: Int = 30,
+        @Query("category") category: String? = null,
+        @Query("unreadOnly") unreadOnly: Boolean? = null
     ): ApiResponse<PagedResponseDto<NotificationResponseDto>>
 
     @POST("api/notifications/{id}/mark-as-read")
     suspend fun markNotificationAsRead(@Path("id") id: String): ApiResponse<Any?>
+
+    @POST("api/notifications/mark-all-as-read")
+    suspend fun markAllNotificationsAsRead(@Query("category") category: String? = null): ApiResponse<Any?>
+
+    @DELETE("api/notifications/{id}")
+    suspend fun deleteNotification(@Path("id") id: String): ApiResponse<Any?>
+
+    @DELETE("api/notifications")
+    suspend fun deleteAllNotifications(@Query("category") category: String? = null): ApiResponse<Any?>
+
+    @GET("api/notifications/summary")
+    suspend fun getNotificationSummary(): ApiResponse<NotificationSummaryResponseDto>
+
+    @GET("api/notifications/preferences")
+    suspend fun getNotificationPreferences(): ApiResponse<NotificationPreferencesDto>
+
+    @PUT("api/notifications/preferences")
+    suspend fun updateNotificationPreferences(@Body request: NotificationPreferencesDto): ApiResponse<NotificationPreferencesDto>
+
+    @PUT("api/notifications/muted-types/{type}")
+    suspend fun updateNotificationTypeMute(@Path("type") type: String, @Body request: UpdateNotificationTypeMuteRequestDto): ApiResponse<NotificationPreferencesDto>
 
     @POST("api/complaints")
     suspend fun createComplaint(@Body request: CreateComplaintRequestDto): ApiResponse<ComplaintResponseDto>
@@ -701,6 +747,45 @@ interface VibeUpApiService {
 
     @GET("api/events/{eventId}/motor-ride/completion-summary")
     suspend fun getMotorRideCompletionSummary(@Path("eventId") eventId: String): ApiResponse<MotorRideCompletionSummaryResponseDto>
+
+    @GET("api/events/{eventId}/foot-activity")
+    suspend fun getFootActivityDetail(@Path("eventId") eventId: String): ApiResponse<FootActivityDetailResponseDto>
+
+    @POST("api/events/{eventId}/foot-activity/join-profile")
+    suspend fun joinFootActivityProfile(
+        @Path("eventId") eventId: String,
+        @Body request: JoinFootActivityRequestDto
+    ): ApiResponse<FootActivityParticipantProfileResponseDto>
+
+    @POST("api/events/{eventId}/foot-activity/briefing/start")
+    suspend fun startFootActivityBriefing(@Path("eventId") eventId: String): ApiResponse<Any?>
+
+    @POST("api/events/{eventId}/foot-activity/start")
+    suspend fun startFootActivity(@Path("eventId") eventId: String): ApiResponse<Any?>
+
+    @POST("api/events/{eventId}/foot-activity/complete")
+    suspend fun completeFootActivity(
+        @Path("eventId") eventId: String,
+        @Body request: CompleteFootActivityRequestDto
+    ): ApiResponse<Any?>
+
+    @POST("api/events/{eventId}/foot-activity/location")
+    suspend fun sendFootActivityLocationPing(
+        @Path("eventId") eventId: String,
+        @Body request: FootActivityLocationPingRequestDto
+    ): ApiResponse<Any?>
+
+    @POST("api/events/{eventId}/foot-activity/geofence")
+    suspend fun sendFootActivityGeofenceEvent(
+        @Path("eventId") eventId: String,
+        @Body request: FootActivityGeofenceEventRequestDto
+    ): ApiResponse<Any?>
+
+    @GET("api/events/{eventId}/foot-activity/live")
+    suspend fun getFootActivityLiveStatus(@Path("eventId") eventId: String): ApiResponse<FootActivityLiveStatusResponseDto>
+
+    @GET("api/events/{eventId}/foot-activity/completion-summary")
+    suspend fun getFootActivityCompletionSummary(@Path("eventId") eventId: String): ApiResponse<FootActivityCompletionSummaryResponseDto>
 }
 
 data class ApiResponse<T>(
@@ -846,7 +931,8 @@ data class CreateEventRequestDto(
     val requiresApproval: Boolean,
     val level: String,
     val sportDetails: CreateEventSportDetailsRequestDto?,
-    val motorRideDetails: CreateMotorRideDetailRequestDto? = null
+    val motorRideDetails: CreateMotorRideDetailRequestDto? = null,
+    val footActivityDetails: CreateFootActivityDetailRequestDto? = null
 )
 
 data class CreateEventSportDetailsRequestDto(
@@ -926,6 +1012,154 @@ data class MotorRideGeofenceEventRequestDto(
 
 data class CompleteMotorRideRequestDto(
     val force: Boolean = false
+)
+
+data class CreateFootActivityRestStopRequestDto(
+    val orderIndex: Int,
+    val name: String,
+    val latitude: Double,
+    val longitude: Double,
+    val geofenceRadiusMeters: Int = 80,
+    val plannedArrivalOffsetMinutes: Int? = null,
+    val minStopDurationMinutes: Int = 10,
+    val facilities: List<String>? = null
+)
+
+data class CreateFootActivityDetailRequestDto(
+    val mode: String = "Walk",
+    val maxParticipants: Int,
+    val minGroupSizeToStart: Int = 2,
+    val paceLevel: String = "Moderate",
+    val safetyBriefingRequired: Boolean = true,
+    val rulesMarkdown: String = "",
+    val startLatitude: Double,
+    val startLongitude: Double,
+    val startLabel: String = "",
+    val endLatitude: Double,
+    val endLongitude: Double,
+    val endLabel: String = "",
+    val routePolyline: String? = null,
+    val totalDistanceKm: Double,
+    val estimatedDurationMinutes: Int,
+    val restStops: List<CreateFootActivityRestStopRequestDto> = emptyList()
+)
+
+data class JoinFootActivityRequestDto(
+    val fitnessLevel: String,
+    val preferredPace: String,
+    val emergencyContact: String? = null,
+    val medicalNotes: String? = null,
+    val gearConfirmed: Boolean = false,
+    val briefingAcknowledged: Boolean = false
+)
+
+data class FootActivityLocationPingRequestDto(
+    val latitude: Double,
+    val longitude: Double,
+    val speedKmh: Double? = null,
+    val accuracyMeters: Double? = null,
+    val recordedAt: String? = null
+)
+
+data class FootActivityGeofenceEventRequestDto(
+    val eventType: String,
+    val restStopId: String? = null,
+    val latitude: Double,
+    val longitude: Double,
+    val occurredAt: String? = null
+)
+
+data class CompleteFootActivityRequestDto(
+    val force: Boolean = false
+)
+
+data class FootActivityRestStopResponseDto(
+    val id: String,
+    val orderIndex: Int,
+    val name: String,
+    val latitude: Double,
+    val longitude: Double,
+    val geofenceRadiusMeters: Int,
+    val plannedArrivalOffsetMinutes: Int? = null,
+    val minStopDurationMinutes: Int,
+    val facilities: List<String> = emptyList()
+)
+
+data class FootActivityDetailResponseDto(
+    val id: String,
+    val eventId: String,
+    val mode: String,
+    val maxParticipants: Int,
+    val minGroupSizeToStart: Int,
+    val paceLevel: String,
+    val safetyBriefingRequired: Boolean,
+    val rulesMarkdown: String,
+    val startLatitude: Double,
+    val startLongitude: Double,
+    val startLabel: String,
+    val endLatitude: Double,
+    val endLongitude: Double,
+    val endLabel: String,
+    val routePolyline: String? = null,
+    val totalDistanceKm: Double,
+    val estimatedDurationMinutes: Int,
+    val sessionStatus: String,
+    val sessionStartedAt: String? = null,
+    val sessionCompletedAt: String? = null,
+    val restStops: List<FootActivityRestStopResponseDto> = emptyList()
+)
+
+data class FootActivityParticipantProfileResponseDto(
+    val id: String,
+    val participantId: String,
+    val userId: String,
+    val fullName: String,
+    val fitnessLevel: String,
+    val preferredPace: String,
+    val emergencyContact: String? = null,
+    val medicalNotes: String? = null,
+    val gearConfirmed: Boolean,
+    val briefingAcknowledged: Boolean,
+    val lastLatitude: Double? = null,
+    val lastLongitude: Double? = null,
+    val lastLocationAt: String? = null,
+    val currentRestStopId: String? = null,
+    val hasReachedEnd: Boolean
+)
+
+data class FootActivityLiveParticipantResponseDto(
+    val userId: String,
+    val fullName: String,
+    val avatarUrl: String? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val lastLocationAt: String? = null,
+    val currentRestStopId: String? = null,
+    val currentRestStopName: String? = null,
+    val hasReachedEnd: Boolean,
+    val fitnessLevel: String
+)
+
+data class FootActivityLiveStatusResponseDto(
+    val eventId: String,
+    val sessionStatus: String,
+    val sessionStartedAt: String? = null,
+    val approvedParticipantCount: Int,
+    val atRestStopCount: Int,
+    val completedCount: Int,
+    val detail: FootActivityDetailResponseDto,
+    val participants: List<FootActivityLiveParticipantResponseDto> = emptyList()
+)
+
+data class FootActivityCompletionSummaryResponseDto(
+    val eventId: String,
+    val eventTitle: String,
+    val mode: String,
+    val totalDistanceKm: Double,
+    val durationMinutes: Int,
+    val earnedBadgeCodes: List<String> = emptyList(),
+    val newBonds: List<UserRideBondResponseDto> = emptyList(),
+    val totalXpEarned: Int = 0
 )
 
 data class MotorRideRestStopResponseDto(
@@ -1108,9 +1342,27 @@ data class NotificationResponseDto(
     val title: String,
     val body: String,
     val type: String,
+    val category: String,
+    val data: Map<String, String> = emptyMap(),
     val isRead: Boolean,
     val createdAt: String
 )
+
+data class NotificationSummaryResponseDto(
+    val unreadCount: Int,
+    val unreadByCategory: Map<String, Int> = emptyMap()
+)
+
+data class NotificationPreferencesDto(
+    val socialEnabled: Boolean = true,
+    val chatEnabled: Boolean = true,
+    val eventEnabled: Boolean = true,
+    val reservationEnabled: Boolean = true,
+    val systemEnabled: Boolean = true,
+    val mutedTypes: List<String> = emptyList()
+)
+
+data class UpdateNotificationTypeMuteRequestDto(val isMuted: Boolean)
 
 data class CreateComplaintRequestDto(
     val targetUserId: String? = null,
@@ -1407,6 +1659,7 @@ data class EventDetailResponseDto(
     val status: String,
     val sportDetails: SportDetailsResponseDto?,
     val motorRideDetails: MotorRideDetailResponseDto? = null,
+    val footActivityDetails: FootActivityDetailResponseDto? = null,
     val participants: List<EventParticipantResponseDto>,
     val waitlistCount: Int,
     val isInWaitlistByCurrentUser: Boolean,
@@ -1576,6 +1829,38 @@ data class ReservationResponseDto(
     val paymentStatus: String
 )
 
+data class ReservationDetailResponseDto(
+    val id: String,
+    val venueId: String,
+    val venueName: String,
+    val slotId: String,
+    val eventId: String? = null,
+    val startTime: String,
+    val endTime: String,
+    val totalAmount: Double,
+    val depositAmount: Double,
+    val remainingAmount: Double,
+    val status: String,
+    val paymentStatus: String,
+    val isCustomer: Boolean,
+    val isVenueOwner: Boolean,
+    val canCancel: Boolean,
+    val canCollectRemainingPayment: Boolean,
+    val canComplete: Boolean,
+    val canMarkNoShow: Boolean,
+    val canManualRefund: Boolean,
+    val payments: List<ReservationPaymentResponseDto> = emptyList(),
+    val history: List<ReservationHistoryResponseDto> = emptyList()
+)
+
+data class ReservationPaymentResponseDto(
+    val id: String,
+    val amount: Double,
+    val status: String,
+    val provider: String,
+    val createdAt: String
+)
+
 data class EventInvitationResponseDto(
     val id: String,
     val eventId: String,
@@ -1588,7 +1873,7 @@ data class EventInvitationResponseDto(
     val invitedUserName: String? = null,
     val invitedUserAvatarUrl: String? = null,
     val invitedByUserId: String,
-    val invitedByUserName: String,
+    val invitedByFullName: String,
     val invitedByUsername: String? = null,
     val invitedByAvatarUrl: String? = null,
     val inviteType: String? = null,
@@ -2001,6 +2286,15 @@ data class PaywallResponseDto(
     val period: String? = null
 )
 
+data class RouteEventAccessResponseDto(
+    val canCreateMapRoute: Boolean,
+    val hasPremiumAccess: Boolean,
+    val isClubOwner: Boolean,
+    val isClubMember: Boolean,
+    val accessSource: String,
+    val paywall: PaywallResponseDto? = null
+)
+
 data class MockSubscribeRequestDto(val planCode: String)
 
 data class EventOrganizerPremiumCapabilitiesResponseDto(
@@ -2339,6 +2633,7 @@ fun EventDetailResponseDto.toDomain() = Event(
     status = status.toUiEventStatus(),
     sportDetails = sportDetails?.toDomain(),
     motorRideDetail = motorRideDetails?.toDomain(),
+    footActivityDetail = footActivityDetails?.toDomain(),
     participants = participants.map { it.toDomain() },
     participantIds = participants
         .filter { it.status.equals("Approved", ignoreCase = true) }
@@ -2514,7 +2809,30 @@ fun ReservationResponseDto.toDomain(userId: String = "") = Reservation(
     paymentStatus = paymentStatus.toUiPaymentStatus()
 )
 
-fun Event.toCreateRequest(categoryId: String, motorRideDetails: CreateMotorRideDetailRequestDto? = null) = CreateEventRequestDto(
+data class UpdatePostRequestDto(
+    val text: String,
+    val visibility: String
+)
+
+fun ReservationDetailResponseDto.toDomain(userId: String = "") = com.example.domain.model.ReservationDetail(
+    reservation = ReservationResponseDto(id, venueId, venueName, slotId, eventId, startTime, endTime, totalAmount, depositAmount, remainingAmount, status, paymentStatus).toDomain(userId),
+    remainingAmount = remainingAmount,
+    isCustomer = isCustomer,
+    isVenueOwner = isVenueOwner,
+    canCancel = canCancel,
+    canCollectRemainingPayment = canCollectRemainingPayment,
+    canComplete = canComplete,
+    canMarkNoShow = canMarkNoShow,
+    canManualRefund = canManualRefund,
+    payments = payments.map { com.example.domain.model.ReservationPayment(it.id, it.amount, it.status.toUiPaymentStatus(), it.provider, it.createdAt.toDisplayDateTime()) },
+    history = history.map { it.toDomain() }
+)
+
+fun Event.toCreateRequest(
+    categoryId: String,
+    motorRideDetails: CreateMotorRideDetailRequestDto? = null,
+    footActivityDetails: CreateFootActivityDetailRequestDto? = null
+) = CreateEventRequestDto(
     categoryId = categoryId,
     title = title,
     description = description,
@@ -2530,7 +2848,8 @@ fun Event.toCreateRequest(categoryId: String, motorRideDetails: CreateMotorRideD
     requiresApproval = requiresApproval,
     level = level.toBackendEventLevel(),
     sportDetails = sportDetails?.toCreateRequest(),
-    motorRideDetails = motorRideDetails
+    motorRideDetails = motorRideDetails,
+    footActivityDetails = footActivityDetails
 )
 
 fun SportDetails.toCreateRequest() = CreateEventSportDetailsRequestDto(
@@ -2702,6 +3021,134 @@ fun MotorRideCompletionSummaryResponseDto.toDomain() = com.example.domain.model.
     totalXpEarned = totalXpEarned
 )
 
+fun com.example.domain.model.CreateFootActivityDetail.toCreateRequest() = CreateFootActivityDetailRequestDto(
+    mode = mode,
+    maxParticipants = maxParticipants,
+    minGroupSizeToStart = minGroupSizeToStart,
+    paceLevel = paceLevel,
+    safetyBriefingRequired = safetyBriefingRequired,
+    rulesMarkdown = rulesMarkdown,
+    startLatitude = startLatitude,
+    startLongitude = startLongitude,
+    startLabel = startLabel,
+    endLatitude = endLatitude,
+    endLongitude = endLongitude,
+    endLabel = endLabel,
+    routePolyline = routePolyline,
+    totalDistanceKm = totalDistanceKm,
+    estimatedDurationMinutes = estimatedDurationMinutes,
+    restStops = restStops.map {
+        CreateFootActivityRestStopRequestDto(
+            orderIndex = it.orderIndex,
+            name = it.name,
+            latitude = it.latitude,
+            longitude = it.longitude,
+            geofenceRadiusMeters = it.geofenceRadiusMeters,
+            plannedArrivalOffsetMinutes = it.plannedArrivalOffsetMinutes,
+            minStopDurationMinutes = it.minStopDurationMinutes,
+            facilities = it.facilities.ifEmpty { null }
+        )
+    }
+)
+
+fun com.example.domain.model.JoinFootActivityRequest.toDto() = JoinFootActivityRequestDto(
+    fitnessLevel = fitnessLevel,
+    preferredPace = preferredPace,
+    emergencyContact = emergencyContact,
+    medicalNotes = medicalNotes,
+    gearConfirmed = gearConfirmed,
+    briefingAcknowledged = briefingAcknowledged
+)
+
+fun FootActivityRestStopResponseDto.toDomain() = com.example.domain.model.RestStop(
+    id = id,
+    orderIndex = orderIndex,
+    name = name,
+    latitude = latitude.toDouble(),
+    longitude = longitude.toDouble(),
+    geofenceRadiusMeters = geofenceRadiusMeters,
+    plannedArrivalOffsetMinutes = plannedArrivalOffsetMinutes,
+    minStopDurationMinutes = minStopDurationMinutes,
+    facilities = facilities
+)
+
+fun FootActivityDetailResponseDto.toDomain() = com.example.domain.model.FootActivityDetail(
+    id = id,
+    eventId = eventId,
+    mode = mode,
+    maxParticipants = maxParticipants,
+    minGroupSizeToStart = minGroupSizeToStart,
+    paceLevel = paceLevel,
+    safetyBriefingRequired = safetyBriefingRequired,
+    rulesMarkdown = rulesMarkdown,
+    startLatitude = startLatitude.toDouble(),
+    startLongitude = startLongitude.toDouble(),
+    startLabel = startLabel,
+    endLatitude = endLatitude.toDouble(),
+    endLongitude = endLongitude.toDouble(),
+    endLabel = endLabel,
+    routePolyline = routePolyline,
+    totalDistanceKm = totalDistanceKm.toDouble(),
+    estimatedDurationMinutes = estimatedDurationMinutes,
+    sessionStatus = sessionStatus,
+    sessionStartedAt = sessionStartedAt?.toDisplayDateTime(),
+    sessionCompletedAt = sessionCompletedAt?.toDisplayDateTime(),
+    restStops = restStops.map { it.toDomain() }
+)
+
+fun FootActivityParticipantProfileResponseDto.toDomain() = com.example.domain.model.FootActivityParticipantProfile(
+    id = id,
+    participantId = participantId,
+    userId = userId,
+    fullName = fullName,
+    fitnessLevel = fitnessLevel,
+    preferredPace = preferredPace,
+    emergencyContact = emergencyContact,
+    medicalNotes = medicalNotes,
+    gearConfirmed = gearConfirmed,
+    briefingAcknowledged = briefingAcknowledged,
+    lastLatitude = lastLatitude?.toDouble(),
+    lastLongitude = lastLongitude?.toDouble(),
+    lastLocationAt = lastLocationAt?.toDisplayDateTime(),
+    currentRestStopId = currentRestStopId,
+    hasReachedEnd = hasReachedEnd
+)
+
+fun FootActivityLiveParticipantResponseDto.toDomain() = com.example.domain.model.FootActivityLiveParticipant(
+    userId = userId,
+    fullName = fullName,
+    avatarUrl = ApiConfig.resolveNullableMediaUrl(avatarUrl),
+    latitude = latitude?.toDouble(),
+    longitude = longitude?.toDouble(),
+    lastLocationAt = lastLocationAt?.toDisplayDateTime(),
+    currentRestStopId = currentRestStopId,
+    currentRestStopName = currentRestStopName,
+    hasReachedEnd = hasReachedEnd,
+    fitnessLevel = fitnessLevel
+)
+
+fun FootActivityLiveStatusResponseDto.toDomain() = com.example.domain.model.FootActivityLiveStatus(
+    eventId = eventId,
+    sessionStatus = sessionStatus,
+    sessionStartedAt = sessionStartedAt?.toDisplayDateTime(),
+    approvedParticipantCount = approvedParticipantCount,
+    atRestStopCount = atRestStopCount,
+    completedCount = completedCount,
+    detail = detail.toDomain(),
+    participants = participants.map { it.toDomain() }
+)
+
+fun FootActivityCompletionSummaryResponseDto.toDomain() = com.example.domain.model.CompletionSummary(
+    eventId = eventId,
+    eventTitle = eventTitle,
+    totalDistanceKm = totalDistanceKm.toDouble(),
+    durationMinutes = durationMinutes,
+    earnedBadgeCodes = earnedBadgeCodes,
+    newBonds = newBonds.map { it.toDomain() },
+    totalXpEarned = totalXpEarned,
+    mode = mode
+)
+
 fun EventInvitationResponseDto.toDomain() = EventInvitation(
     id = id,
     eventId = eventId,
@@ -2714,7 +3161,7 @@ fun EventInvitationResponseDto.toDomain() = EventInvitation(
     invitedUserName = invitedUserName,
     invitedUserAvatarUrl = ApiConfig.resolveNullableMediaUrl(invitedUserAvatarUrl),
     invitedByUserId = invitedByUserId,
-    invitedByUserName = invitedByUserName,
+    invitedByUserName = invitedByFullName,
     invitedByUsername = invitedByUsername.orEmpty(),
     invitedByAvatarUrl = ApiConfig.resolveNullableMediaUrl(invitedByAvatarUrl),
     inviteType = inviteType ?: "InAppUserInvite",
@@ -2981,6 +3428,15 @@ fun PaywallResponseDto.toDomain() = PaywallInfo(
     period = period
 )
 
+fun RouteEventAccessResponseDto.toDomain() = RouteEventAccess(
+    canCreateMapRoute = canCreateMapRoute,
+    hasPremiumAccess = hasPremiumAccess,
+    isClubOwner = isClubOwner,
+    isClubMember = isClubMember,
+    accessSource = accessSource,
+    paywall = paywall?.toDomain()
+)
+
 fun EventOrganizerPremiumCapabilitiesResponseDto.toDomain() = EventOrganizerPremiumCapabilities(
     qrCheckIn = qrCheckIn,
     waitlistManagement = waitlistManagement,
@@ -3040,6 +3496,15 @@ fun FollowRequestResponseDto.toDomain() = FollowRequest(
     requestedAt = requestedAt.toDisplayDateTime()
 )
 
+fun SocialConnectionResponseDto.toDomain() = SocialConnection(
+    userId = userId,
+    fullName = fullName,
+    username = username,
+    avatarUrl = ApiConfig.resolveNullableMediaUrl(avatarUrl),
+    relationshipStatus = relationshipStatus,
+    canMessage = canMessage
+)
+
 fun ClubResponseDto.toDomain() = Club(
     id = id,
     ownerUserId = ownerUserId,
@@ -3088,8 +3553,20 @@ fun NotificationResponseDto.toDomain() = AppNotification(
     title = title,
     body = body,
     type = type,
+    category = category,
+    data = data,
     isRead = isRead,
     createdAt = createdAt.toDisplayDateTime()
+)
+
+fun NotificationSummaryResponseDto.toDomain() = com.example.domain.model.NotificationSummary(unreadCount, unreadByCategory)
+
+fun NotificationPreferencesDto.toDomain() = com.example.domain.model.NotificationPreferences(
+    socialEnabled, chatEnabled, eventEnabled, reservationEnabled, systemEnabled, mutedTypes
+)
+
+fun com.example.domain.model.NotificationPreferences.toDto() = NotificationPreferencesDto(
+    socialEnabled, chatEnabled, eventEnabled, reservationEnabled, systemEnabled, mutedTypes
 )
 
 fun ComplaintResponseDto.toDomain() = Complaint(

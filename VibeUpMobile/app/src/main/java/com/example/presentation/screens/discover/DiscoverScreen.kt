@@ -69,10 +69,11 @@ import androidx.core.content.ContextCompat
 import com.example.domain.model.Event
 import com.example.domain.model.Venue
 import com.example.presentation.components.AppSearchBar
+import com.example.presentation.components.AppScreenTitle
+import com.example.presentation.components.AppCardTitle
 import com.example.presentation.components.CategoryIcon
 import com.example.presentation.components.EmptyState
 import com.example.presentation.components.FilterChipRow
-import com.example.presentation.components.SectionHeader
 import com.example.presentation.components.getCategoryColor
 import com.example.presentation.viewmodel.AppViewModel
 import com.google.android.gms.location.LocationServices
@@ -184,6 +185,7 @@ fun DiscoverScreen(
         "Sinema",
         "Tenis",
         "Yürüyüş",
+        "Koşu",
         "Motor",
         "Ücretsiz"
     )
@@ -212,6 +214,8 @@ fun DiscoverScreen(
                 "Bugün" -> event.startDate.isTodayDate()
                 "Hafta sonu" -> event.startDate.isWeekendDate()
                 "Motor" -> event.category.contains("motor", ignoreCase = true)
+                "Koşu" -> event.category.contains("koşu", ignoreCase = true) || event.category.contains("kosu", ignoreCase = true)
+                "Yürüyüş" -> event.category.contains("yürüyüş", ignoreCase = true) || event.category.contains("yuruyus", ignoreCase = true)
                 else -> event.category.lowercase() == selectedFilterChip.lowercase()
             }
 
@@ -276,7 +280,10 @@ fun DiscoverScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(modifier = Modifier.weight(1f)) {
-                SectionHeader(title = "Sosyalleş & Keşfet")
+                AppScreenTitle(
+                    text = "Sosyalleş & Keşfet",
+                    modifier = Modifier.padding(start = 4.dp)
+                )
             }
             IconButton(
                 onClick = {
@@ -418,7 +425,7 @@ fun DiscoverScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(24.dp),
+                    .padding(16.dp),
                 contentAlignment = Alignment.Center
             ) {
                 EmptyState(message = "Aradığınız kriterlerde eşleşen sonuç bulunamadı. Yeni filtreler deneyin.")
@@ -458,7 +465,7 @@ private fun NearbyMapContent(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(24.dp),
+                .padding(16.dp),
             contentAlignment = Alignment.Center
         ) {
             EmptyState(message = "Haritada gösterecek etkinlik veya mekan bulunmuyor.")
@@ -538,7 +545,7 @@ private fun NearbyMapContent(
         ) {
             if (!hasLocationPermission) {
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(8.dp),
                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
                     tonalElevation = 4.dp,
                     modifier = Modifier.clickable(onClick = onRequestPermission)
@@ -556,7 +563,7 @@ private fun NearbyMapContent(
 
             if (searchAreaAvailable) {
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(8.dp),
                     color = MaterialTheme.colorScheme.primary,
                     contentColor = Color.White,
                     tonalElevation = 8.dp,
@@ -583,7 +590,7 @@ private fun NearbyMapContent(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(8.dp),
                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
                     tonalElevation = 6.dp
                 ) {
@@ -632,7 +639,7 @@ private fun MapStatPill(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(8.dp),
         color = MaterialTheme.colorScheme.background
     ) {
         Row(
@@ -656,7 +663,7 @@ private fun SelectedEventMapCard(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 10.dp)
     ) {
@@ -677,7 +684,7 @@ private fun SelectedEventMapCard(
                 }
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(event.title, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    AppCardTitle(text = event.title, maxLines = 1)
                     Text(
                         "${event.locationName} • ${event.district}",
                         style = MaterialTheme.typography.bodySmall,
@@ -686,8 +693,8 @@ private fun SelectedEventMapCard(
                 }
                 Text(
                     text = if (event.pricePerPerson == 0.0) "Ücretsiz" else "${event.pricePerPerson.toInt()} ₺",
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.primary
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
             Spacer(modifier = Modifier.height(12.dp))
@@ -721,7 +728,7 @@ private fun SelectedVenueMapCard(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 10.dp)
     ) {
@@ -737,7 +744,7 @@ private fun SelectedVenueMapCard(
                 }
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(venue.name, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    AppCardTitle(text = venue.name, maxLines = 1)
                     Text(
                         "${venue.type} • ${venue.district}",
                         style = MaterialTheme.typography.bodySmall,
@@ -746,8 +753,8 @@ private fun SelectedVenueMapCard(
                 }
                 Text(
                     text = "${venue.pricePerHour.toInt()} ₺",
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.primary
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
             Spacer(modifier = Modifier.height(12.dp))
@@ -847,7 +854,7 @@ fun ElevatedEventCard(
 ) {
     androidx.compose.material3.ElevatedCard(
         onClick = onClick,
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = androidx.compose.material3.CardDefaults.elevatedCardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
@@ -877,31 +884,19 @@ fun ElevatedEventCard(
                     Spacer(modifier = Modifier.size(8.dp))
                     Text(
                         text = event.category,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = FontWeight.ExtraBold,
-                            color = catColor
-                        )
+                        style = MaterialTheme.typography.labelMedium.copy(color = catColor)
                     )
                 }
 
                 Text(
                     text = if (event.pricePerPerson == 0.0) "Ücretsiz" else "${event.pricePerPerson.toInt()} ₺",
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
 
             Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = event.title,
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontWeight = FontWeight.ExtraBold,
-                    lineHeight = 26.sp
-                ),
-                color = MaterialTheme.colorScheme.onSurface
-            )
+            AppCardTitle(text = event.title)
             Text(
                 text = event.description,
                 style = MaterialTheme.typography.bodyMedium,

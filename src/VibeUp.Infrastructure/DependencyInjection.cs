@@ -21,6 +21,7 @@ public static class DependencyInjection
         var jwtSection = configuration.GetSection(JwtOptions.SectionName);
         services.Configure<JwtOptions>(jwtSection);
         services.Configure<ChatModuleOptions>(configuration.GetSection(ChatModuleOptions.SectionName));
+        services.Configure<LiveKitOptions>(configuration.GetSection(LiveKitOptions.SectionName));
         services.Configure<PushNotificationOptions>(configuration.GetSection(PushNotificationOptions.SectionName));
         services.Configure<VerificationCodeSenderOptions>(configuration.GetSection(VerificationCodeSenderOptions.SectionName));
         var jwtOptions = jwtSection.Get<JwtOptions>() ?? new JwtOptions();
@@ -35,7 +36,9 @@ public static class DependencyInjection
         services.AddScoped<IVerificationCodeSender, VerificationCodeSender>();
         services.AddScoped<INotificationSender, NotificationSender>();
         services.AddScoped<IChatRealtimeNotifier, ChatRealtimeNotifier>();
+        services.AddScoped<ILiveKitTokenService, LiveKitTokenService>();
         services.AddScoped<IMotorRideLiveNotifier, MotorRideLiveNotifier>();
+        services.AddScoped<IFootActivityLiveNotifier, FootActivityLiveNotifier>();
 
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             .AddJwtBearer(options =>
@@ -47,7 +50,7 @@ public static class DependencyInjection
                         var accessToken = context.Request.Query["access_token"];
                         var path = context.HttpContext.Request.Path;
                         if (!string.IsNullOrWhiteSpace(accessToken) &&
-                            (path.StartsWithSegments("/hubs/chat") || path.StartsWithSegments("/hubs/motor-ride")))
+                            (path.StartsWithSegments("/hubs/chat") || path.StartsWithSegments("/hubs/motor-ride") || path.StartsWithSegments("/hubs/foot-activity")))
                         {
                             context.Token = accessToken;
                         }

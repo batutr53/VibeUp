@@ -34,6 +34,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.domain.model.StoryFeedGroup
+import com.example.presentation.components.AppSectionTitle
+import com.example.ui.theme.SocialOrange
+import com.example.ui.theme.SocialPink
+import com.example.ui.theme.SocialPurple
 import com.example.ui.theme.responsiveHorizontalPadding
 
 @Composable
@@ -50,14 +54,14 @@ fun GroupedStoryBar(
             Modifier.fillMaxWidth().padding(horizontal = horizontalPadding),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Hikayeler", fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+            AppSectionTitle(text = "Hikayeler", modifier = Modifier.weight(1f))
             Text("${groups.sumOf { it.storyCount }} aktif", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
         }
         Spacer(Modifier.height(10.dp))
         when {
             isLoading && groups.isEmpty() -> StoryBarSkeleton(horizontalPadding)
             groups.isEmpty() -> Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(8.dp),
                 color = MaterialTheme.colorScheme.surface,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = horizontalPadding)
             ) {
@@ -93,7 +97,7 @@ private fun StoryAddCard(onClick: () -> Unit) {
 @Composable
 private fun StoryGroupCard(group: StoryFeedGroup, onClick: () -> Unit) {
     val ringColors = if (group.hasUnviewedStory) {
-        listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary)
+        listOf(SocialOrange, SocialPink, SocialPurple)
     } else {
         listOf(MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
     }
@@ -141,7 +145,7 @@ fun StoryAvatarRing(
     contentDescription: String? = null
 ) {
     val ringColors = if (hasUnviewedStory) {
-        listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary)
+        listOf(SocialOrange, SocialPink, SocialPurple)
     } else if (hasActiveStory) {
         listOf(MaterialTheme.colorScheme.outline.copy(alpha = 0.55f), MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
     } else {

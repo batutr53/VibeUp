@@ -16,6 +16,12 @@ public sealed class CreatePostMediaRequest
     public string? ThumbnailUrl { get; set; }
 }
 
+public sealed class UpdatePostRequest
+{
+    public string Text { get; set; } = string.Empty;
+    public string Visibility { get; set; } = "Public";
+}
+
 public sealed class CreatePostCommentRequest
 {
     public string Text { get; set; } = string.Empty;

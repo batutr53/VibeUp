@@ -34,3 +34,17 @@ public sealed class AdminModerationActionRequest
 {
     public string? Reason { get; set; }
 }
+
+public sealed class UpdateNotificationPreferencesRequest
+{
+    public bool SocialEnabled { get; set; } = true;
+    public bool ChatEnabled { get; set; } = true;
+    public bool EventEnabled { get; set; } = true;
+    public bool ReservationEnabled { get; set; } = true;
+    public bool SystemEnabled { get; set; } = true;
+}
+
+public sealed class UpdateNotificationTypeMuteRequest
+{
+    public bool IsMuted { get; set; }
+}

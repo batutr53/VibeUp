@@ -49,10 +49,23 @@ public interface IChatRealtimeNotifier
     Task PublishMessageDeletedAsync(Guid chatRoomId, Guid messageId, DateTime deletedAt, CancellationToken cancellationToken = default);
     Task PublishChatReadAsync(Guid chatRoomId, Guid userId, Guid lastReadMessageId, CancellationToken cancellationToken = default);
     Task PublishPinnedMessageChangedAsync(Guid chatRoomId, ChatMessageResponse? message, CancellationToken cancellationToken = default);
+    Task PublishVoiceSessionChangedAsync(Guid chatRoomId, ChatVoiceStatusResponse status, CancellationToken cancellationToken = default);
+}
+
+public interface ILiveKitTokenService
+{
+    string GenerateToken(string identity, string name, string roomName, bool canPublish, TimeSpan? ttl = null);
+    string GetServerUrl();
 }
 
 public interface IMotorRideLiveNotifier
 {
     Task PublishLocationPingAsync(Guid eventId, MotorRideLiveParticipantResponse participant, CancellationToken cancellationToken = default);
+    Task PublishSessionStatusAsync(Guid eventId, string sessionStatus, CancellationToken cancellationToken = default);
+}
+
+public interface IFootActivityLiveNotifier
+{
+    Task PublishLocationPingAsync(Guid eventId, FootActivityLiveParticipantResponse participant, CancellationToken cancellationToken = default);
     Task PublishSessionStatusAsync(Guid eventId, string sessionStatus, CancellationToken cancellationToken = default);
 }

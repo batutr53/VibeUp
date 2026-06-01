@@ -140,7 +140,7 @@ fun GamificationScreen(
 @Composable
 private fun LevelSummaryCard(summary: GamificationSummary?, loading: Boolean) {
     Card(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -175,7 +175,7 @@ private fun BadgeCard(
 ) {
     Card(
         onClick = onSeen,
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (badge.isEarned) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.52f)
         ),
@@ -228,7 +228,7 @@ private fun BadgeCard(
 
 @Composable
 private fun EmptyBadgeState(loading: Boolean) {
-    Card(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+    Card(shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
         Text(
             text = if (loading) "Rozetler yükleniyor..." else "Bu kategoride rozet yok.",
             modifier = Modifier.padding(18.dp),

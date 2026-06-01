@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Warning
@@ -12,11 +13,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.StatusPalette
 
 enum class BadgeType {
     SUCCESS, WARNING, ERROR, INFO
@@ -29,23 +30,17 @@ fun InfoBadge(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null
 ) {
-    val bg = when (type) {
-        BadgeType.SUCCESS -> Color(0xFFE2F9EB)
-        BadgeType.WARNING -> Color(0xFFFFF2E2)
-        BadgeType.ERROR -> Color(0xFFFFECEB)
-        BadgeType.INFO -> Color(0xFFE5F1FF)
-    }
-
-    val tc = when (type) {
-        BadgeType.SUCCESS -> Color(0xFF1EA853)
-        BadgeType.WARNING -> Color(0xFFD47C03)
-        BadgeType.ERROR -> Color(0xFFE53935)
-        BadgeType.INFO -> Color(0xFF1976D2)
+    val dark = isSystemInDarkTheme()
+    val tone = when (type) {
+        BadgeType.SUCCESS -> if (dark) StatusPalette.successDark else StatusPalette.successLight
+        BadgeType.WARNING -> if (dark) StatusPalette.warningDark else StatusPalette.warningLight
+        BadgeType.ERROR -> if (dark) StatusPalette.errorDark else StatusPalette.errorLight
+        BadgeType.INFO -> if (dark) StatusPalette.infoDark else StatusPalette.infoLight
     }
 
     Surface(
-        color = bg,
-        contentColor = tc,
+        color = tone.background,
+        contentColor = tone.foreground,
         shape = RoundedCornerShape(100.dp),
         modifier = modifier
     ) {

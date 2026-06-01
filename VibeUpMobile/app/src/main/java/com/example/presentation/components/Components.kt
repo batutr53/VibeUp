@@ -6,6 +6,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
+import com.example.ui.theme.CategoryPalette
+import com.example.ui.theme.PremiumGoldDark
+import com.example.ui.theme.PremiumGoldLight
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,25 +38,25 @@ fun ErrorState(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .padding(24.dp),
+            .padding(16.dp),
         contentAlignment = Alignment.Center
     ) {
         Card(
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f)
             ),
-            shape = RoundedCornerShape(24.dp),
-            modifier = Modifier.fillMaxWidth().padding(16.dp)
+            shape = RoundedCornerShape(8.dp),
+            modifier = Modifier.fillMaxWidth().padding(8.dp)
         ) {
             Column(
-                modifier = Modifier.padding(24.dp),
+                modifier = Modifier.padding(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Icon(
                     imageVector = Icons.Default.Warning,
                     contentDescription = "Hata",
                     tint = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.size(48.dp)
+                    modifier = Modifier.size(36.dp)
                 )
                 Spacer(modifier = Modifier.height(16.dp))
                 Text(
@@ -68,13 +72,13 @@ fun ErrorState(
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f)
                 )
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(16.dp))
                 Button(
                     onClick = onRetry,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error
                     ),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(8.dp)
                 ) {
                     Text("Yeniden Dene", color = Color.White, fontWeight = FontWeight.SemiBold)
                 }
@@ -101,36 +105,14 @@ fun CategoryIcon(
 
 @Composable
 fun getCategoryColor(category: String): Color {
-    return when (category.lowercase().trim()) {
-        "futbol" -> Color(0xFFE8DEF8)       // Vibrant Light Lavender
-        "voleybol" -> Color(0xFFD3E4FF)     // Vibrant Soft Sky
-        "basketbol" -> Color(0xFFFFD7C2)    // Warm sand
-        "tenis" -> Color(0xFFC1F1D5)        // Vibrant Fresh Mint
-        "masa tenisi" -> Color(0xFFE8DEF8)  // Light Lavender
-        "sinema" -> Color(0xFFFFD8E4)       // Beautiful Lilac/Rose
-        "kahve" -> Color(0xFFD3E4FF)        // Light Blue as per markup
-        "date" -> Color(0xFFFFD8E4)         // Romantic Warm Pink
-        "yürüyüş" -> Color(0xFFC1F1D5)      // Mint Green
-        "motor sürüşü", "motor surusu" -> Color(0xFFFFE0B2)
-        else -> MaterialTheme.colorScheme.primaryContainer
-    }
+    val tone = if (isSystemInDarkTheme()) CategoryPalette.dark(category) else CategoryPalette.light(category)
+    return tone.chipBackground
 }
 
 @Composable
 fun getCategoryOnColor(category: String): Color {
-    return when (category.lowercase().trim()) {
-        "futbol" -> Color(0xFF21005D)
-        "voleybol" -> Color(0xFF001D35)
-        "basketbol" -> Color(0xFF442C00)
-        "tenis" -> Color(0xFF00210B)
-        "masa tenisi" -> Color(0xFF21005D)
-        "sinema" -> Color(0xFF410E0B)
-        "kahve" -> Color(0xFF001D35)
-        "date" -> Color(0xFF410E0B)
-        "yürüyüş" -> Color(0xFF00210B)
-        "motor sürüşü", "motor surusu" -> Color(0xFF4E2600)
-        else -> MaterialTheme.colorScheme.onPrimaryContainer
-    }
+    val tone = if (isSystemInDarkTheme()) CategoryPalette.dark(category) else CategoryPalette.light(category)
+    return tone.chipForeground
 }
 
 @Composable
@@ -138,9 +120,10 @@ fun RatingBadge(
     rating: Double,
     modifier: Modifier = Modifier
 ) {
+    val ratingColor = if (isSystemInDarkTheme()) PremiumGoldDark else PremiumGoldLight
     Surface(
-        color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.15f),
-        contentColor = MaterialTheme.colorScheme.tertiary,
+        color = ratingColor.copy(alpha = 0.15f),
+        contentColor = ratingColor,
         shape = RoundedCornerShape(8.dp),
         modifier = modifier
     ) {
@@ -152,7 +135,7 @@ fun RatingBadge(
                 imageVector = Icons.Default.Star,
                 contentDescription = null,
                 modifier = Modifier.size(14.dp),
-                tint = MaterialTheme.colorScheme.tertiary
+                tint = ratingColor
             )
             Spacer(modifier = Modifier.width(4.dp))
             Text(

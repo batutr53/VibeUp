@@ -37,6 +37,9 @@ import com.example.presentation.screens.social.GroupedStoryBar
 import com.example.presentation.viewmodel.AppViewModel
 import com.example.ui.theme.isCompactWidth
 import com.example.ui.theme.responsiveHorizontalPadding
+import com.example.ui.theme.spacing
+import com.example.ui.theme.vibeUpBrandGradient
+import com.example.ui.theme.vibeUpPremiumGradient
 import java.util.Calendar
 import kotlinx.coroutines.launch
 
@@ -75,7 +78,7 @@ fun HomeScreen(
     val compact = isCompactWidth()
     val horizontalPadding = responsiveHorizontalPadding()
 
-    val userName = currentUser?.fullName?.split(" ")?.firstOrNull() ?: "Batuhan"
+    val userName = currentUser?.fullName?.split(" ")?.firstOrNull()?.takeIf { it.isNotBlank() } ?: "sporcu"
     val nearbyEvents = remember(events) {
         events.sortedWith(
             compareBy<Event> { it.distanceKm ?: Double.MAX_VALUE }
@@ -90,9 +93,9 @@ fun HomeScreen(
     }
     val greetingTime = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
         in 6..11 -> "Günaydın"
-        in 12..17 -> "Tünaydın"
-        in 18..22 -> "İyi Akşamlar"
-        else -> "İyi Geceler"
+        in 12..17 -> "İyi günler"
+        in 18..22 -> "İyi akşamlar"
+        else -> "İyi geceler"
     }
 
     val categories = remember(apiCategories) {
@@ -104,7 +107,7 @@ fun HomeScreen(
                 EventCategory("", "Voleybol", "voleybol", "Sport", "sports_volleyball"),
                 EventCategory("", "Basketbol", "basketbol", "Sport", "sports_basketball"),
                 EventCategory("", "Tenis", "tenis", "Sport", "sports_tennis"),
-                EventCategory("", "Masa Tenisi", "masa-tenisi", "Sport", "sports_kabaddi"),
+                EventCategory("", "Masa Tenisi", "masa-tenisi", "Sport", "table_restaurant"),
                 EventCategory("", "Sinema", "sinema", "Entertainment", "movie"),
                 EventCategory("", "Kahve", "kahve", "Social", "local_cafe"),
                 EventCategory("", "Date", "date", "Dating", "favorite"),
@@ -139,14 +142,7 @@ fun HomeScreen(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-                            Color.Transparent
-                        )
-                    )
-                )
+                .background(vibeUpBrandGradient())
                 .statusBarsPadding()
                 .padding(horizontal = horizontalPadding, vertical = if (compact) 14.dp else 20.dp)
         ) {
@@ -156,32 +152,20 @@ fun HomeScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "Merhaba $userName 👋",
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onBackground
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
+                    AppSectionTitle(text = "$greetingTime, $userName")
+                    if (isRefreshing) {
+                        Spacer(modifier = Modifier.height(MaterialTheme.spacing.xs))
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth(0.35f)
+                                .height(2.dp),
+                            color = MaterialTheme.colorScheme.onBackground,
+                            trackColor = MaterialTheme.colorScheme.outlineVariant
                         )
-                        if (isRefreshing) {
-                            Spacer(modifier = Modifier.width(8.dp))
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
                     }
-                    Text(
-                        text = "Bugün yeni insanlar ve etkinlikler keşfet!",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                    AppCaptionText(
+                        text = "Bugün yeni insanlar ve etkinlikler keşfet",
+                        modifier = Modifier.padding(top = MaterialTheme.spacing.xs)
                     )
                 }
                 
@@ -222,30 +206,19 @@ fun HomeScreen(
                 PremiumHomeBanner(onClick = onOpenPremium)
                 Spacer(modifier = Modifier.height(18.dp))
 
-                Text(
-                    text = "Bugün ne yapmak istersiniz?",
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = (-0.5).sp
-                    ),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Spacer(modifier = Modifier.height(12.dp))
+                AppSectionTitle(text = "Bugün ne yapmak istersin?")
+                Spacer(modifier = Modifier.height(MaterialTheme.spacing.md))
                 
-                Box(modifier = Modifier.clickable { onSearchClick() }) {
-                    com.example.presentation.components.AppSearchBar(
-                        query = "",
-                        onQueryChange = {},
-                        placeholder = "Etkinlik, saha veya takım ara...",
-                        onClearClick = {},
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSearchClick() },
-                        onSearchAction = { onSearchClick() }
-                    )
-                }
+                AppSearchBar(
+                    query = "",
+                    onQueryChange = {},
+                    placeholder = "Etkinlik, saha veya takım ara...",
+                    onClearClick = null,
+                    modifier = Modifier.fillMaxWidth(),
+                    onSearchAction = { onSearchClick() },
+                    readOnly = true,
+                    onClick = onSearchClick
+                )
             }
 
             Spacer(modifier = Modifier.height(24.dp))
@@ -304,7 +277,7 @@ fun HomeScreen(
                             Box(
                                 modifier = Modifier
                                     .size(if (compact) 52.dp else 60.dp)
-                                    .background(bgColor, RoundedCornerShape(18.dp))
+                                    .background(bgColor, RoundedCornerShape(8.dp))
                                     .padding(if (compact) 12.dp else 14.dp),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -430,7 +403,7 @@ fun HomeScreen(
 
             FilledTonalButton(
                 onClick = onCreateEventClick,
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = horizontalPadding)
@@ -449,27 +422,37 @@ fun HomeScreen(
 
 @Composable
 private fun PremiumHomeBanner(onClick: () -> Unit) {
-    ElevatedCard(
+    OutlinedCard(
         onClick = onClick,
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
-        modifier = Modifier.fillMaxWidth()
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.28f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(vibeUpPremiumGradient())
     ) {
         Row(
             modifier = Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Default.Star, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
+            Icon(
+                Icons.Default.Star,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.tertiary
+            )
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text("Premium planlar", fontWeight = FontWeight.ExtraBold)
-                Text(
-                    "Daha fazla katılımcı, boost ve organizatör araçları",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.78f)
+                AppCardTitle(text = "Premium planlar", color = MaterialTheme.colorScheme.onTertiaryContainer)
+                AppCaptionText(
+                    text = "Daha fazla katılımcı, boost ve organizatör araçları",
+                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f)
                 )
             }
-            Icon(Icons.Default.ChevronRight, contentDescription = null)
+            Icon(
+                Icons.Default.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+            )
         }
     }
 }
@@ -477,30 +460,37 @@ private fun PremiumHomeBanner(onClick: () -> Unit) {
 @Composable
 private fun ProfileCompletionBanner(user: User, onClick: () -> Unit) {
     val progress = (user.profileCompletionPercent.coerceIn(0, 100)) / 100f
-    ElevatedCard(
+    OutlinedCard(
         onClick = onClick,
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.AccountCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Icon(
+                    Icons.Default.AccountCircle,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Profilini tamamla", fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    Text(
-                        "Daha iyi etkinlik ve arkadaş önerileri için birkaç bilgi eksik.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
-                    )
+                    AppCardTitle(text = "Profilini tamamla")
+                    AppCaptionText(text = "Daha iyi etkinlik ve arkadaş önerileri için birkaç bilgi eksik.")
                 }
-                Text("${user.profileCompletionPercent.coerceIn(0, 100)}%", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                Text(
+                    "${user.profileCompletionPercent.coerceIn(0, 100)}%",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
             }
             Spacer(Modifier.height(12.dp))
             LinearProgressIndicator(
                 progress = { progress },
-                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(100.dp))
+                modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(100.dp)),
+                color = MaterialTheme.colorScheme.onBackground,
+                trackColor = MaterialTheme.colorScheme.outlineVariant
             )
         }
     }
@@ -510,7 +500,7 @@ private fun ProfileCompletionBanner(user: User, onClick: () -> Unit) {
 private fun HomeClubCard(club: Club, onClick: () -> Unit) {
     val compact = isCompactWidth()
     Card(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         modifier = Modifier
             .width(if (compact) 176.dp else 210.dp)
@@ -529,7 +519,7 @@ private fun HomeClubCard(club: Club, onClick: () -> Unit) {
                 )
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(club.name, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    AppCardTitle(text = club.name, maxLines = 1)
                     Text("${club.followerCount} takipçi", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 }
             }

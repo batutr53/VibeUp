@@ -84,7 +84,7 @@ public sealed class PremiumNotificationService : ServiceBase, IPremiumNotificati
             .AnyAsync(x => x.UserId == userId && x.Type == type && x.Title == title && x.CreatedAt >= _dateTimeProvider.UtcNow.AddHours(-6), cancellationToken);
         if (alreadySent) return;
 
-        await _notifications.AddAsync(new Notification { UserId = userId, Title = title, Body = body, Type = type }, cancellationToken);
+        await _notifications.AddAsync(new Notification { UserId = userId, Title = title, Body = body, Type = type, DataJson = NotificationData.Serialize(data) }, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         await _notificationSender.SendAsync(userId, title, body, type, data, cancellationToken);
     }

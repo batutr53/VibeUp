@@ -50,4 +50,11 @@ public sealed class ChatRealtimeNotifier : IChatRealtimeNotifier
             ChatRoomId = chatRoomId,
             PinnedMessage = message
         }, cancellationToken);
+
+    public Task PublishVoiceSessionChangedAsync(Guid chatRoomId, ChatVoiceStatusResponse status, CancellationToken cancellationToken = default)
+        => _hubContext.Clients.Group(chatRoomId.ToString()).SendAsync("VoiceSessionChanged", new VoiceSessionChangedSignalRPayload
+        {
+            ChatRoomId = chatRoomId,
+            Status = status
+        }, cancellationToken);
 }

@@ -83,7 +83,7 @@ fun VenueDetailScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(20.dp),
+                        .padding(16.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -117,7 +117,7 @@ fun VenueDetailScreen(
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary
                         ),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
                             .width(180.dp)
                             .height(52.dp)
@@ -145,7 +145,7 @@ fun VenueDetailScreen(
                     .height(200.dp)
             )
 
-            Column(modifier = Modifier.padding(24.dp)) {
+            Column(modifier = Modifier.padding(16.dp)) {
                 // 2. Title Name & Rating info
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -192,7 +192,7 @@ fun VenueDetailScreen(
                 Spacer(modifier = Modifier.height(10.dp))
                 
                 Card(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(8.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -209,7 +209,7 @@ fun VenueDetailScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(110.dp)
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(RoundedCornerShape(8.dp))
                                 .background(MaterialTheme.colorScheme.background),
                             contentAlignment = Alignment.Center
                         ) {
@@ -242,7 +242,7 @@ fun VenueDetailScreen(
                                 containerColor = if (isSel) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surface
                             ),
                             border = BorderStroke(1.dp, if (isSel) MaterialTheme.colorScheme.primary else Color.Transparent),
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(8.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .clickable { selectedDate = dayName }
@@ -300,7 +300,7 @@ fun VenueDetailScreen(
 
                                 Card(
                                     colors = CardDefaults.cardColors(containerColor = containerColor),
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = RoundedCornerShape(8.dp),
                                     border = BorderStroke(1.dp, borderCol),
                                     modifier = Modifier
                                         .weight(1f)

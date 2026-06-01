@@ -36,6 +36,7 @@ public sealed class CreateEventRequest
     public string Level { get; set; } = string.Empty;
     public CreateEventSportDetailsRequest? SportDetails { get; set; }
     public CreateMotorRideDetailRequest? MotorRideDetails { get; set; }
+    public CreateFootActivityDetailRequest? FootActivityDetails { get; set; }
 }
 
 public sealed class CreateEventSportDetailsRequest

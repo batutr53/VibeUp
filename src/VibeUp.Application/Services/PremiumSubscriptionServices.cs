@@ -75,7 +75,7 @@ public sealed class PlanService : ServiceBase, IPlanService
     {
         PremiumPlanCodes.OrganizerPro => new[] { "100 etkinlik/ay", "QR check-in", "Gelismis istatistikler", "250 katilimci" },
         PremiumPlanCodes.ClubPro => new[] { "1000 uye", "Admin rolleri", "Kulup analitigi", "Dogrulanmis rozet" },
-        PremiumPlanCodes.Plus => new[] { "Profil ziyaretleri", "Premium tema", "Rozet vitrini", "AI onerileri" },
+        PremiumPlanCodes.Plus => new[] { "Kulup olusturma", "Harita ve rota", "QR check-in", "AI asistan", "1000 kulup uyesi" },
         _ => Array.Empty<string>()
     };
 }

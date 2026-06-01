@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { ApiError, api, getStoredSession } from "./api";
-import type { AdminPage, AdminCategory, AdminAuditLog, AdminMotorRideStats, AdminPostComment, Club, Complaint, EventItem, LoadState, MotorRideGeofenceEvent, MotorRideLiveStatus, MotorRideLocationPing, MotorRideParticipantProfile, PagedResponse, Post, PostComment, PostLikeUser, PremiumPurchase, PremiumSubscription, Reservation, Review, User, VenueItem } from "./types";
+import type { AdminPage, AdminCategory, AdminAuditLog, AdminMotorRideStats, AdminFootActivityStats, FootActivityLiveStatus, FootActivityParticipantProfile, FootActivityLocationPing, FootActivityGeofenceEvent, AdminPostComment, Club, Complaint, EventItem, LoadState, MotorRideGeofenceEvent, MotorRideLiveStatus, MotorRideLocationPing, MotorRideParticipantProfile, PagedResponse, Post, PostComment, PostLikeUser, PremiumPurchase, PremiumSubscription, Reservation, Review, User, VenueItem } from "./types";
 import { CategoryIcon } from "./CategoryIcon";
 import { categoryIconLabel, groupCategoryIcons } from "./categoryIcons";
 
@@ -40,6 +40,7 @@ const navItems: Array<{ key: AdminPage; label: string; description: string; icon
   { key: "venues", label: "Mekanlar", description: "Onay süreci", icon: "storefront" },
   { key: "events", label: "Etkinlikler", description: "Etkinlik takibi", icon: "event" },
   { key: "motorRides", label: "Motor Sürüşleri", description: "Canlı takip ve yönetim", icon: "two_wheeler" },
+  { key: "footActivities", label: "Yürüyüş/Koşu", description: "Canlı takip ve yönetim", icon: "directions_run" },
   { key: "reservations", label: "Rezervasyonlar", description: "Ödeme ve durumlar", icon: "calendar_month" },
   { key: "social", label: "Sosyal İçerik", description: "Post ve moderasyon", icon: "forum" },
   { key: "complaints", label: "Şikayetler", description: "Rapor inceleme", icon: "flag" },
@@ -52,7 +53,7 @@ const navItems: Array<{ key: AdminPage; label: string; description: string; icon
 
 const navGroups: Array<{ title: string; keys: AdminPage[] }> = [
   { title: "Genel", keys: ["dashboard"] },
-  { title: "Operasyon", keys: ["users", "venues", "events", "motorRides", "reservations"] },
+  { title: "Operasyon", keys: ["users", "venues", "events", "motorRides", "footActivities", "reservations"] },
   { title: "Moderasyon", keys: ["social", "complaints", "audit", "clubs", "reviews"] },
   { title: "Yönetim", keys: ["catalog", "premium"] }
 ];
@@ -382,6 +383,7 @@ function App() {
           {activePage === "venues" ? <VenuesPage /> : null}
           {activePage === "events" ? <EventsPage /> : null}
           {activePage === "motorRides" ? <MotorRidesPage /> : null}
+          {activePage === "footActivities" ? <FootActivitiesPage /> : null}
           {activePage === "reservations" ? <ReservationsPage /> : null}
           {activePage === "social" ? <SocialModerationPage /> : null}
           {activePage === "complaints" ? <ComplaintsPage /> : null}
@@ -407,14 +409,15 @@ function Dashboard({ onNavigate }: { onNavigate: (page: AdminPage) => void }) {
     reservations: 0,
     posts: 0,
     clubs: 0,
-    activeMotorRides: 0
+    activeMotorRides: 0,
+    activeFootActivities: 0
   });
 
   const load = useCallback(async () => {
     setState("loading");
     setError("");
     try {
-      const [users, events, venues, pendingVenues, reservations, posts, clubs, motorStats] = await Promise.all([
+      const [users, events, venues, pendingVenues, reservations, posts, clubs, motorStats, footStats] = await Promise.all([
         api.users(1, 1),
         api.events(1, 1),
         api.venues(1, 1),
@@ -422,7 +425,8 @@ function Dashboard({ onNavigate }: { onNavigate: (page: AdminPage) => void }) {
         api.reservations(1, 1),
         api.socialFeed(1, 1),
         api.clubs(1, 1),
-        api.motorRideStats()
+        api.motorRideStats(),
+        api.footActivityStats()
       ]);
 
       setStats({
@@ -433,7 +437,8 @@ function Dashboard({ onNavigate }: { onNavigate: (page: AdminPage) => void }) {
         reservations: reservations.totalCount,
         posts: posts.totalCount,
         clubs: clubs.totalCount,
-        activeMotorRides: motorStats.activeRides
+        activeMotorRides: motorStats.activeRides,
+        activeFootActivities: footStats.activeSessions
       });
       setState("success");
     } catch (err) {
@@ -454,6 +459,7 @@ function Dashboard({ onNavigate }: { onNavigate: (page: AdminPage) => void }) {
     { label: "Kullanıcı", value: stats.users, page: "users" as AdminPage, icon: "group", tone: "blue" },
     { label: "Etkinlik", value: stats.events, page: "events" as AdminPage, icon: "event", tone: "violet" },
     { label: "Aktif motor sürüşü", value: stats.activeMotorRides, page: "motorRides" as AdminPage, icon: "two_wheeler", tone: "amber" },
+    { label: "Aktif yürüyüş/koşu", value: stats.activeFootActivities, page: "footActivities" as AdminPage, icon: "directions_run", tone: "green" },
     { label: "Mekan", value: stats.venues, page: "venues" as AdminPage, icon: "storefront", tone: "cyan" },
     { label: "Onay bekleyen", value: stats.pendingVenues, page: "venues" as AdminPage, icon: "pending_actions", tone: "amber" },
     { label: "Rezervasyon", value: stats.reservations, page: "reservations" as AdminPage, icon: "calendar_month", tone: "green" },
@@ -512,6 +518,10 @@ function Dashboard({ onNavigate }: { onNavigate: (page: AdminPage) => void }) {
           <button type="button" className="quick-action" onClick={() => onNavigate("motorRides")}>
             <NavIcon name="two_wheeler" />
             Motor sürüşleri
+          </button>
+          <button type="button" className="quick-action" onClick={() => onNavigate("footActivities")}>
+            <NavIcon name="directions_run" />
+            Yürüyüş/Koşu
           </button>
           <button type="button" className="quick-action" onClick={() => onNavigate("catalog")}>
             <NavIcon name="category" />
@@ -1337,6 +1347,237 @@ function MotorRidesPage() {
                   <p className="muted">Konum geçmişi: {locationPings.length} ping (haritada son 100 nokta)</p>
                 </>
               ) : null}
+            </aside>
+          ) : null}
+        </div>
+      ) : null}
+    </Panel>
+  );
+}
+
+const footActivityFilters = [
+  { key: "", label: "Tümü" },
+  { key: "Active", label: "Aktif" },
+  { key: "Scheduled", label: "Planlandı" },
+  { key: "Completed", label: "Tamamlandı" },
+  { key: "Cancelled", label: "İptal" }
+] as const;
+
+function buildFootMapEmbedUrl(live: FootActivityLiveStatus, pings: FootActivityLocationPing[] = []): string | null {
+  const points: Array<[number, number]> = [
+    [Number(live.detail.startLongitude), Number(live.detail.startLatitude)],
+    [Number(live.detail.endLongitude), Number(live.detail.endLatitude)]
+  ];
+
+  for (const stop of live.detail.restStops ?? []) {
+    points.push([Number(stop.longitude), Number(stop.latitude)]);
+  }
+
+  for (const participant of live.participants) {
+    if (participant.latitude != null && participant.longitude != null) {
+      points.push([Number(participant.longitude), Number(participant.latitude)]);
+    }
+  }
+
+  for (const ping of pings.slice(0, 100)) {
+    points.push([Number(ping.longitude), Number(ping.latitude)]);
+  }
+
+  if (points.length === 0) {
+    return null;
+  }
+
+  const lngs = points.map((point) => point[0]);
+  const lats = points.map((point) => point[1]);
+  const pad = 0.03;
+  const bbox = [
+    Math.min(...lngs) - pad,
+    Math.min(...lats) - pad,
+    Math.max(...lngs) + pad,
+    Math.max(...lats) + pad
+  ].join("%2C");
+
+  return `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik`;
+}
+
+function footSessionLabel(status: string): string {
+  return motorSessionLabel(status);
+}
+
+function FootActivitiesPage() {
+  const [sessionFilter, setSessionFilter] = useState("");
+  const [stats, setStats] = useState<AdminFootActivityStats | null>(null);
+  const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
+  const [liveStatus, setLiveStatus] = useState<FootActivityLiveStatus | null>(null);
+  const [participants, setParticipants] = useState<FootActivityParticipantProfile[]>([]);
+  const [locationPings, setLocationPings] = useState<FootActivityLocationPing[]>([]);
+  const [geofenceEvents, setGeofenceEvents] = useState<FootActivityGeofenceEvent[]>([]);
+  const [detailState, setDetailState] = useState<LoadState>("idle");
+  const [detailError, setDetailError] = useState("");
+  const [actionMessage, setActionMessage] = useState("");
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+
+  const loader = useCallback(
+    (page: number) => api.footActivities(page, pageSize, sessionFilter || undefined),
+    [sessionFilter]
+  );
+  const { page, setPage, state, error, data, reload } = usePagedData(loader, [sessionFilter]);
+
+  const loadStats = useCallback(async () => {
+    try {
+      setStats(await api.footActivityStats());
+    } catch {
+      setStats(null);
+    }
+  }, []);
+
+  const loadDetail = useCallback(async (eventId: string) => {
+    setDetailState("loading");
+    setDetailError("");
+    try {
+      const [live, profiles, pings, geofences] = await Promise.all([
+        api.footActivityLive(eventId),
+        api.footActivityParticipants(eventId),
+        api.footActivityLocationPings(eventId),
+        api.footActivityGeofenceEvents(eventId)
+      ]);
+      setLiveStatus(live);
+      setParticipants(profiles);
+      setLocationPings(pings);
+      setGeofenceEvents(geofences);
+      setDetailState("success");
+    } catch (err) {
+      setDetailError(getErrorMessage(err));
+      setLiveStatus(null);
+      setParticipants([]);
+      setLocationPings([]);
+      setGeofenceEvents([]);
+      setDetailState("error");
+    }
+  }, []);
+
+  useEffect(() => { void loadStats(); }, [loadStats]);
+  useEffect(() => { setPage(1); }, [sessionFilter, setPage]);
+  useEffect(() => {
+    if (!selectedEventId) {
+      setLiveStatus(null);
+      setParticipants([]);
+      setDetailState("idle");
+      return;
+    }
+    void loadDetail(selectedEventId);
+  }, [selectedEventId, loadDetail]);
+
+  async function completeSession(eventId: string, force: boolean) {
+    if (!window.confirm(force ? "Etkinlik zorla tamamlansın mı?" : "Etkinlik tamamlansın mı?")) return;
+    setBusyAction(`${eventId}-complete`);
+    try {
+      await api.completeFootActivity(eventId, force);
+      setActionMessage("Etkinlik tamamlandı.");
+      reload();
+      void loadStats();
+      if (selectedEventId === eventId) void loadDetail(eventId);
+    } catch (err) {
+      setActionMessage(getErrorMessage(err));
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function cancelSession(eventId: string) {
+    if (!window.confirm("Etkinlik iptal edilsin mi?")) return;
+    setBusyAction(`${eventId}-cancel`);
+    try {
+      await api.cancelFootActivity(eventId);
+      setActionMessage("Etkinlik iptal edildi.");
+      reload();
+      void loadStats();
+      if (selectedEventId === eventId) void loadDetail(eventId);
+    } catch (err) {
+      setActionMessage(getErrorMessage(err));
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  const mapUrl = liveStatus ? buildFootMapEmbedUrl(liveStatus, locationPings) : null;
+  const selectedEvent = data?.items.find((item) => item.id === selectedEventId) ?? null;
+  const footDetail = selectedEvent?.footActivityDetails ?? liveStatus?.detail;
+
+  return (
+    <Panel title="Yürüyüş/Koşu" subtitle="Aktif oturumları izleyin ve yönetin.">
+      {stats ? (
+        <div className="motor-ride-stats-row">
+          <div className="mini-stat"><span>Toplam</span><strong>{stats.totalFootEvents}</strong></div>
+          <div className="mini-stat"><span>Aktif</span><strong>{stats.activeSessions}</strong></div>
+          <div className="mini-stat"><span>Yürüyüş</span><strong>{stats.walkEvents}</strong></div>
+          <div className="mini-stat"><span>Koşu</span><strong>{stats.runEvents}</strong></div>
+        </div>
+      ) : null}
+      <div className="toolbar">
+        <div className="filter-tabs">
+          {footActivityFilters.map((filter) => (
+            <button key={filter.key || "all"} type="button" className={sessionFilter === filter.key ? "filter-tab active" : "filter-tab"} onClick={() => setSessionFilter(filter.key)}>
+              {filter.label}
+            </button>
+          ))}
+        </div>
+        <button type="button" className="secondary-button" onClick={() => { reload(); void loadStats(); }}>Yenile</button>
+      </div>
+      {actionMessage ? <p className="inline-message">{actionMessage}</p> : null}
+      {state === "error" ? <ErrorBanner message={error} onRetry={reload} /> : null}
+      {state === "loading" ? <div className="table-skeleton">Yükleniyor...</div> : null}
+      {state === "success" && data ? (
+        <div className="motor-rides-layout">
+          <div className="table-wrap">
+            <table>
+              <thead><tr><th>Etkinlik</th><th>Mod</th><th>Oturum</th><th>İşlem</th></tr></thead>
+              <tbody>
+                {data.items.map((event) => {
+                  const foot = event.footActivityDetails;
+                  const isSelected = selectedEventId === event.id;
+                  return (
+                    <tr key={event.id} className={isSelected ? "row-selected" : undefined}>
+                      <td><strong>{event.title}</strong><small>{event.organizerName}</small></td>
+                      <td>{foot?.mode ?? "-"}</td>
+                      <td>{foot ? <StatusPill value={footSessionLabel(foot.sessionStatus)} /> : "-"}</td>
+                      <td><button type="button" className="link-button" onClick={() => setSelectedEventId(isSelected ? null : event.id)}>{isSelected ? "Kapat" : "Detay"}</button></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            <Pagination page={page} totalPages={data.totalPages} totalCount={data.totalCount} onPageChange={setPage} />
+          </div>
+          {selectedEventId && selectedEvent ? (
+            <aside className="motor-ride-detail-panel">
+              <h3>{selectedEvent.title}</h3>
+              {detailState === "success" && liveStatus ? (
+                <>
+                  <StatusPill value={footSessionLabel(liveStatus.sessionStatus)} />
+                  <div className="motor-ride-admin-actions">
+                    <button type="button" className="secondary-button" onClick={() => void completeSession(selectedEventId, false)}>Tamamla</button>
+                    <button type="button" className="secondary-button" onClick={() => void completeSession(selectedEventId, true)}>Zorla</button>
+                    <button type="button" className="danger-button" onClick={() => void cancelSession(selectedEventId)}>İptal</button>
+                  </div>
+                  {mapUrl ? <iframe title="Harita" className="motor-ride-map" src={mapUrl} loading="lazy" /> : null}
+                  <p>{liveStatus.approvedParticipantCount} katılımcı, {liveStatus.completedCount} bitirdi</p>
+                  <div className="table-wrap compact">
+                    <table>
+                      <thead><tr><th>Katılımcı</th><th>Fitness</th><th>Tempo</th></tr></thead>
+                      <tbody>
+                        {participants.map((profile) => (
+                          <tr key={profile.id}>
+                            <td>{profile.fullName}</td>
+                            <td>{profile.fitnessLevel}</td>
+                            <td>{profile.preferredPace}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              ) : detailState === "loading" ? <div className="table-skeleton">Detay yükleniyor...</div> : null}
             </aside>
           ) : null}
         </div>
@@ -2406,7 +2647,7 @@ function ReviewsPage() {
               <article className="detail-item review-card" key={comment.id}>
                 <div className="card-title-row">
                   <strong>{comment.fullName}</strong>
-                  <StatusPill value="Post yorumu" />
+                  <StatusPill value={comment.parentCommentId ? "Yorum yanıtı" : "Post yorumu"} />
                 </div>
                 <p>{comment.text}</p>
                 <small>

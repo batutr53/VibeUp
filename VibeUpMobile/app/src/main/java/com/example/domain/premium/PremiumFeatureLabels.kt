@@ -25,6 +25,7 @@ object PremiumFeatureLabels {
         "event.post_event_report" to "Etkinlik sonrası rapor",
         "event.boost" to "Etkinlik öne çıkarma",
         "event.public_share_page" to "Herkese açık paylaşım sayfası",
+        "event.map_route" to "Harita ve rota etkinliği",
         "club.create" to "Kulüp oluşturma",
         "club.max_members" to "Maksimum üye sayısı",
         "club.roles" to "Kulüp rolleri",

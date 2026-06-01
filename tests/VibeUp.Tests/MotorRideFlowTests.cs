@@ -73,6 +73,32 @@ public sealed class MotorRideFlowTests
     }
 
     [Fact]
+    public async Task JoinProfile_CreatesMissingOrganizerParticipantForExistingEvent()
+    {
+        var utcNow = new DateTime(2026, 6, 1, 12, 0, 0, DateTimeKind.Utc);
+        var organizerId = Guid.NewGuid();
+        var currentUser = new MutableTestCurrentUserService(organizerId, nameof(UserRole.User));
+        var dbContext = TestInfrastructure.CreateDbContext(currentUser, utcNow);
+
+        var organizer = TestInfrastructure.SeedUser(dbContext, nameof(UserRole.User));
+        organizer.Id = organizerId;
+        var category = TestInfrastructure.SeedCategory(dbContext);
+        var evt = TestInfrastructure.SeedEvent(dbContext, organizer, category);
+        await dbContext.SaveChangesAsync();
+
+        var service = TestInfrastructure.CreateMotorRideService(dbContext, currentUser, utcNow);
+        await service.CreateDetailAsync(evt.Id, TestInfrastructure.SampleMotorRideDetailRequest());
+
+        var profile = await service.JoinWithProfileAsync(evt.Id, TestInfrastructure.SampleJoinMotorRideRequest());
+
+        Assert.Equal(organizerId, profile.UserId);
+        Assert.Contains(dbContext.EventParticipants, x =>
+            x.EventId == evt.Id &&
+            x.UserId == organizerId &&
+            x.Status == EventParticipantStatus.Approved);
+    }
+
+    [Fact]
     public async Task StartRide_RequiresMinimumApprovedRiders()
     {
         var utcNow = new DateTime(2026, 6, 1, 12, 0, 0, DateTimeKind.Utc);

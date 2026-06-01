@@ -1,4 +1,5 @@
 using VibeUp.Application.Abstractions;
+using VibeUp.Domain.Common;
 using VibeUp.Domain.Entities;
 using Google.Apis.Auth.OAuth2;
 using Microsoft.EntityFrameworkCore;
@@ -26,29 +27,34 @@ public sealed class LocalPlaceholderFileStorageService : IFileStorageService
 
     public async Task<string?> SaveAsync(Stream stream, string fileName, string folder = "general", string? contentType = null, CancellationToken cancellationToken = default)
     {
-        var uploadsRoot = Path.Combine(_environment.ContentRootPath, "uploads", folder);
+        var safeFolder = string.Join('/', folder
+            .Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries)
+            .Where(x => x != "." && x != ".." && x.All(ch => char.IsLetterOrDigit(ch) || ch is '-' or '_')));
+        if (string.IsNullOrWhiteSpace(safeFolder))
+        {
+            throw new InvalidOperationException("Upload folder is invalid.");
+        }
+
+        var uploadsRoot = Path.Combine(_environment.ContentRootPath, "uploads", safeFolder);
         Directory.CreateDirectory(uploadsRoot);
 
-        var safeExtension = Path.GetExtension(fileName);
-        if (string.IsNullOrWhiteSpace(safeExtension))
+        var safeExtension = contentType?.ToLowerInvariant() switch
         {
-            safeExtension = contentType?.ToLowerInvariant() switch
-            {
-                "image/jpeg" => ".jpg",
-                "image/jpg" => ".jpg",
-                "image/png" => ".png",
-                "image/webp" => ".webp",
-                "image/gif" => ".gif",
-                "application/pdf" => ".pdf",
-                _ => string.Empty
-            };
-        }
+            "image/jpeg" => ".jpg",
+            "image/png" => ".png",
+            "image/webp" => ".webp",
+            "image/gif" => ".gif",
+            "video/mp4" => ".mp4",
+            "video/webm" => ".webm",
+            "application/pdf" => ".pdf",
+            _ => throw new InvalidOperationException("Upload content type is invalid.")
+        };
         var finalName = $"{Guid.NewGuid():N}{safeExtension}";
         var fullPath = Path.Combine(uploadsRoot, finalName);
 
         await using var fileStream = File.Create(fullPath);
         await stream.CopyToAsync(fileStream, cancellationToken);
-        return $"/uploads/{folder}/{finalName}";
+        return $"/uploads/{safeFolder}/{finalName}";
     }
 }
 
@@ -108,6 +114,8 @@ public sealed class NotificationSender : INotificationSender
 {
     private static readonly string[] FirebaseScopes = ["https://www.googleapis.com/auth/firebase.messaging"];
     private readonly IRepository<DeviceToken> _deviceTokens;
+      private readonly IRepository<NotificationPreference> _notificationPreferences;
+      private readonly IRepository<NotificationTypeMute> _notificationTypeMutes;
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly PushNotificationOptions _options;
     private readonly IWebHostEnvironment _environment;
@@ -117,13 +125,17 @@ public sealed class NotificationSender : INotificationSender
     private readonly SemaphoreSlim _credentialLock = new(1, 1);
 
     public NotificationSender(
-        IRepository<DeviceToken> deviceTokens,
+          IRepository<DeviceToken> deviceTokens,
+          IRepository<NotificationPreference> notificationPreferences,
+          IRepository<NotificationTypeMute> notificationTypeMutes,
         IHttpClientFactory httpClientFactory,
         IOptions<PushNotificationOptions> options,
         IWebHostEnvironment environment,
         ILogger<NotificationSender> logger)
     {
         _deviceTokens = deviceTokens;
+          _notificationPreferences = notificationPreferences;
+          _notificationTypeMutes = notificationTypeMutes;
         _httpClientFactory = httpClientFactory;
         _options = options.Value;
         _environment = environment;
@@ -142,6 +154,17 @@ public sealed class NotificationSender : INotificationSender
         {
             return;
         }
+
+        var preference = await _notificationPreferences.Query().AsNoTracking()
+            .FirstOrDefaultAsync(x => x.UserId == userId, cancellationToken);
+          if (!NotificationCategories.IsEnabled(preference, type))
+          {
+              return;
+          }
+          if (await _notificationTypeMutes.Query().AsNoTracking().AnyAsync(x => x.UserId == userId && x.Type == type, cancellationToken))
+          {
+              return;
+          }
 
         var tokens = await _deviceTokens.Query()
             .Where(x => x.UserId == userId && x.IsActive && !string.IsNullOrWhiteSpace(x.Token))
@@ -339,18 +362,6 @@ public sealed class NotificationSender : INotificationSender
             if (TryAddResolvedCandidate(candidate, seen, out var resolved))
             {
                 yield return resolved;
-            }
-        }
-
-        var secretsDirectory = Path.Combine(_environment.ContentRootPath, "secrets");
-        if (Directory.Exists(secretsDirectory))
-        {
-            foreach (var file in Directory.EnumerateFiles(secretsDirectory, "*.json"))
-            {
-                if (seen.Add(file))
-                {
-                    yield return file;
-                }
             }
         }
 

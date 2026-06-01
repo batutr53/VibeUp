@@ -54,7 +54,7 @@ fun PremiumPlansScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var actionMessage by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) {
+    fun refreshSummary() {
         isLoading = true
         viewModel.loadPremiumSummary { result ->
             result.fold(
@@ -63,6 +63,10 @@ fun PremiumPlansScreen(
             )
             isLoading = false
         }
+    }
+
+    LaunchedEffect(Unit) {
+        refreshSummary()
     }
 
     Scaffold(
@@ -135,7 +139,10 @@ fun PremiumPlansScreen(
                         PlanCard(plan = plan, onMockUpgrade = {
                             viewModel.mockSubscribe(plan.code) { result ->
                                 result.fold(
-                                    onSuccess = { actionMessage = "${plan.name} test olarak etkinleştirildi." },
+                                    onSuccess = {
+                                        actionMessage = "${plan.name} test olarak etkinleştirildi."
+                                        refreshSummary()
+                                    },
                                     onFailure = { actionMessage = it.message }
                                 )
                             }
@@ -154,7 +161,7 @@ fun PaywallBottomSheet(
     onUpgrade: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    Column(Modifier.fillMaxWidth().padding(20.dp)) {
+    Column(Modifier.fillMaxWidth().padding(16.dp)) {
         Icon(Icons.Default.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(10.dp))
         Text(paywall.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)

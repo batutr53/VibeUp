@@ -6,8 +6,10 @@ import androidx.lifecycle.viewModelScope
 import com.example.di.AppContainer
 import com.example.domain.model.ChatMember
 import com.example.domain.model.ChatMessage
-import com.example.domain.model.PendingChatAttachmentUpload
+import com.example.domain.model.ChatVoiceStatus
+import com.example.presentation.screens.chat.MotorVoiceChatManager
 import com.example.domain.model.ChatRoomDetail
+import com.example.domain.model.PendingChatAttachmentUpload
 import com.example.domain.repository.ChatRepository
 import com.example.domain.repository.NetworkResult
 import com.example.data.signalr.SignalRChatClient
@@ -24,7 +26,8 @@ import java.util.UUID
 class ChatDetailViewModel(
     private val chatRepository: ChatRepository,
     private val signalRChatClient: SignalRChatClient,
-    private val sessionManager: SessionManager
+    private val sessionManager: SessionManager,
+    private val motorVoiceChatManager: MotorVoiceChatManager
 ) : ViewModel() {
 
     private val _chatRoom = MutableStateFlow<ChatRoomDetail?>(null)
@@ -63,6 +66,9 @@ class ChatDetailViewModel(
     private val _typingUsers = MutableStateFlow<List<String>>(emptyList())
     val typingUsers: StateFlow<List<String>> = _typingUsers.asStateFlow()
 
+    private val _onlineUserIds = MutableStateFlow<Set<String>>(emptySet())
+    val onlineUserIds: StateFlow<Set<String>> = _onlineUserIds.asStateFlow()
+
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
@@ -81,6 +87,21 @@ class ChatDetailViewModel(
     private val _activeSearchResultIndex = MutableStateFlow(0)
     val activeSearchResultIndex: StateFlow<Int> = _activeSearchResultIndex.asStateFlow()
 
+    private val _voiceStatus = MutableStateFlow<ChatVoiceStatus?>(null)
+    val voiceStatus: StateFlow<ChatVoiceStatus?> = _voiceStatus.asStateFlow()
+
+    private val _isInVoice = MutableStateFlow(false)
+    val isInVoice: StateFlow<Boolean> = _isInVoice.asStateFlow()
+
+    private val _isMicEnabled = MutableStateFlow(false)
+    val isMicEnabled: StateFlow<Boolean> = _isMicEnabled.asStateFlow()
+
+    private val _isSpeakerMuted = MutableStateFlow(false)
+    val isSpeakerMuted: StateFlow<Boolean> = _isSpeakerMuted.asStateFlow()
+
+    private val _isVoiceLoading = MutableStateFlow(false)
+    val isVoiceLoading: StateFlow<Boolean> = _isVoiceLoading.asStateFlow()
+
     private var currentPage = 1
     private val pageSize = 30
     private var activeRoomId: String? = null
@@ -93,6 +114,9 @@ class ChatDetailViewModel(
     private var typingJob: Job? = null
     private var readJob: Job? = null
     private var pinnedJob: Job? = null
+    private var voiceJob: Job? = null
+    private var onlineUsersJob: Job? = null
+    private var presenceJob: Job? = null
 
     // Typing emission throttle job
     private var typingThrottleJob: Job? = null
@@ -104,7 +128,107 @@ class ChatDetailViewModel(
         _unreadSeparatorMessageId.value = null
         loadChatRoom(chatRoomId)
         loadMessages(chatRoomId, reset = true)
+        loadVoiceStatus(chatRoomId)
         connectSignalR(chatRoomId)
+    }
+
+    fun loadVoiceStatus(chatRoomId: String = activeRoomId.orEmpty()) {
+        if (chatRoomId.isBlank()) return
+        viewModelScope.launch {
+            when (val result = chatRepository.getVoiceStatus(chatRoomId)) {
+                is NetworkResult.Success -> _voiceStatus.value = result.data
+                is NetworkResult.Error -> _errorMessage.value = result.message ?: "Sesli sohbet durumu alınamadı."
+                NetworkResult.Loading -> Unit
+            }
+        }
+    }
+
+    fun startVoiceSession() {
+        val roomId = activeRoomId ?: return
+        _isVoiceLoading.value = true
+        viewModelScope.launch {
+            when (val result = chatRepository.startVoiceSession(roomId)) {
+                is NetworkResult.Success -> {
+                    _voiceStatus.value = result.data
+                    joinVoiceSession(enableMic = true)
+                }
+                is NetworkResult.Error -> _errorMessage.value = result.message ?: "Sesli sohbet başlatılamadı."
+                NetworkResult.Loading -> Unit
+            }
+            _isVoiceLoading.value = false
+        }
+    }
+
+    fun joinVoiceSession(enableMic: Boolean) {
+        val roomId = activeRoomId ?: return
+        _isVoiceLoading.value = true
+        viewModelScope.launch {
+            when (val result = chatRepository.joinVoiceSession(roomId, enableMic)) {
+                is NetworkResult.Success -> {
+                    _voiceStatus.value = result.data.status
+                    try {
+                        motorVoiceChatManager.connect(
+                            serverUrl = result.data.serverUrl,
+                            token = result.data.token,
+                            enableMic = enableMic
+                        )
+                        _isInVoice.value = true
+                        _isMicEnabled.value = enableMic
+                        _isSpeakerMuted.value = false
+                    } catch (e: Exception) {
+                        _errorMessage.value = "Sesli bağlantı kurulamadı."
+                        chatRepository.leaveVoiceSession(roomId)
+                    }
+                }
+                is NetworkResult.Error -> _errorMessage.value = result.message ?: "Sesli sohbete katılınamadı."
+                NetworkResult.Loading -> Unit
+            }
+            _isVoiceLoading.value = false
+        }
+    }
+
+    fun leaveVoiceSession() {
+        val roomId = activeRoomId ?: return
+        viewModelScope.launch {
+            motorVoiceChatManager.disconnect()
+            _isInVoice.value = false
+            _isMicEnabled.value = false
+            _isSpeakerMuted.value = false
+            when (val result = chatRepository.leaveVoiceSession(roomId)) {
+                is NetworkResult.Success -> _voiceStatus.value = result.data
+                is NetworkResult.Error -> _errorMessage.value = result.message ?: "Sesli sohbetten ayrılınamadı."
+                NetworkResult.Loading -> Unit
+            }
+        }
+    }
+
+    fun endVoiceSession() {
+        val roomId = activeRoomId ?: return
+        viewModelScope.launch {
+            motorVoiceChatManager.disconnect()
+            _isInVoice.value = false
+            _isMicEnabled.value = false
+            _isSpeakerMuted.value = false
+            when (val result = chatRepository.endVoiceSession(roomId)) {
+                is NetworkResult.Success -> _voiceStatus.value = result.data
+                is NetworkResult.Error -> _errorMessage.value = result.message ?: "Sesli sohbet sonlandırılamadı."
+                NetworkResult.Loading -> Unit
+            }
+        }
+    }
+
+    fun toggleMicrophone() {
+        val next = !_isMicEnabled.value
+        viewModelScope.launch {
+            motorVoiceChatManager.setMicrophoneEnabled(next)
+            _isMicEnabled.value = next
+        }
+    }
+
+    fun toggleSpeakerMuted() {
+        val next = !_isSpeakerMuted.value
+        motorVoiceChatManager.setSpeakerMuted(next)
+        _isSpeakerMuted.value = next
     }
 
     fun loadChatRoom(chatRoomId: String) {
@@ -582,6 +706,9 @@ class ChatDetailViewModel(
         typingJob?.cancel()
         readJob?.cancel()
         pinnedJob?.cancel()
+        voiceJob?.cancel()
+        onlineUsersJob?.cancel()
+        presenceJob?.cancel()
 
         // 1. Live Messages
         messagesJob = viewModelScope.launch {
@@ -649,10 +776,44 @@ class ChatDetailViewModel(
             }
         }
 
+        onlineUsersJob = viewModelScope.launch {
+            signalRChatClient.observeOnlineUsers().collect { event ->
+                if (event.chatRoomId == chatRoomId) {
+                    _onlineUserIds.value = event.userIds
+                }
+            }
+        }
+
+        presenceJob = viewModelScope.launch {
+            signalRChatClient.observePresence().collect { event ->
+                if (event.chatRoomId == chatRoomId) {
+                    _onlineUserIds.value = if (event.isOnline) {
+                        _onlineUserIds.value + event.userId
+                    } else {
+                        _onlineUserIds.value - event.userId
+                    }
+                }
+            }
+        }
+
         pinnedJob = viewModelScope.launch {
             signalRChatClient.observePinnedMessageChanged().collect { event ->
                 if (event.chatRoomId == chatRoomId) {
                     _chatRoom.value = _chatRoom.value?.copy(pinnedMessage = event.message)
+                }
+            }
+        }
+
+        voiceJob = viewModelScope.launch {
+            signalRChatClient.observeVoiceSessionChanged().collect { event ->
+                if (event.chatRoomId == chatRoomId) {
+                    _voiceStatus.value = event.status
+                    if (!event.status.isActive && _isInVoice.value) {
+                        motorVoiceChatManager.disconnect()
+                        _isInVoice.value = false
+                        _isMicEnabled.value = false
+                        _isSpeakerMuted.value = false
+                    }
                 }
             }
         }
@@ -674,6 +835,12 @@ class ChatDetailViewModel(
     fun disconnectSignalR() {
         val roomId = activeRoomId
         if (roomId != null) {
+            if (_isInVoice.value) {
+                viewModelScope.launch {
+                    motorVoiceChatManager.disconnect()
+                    chatRepository.leaveVoiceSession(roomId)
+                }
+            }
             signalRChatClient.leaveRoom(roomId)
         }
         signalRChatClient.disconnect()
@@ -685,6 +852,10 @@ class ChatDetailViewModel(
         typingJob?.cancel()
         readJob?.cancel()
         pinnedJob?.cancel()
+        voiceJob?.cancel()
+        onlineUsersJob?.cancel()
+        presenceJob?.cancel()
+        _onlineUserIds.value = emptySet()
         typingThrottleJob?.cancel()
         searchJob?.cancel()
         uploadJobs.values.forEach { it.cancel() }
@@ -704,7 +875,8 @@ class ChatDetailViewModel(
                     return ChatDetailViewModel(
                         chatRepository = container.chatRepository,
                         signalRChatClient = container.signalRChatClient,
-                        sessionManager = container.sessionManager
+                        sessionManager = container.sessionManager,
+                        motorVoiceChatManager = container.motorVoiceChatManager
                     ) as T
                 }
             }

@@ -73,7 +73,7 @@ fun FollowRequestsScreen(viewModel: AppViewModel, onBackClick: () -> Unit) {
             requests.isEmpty() -> CenterText("Bekleyen takip isteği yok.")
             else -> LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(requests, key = { it.id }) { request ->
-                    Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Card(shape = RoundedCornerShape(8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                             AsyncImage(
                                 model = request.followerAvatarUrl,
@@ -133,7 +133,7 @@ fun BlockedUsersScreen(viewModel: AppViewModel, onBackClick: () -> Unit) {
             users.isEmpty() -> CenterText("Engellenen kullanıcı yok.")
             else -> LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(users, key = { it.id }) { user ->
-                    Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    Card(shape = RoundedCornerShape(8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                             AsyncImage(
                                 model = user.avatarUrl,

@@ -24,7 +24,20 @@ if ($ConnectionString) {
     Write-Host "Applying pending migrations..."
     dotnet ef database update --project $persistenceProject --startup-project $apiProject --connection $ConnectionString
 } else {
-    Write-Host "Set VIBEUP_CONNECTION_STRING to apply migrations to a database."
+    $devSettingsPath = Join-Path $ProjectRoot "src\VibeUp.Api\secrets\development.local.json"
+    if (Test-Path $devSettingsPath) {
+        $devSettings = Get-Content $devSettingsPath -Raw | ConvertFrom-Json
+        $fallbackConnection = $devSettings.ConnectionStrings.DefaultConnection
+        if ($fallbackConnection) {
+            Write-Host "VIBEUP_CONNECTION_STRING yok; secrets/development.local.json kullaniliyor."
+            dotnet ef database update --project $persistenceProject --startup-project $apiProject --connection $fallbackConnection
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        } else {
+            Write-Host "Set VIBEUP_CONNECTION_STRING to apply migrations to a database."
+        }
+    } else {
+        Write-Host "Set VIBEUP_CONNECTION_STRING to apply migrations to a database."
+    }
     Write-Host "Manual SQL for pending migrations is available via:"
     Write-Host "  dotnet ef migrations script 20260529105654_AddPremiumSystem --project $persistenceProject --startup-project $apiProject"
 }

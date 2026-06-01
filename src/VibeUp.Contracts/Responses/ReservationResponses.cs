@@ -1,6 +1,6 @@
 namespace VibeUp.Contracts.Responses;
 
-public sealed class ReservationResponse
+public class ReservationResponse
 {
     public Guid Id { get; set; }
     public Guid VenueId { get; set; }
@@ -14,4 +14,26 @@ public sealed class ReservationResponse
     public decimal RemainingAmount { get; set; }
     public string Status { get; set; } = string.Empty;
     public string PaymentStatus { get; set; } = string.Empty;
+}
+
+public sealed class ReservationDetailResponse : ReservationResponse
+{
+    public bool IsCustomer { get; set; }
+    public bool IsVenueOwner { get; set; }
+    public bool CanCancel { get; set; }
+    public bool CanCollectRemainingPayment { get; set; }
+    public bool CanComplete { get; set; }
+    public bool CanMarkNoShow { get; set; }
+    public bool CanManualRefund { get; set; }
+    public IReadOnlyCollection<ReservationPaymentResponse> Payments { get; set; } = Array.Empty<ReservationPaymentResponse>();
+    public IReadOnlyCollection<ReservationHistoryResponse> History { get; set; } = Array.Empty<ReservationHistoryResponse>();
+}
+
+public sealed class ReservationPaymentResponse
+{
+    public Guid Id { get; set; }
+    public decimal Amount { get; set; }
+    public string Status { get; set; } = string.Empty;
+    public string Provider { get; set; } = string.Empty;
+    public DateTime CreatedAt { get; set; }
 }

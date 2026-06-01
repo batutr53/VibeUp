@@ -97,6 +97,7 @@ export type EventItem = {
   status: string;
   waitlistCount?: number;
   motorRideDetails?: MotorRideDetailItem | null;
+  footActivityDetails?: FootActivityDetailItem | null;
 };
 
 export type VenueItem = {
@@ -260,6 +261,117 @@ export type AdminMotorRideStats = {
   cancelledRides: number;
 };
 
+export type FootActivityRestStopItem = {
+  id: string;
+  orderIndex: number;
+  name: string;
+  latitude: number;
+  longitude: number;
+  geofenceRadiusMeters: number;
+  plannedArrivalOffsetMinutes?: number | null;
+  minStopDurationMinutes: number;
+  facilities: string[];
+};
+
+export type FootActivityDetailItem = {
+  id: string;
+  eventId: string;
+  mode: string;
+  maxParticipants: number;
+  minGroupSizeToStart: number;
+  paceLevel: string;
+  safetyBriefingRequired: boolean;
+  rulesMarkdown: string;
+  startLatitude: number;
+  startLongitude: number;
+  startLabel: string;
+  endLatitude: number;
+  endLongitude: number;
+  endLabel: string;
+  routePolyline?: string | null;
+  totalDistanceKm: number;
+  estimatedDurationMinutes: number;
+  sessionStatus: string;
+  sessionStartedAt?: string | null;
+  sessionCompletedAt?: string | null;
+  restStops: FootActivityRestStopItem[];
+};
+
+export type AdminFootActivityStats = {
+  totalFootEvents: number;
+  activeSessions: number;
+  scheduledSessions: number;
+  completedSessions: number;
+  cancelledSessions: number;
+  walkEvents: number;
+  runEvents: number;
+};
+
+export type FootActivityParticipantProfile = {
+  id: string;
+  participantId: string;
+  userId: string;
+  fullName: string;
+  fitnessLevel: string;
+  preferredPace: string;
+  emergencyContact?: string | null;
+  medicalNotes?: string | null;
+  gearConfirmed: boolean;
+  briefingAcknowledged: boolean;
+  lastLatitude?: number | null;
+  lastLongitude?: number | null;
+  lastLocationAt?: string | null;
+  currentRestStopId?: string | null;
+  hasReachedEnd: boolean;
+};
+
+export type FootActivityLiveParticipant = {
+  userId: string;
+  fullName: string;
+  avatarUrl?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  lastLocationAt?: string | null;
+  currentRestStopId?: string | null;
+  currentRestStopName?: string | null;
+  hasReachedEnd: boolean;
+  fitnessLevel: string;
+};
+
+export type FootActivityLiveStatus = {
+  eventId: string;
+  sessionStatus: string;
+  sessionStartedAt?: string | null;
+  approvedParticipantCount: number;
+  atRestStopCount: number;
+  completedCount: number;
+  detail: FootActivityDetailItem;
+  participants: FootActivityLiveParticipant[];
+};
+
+export type FootActivityLocationPing = {
+  id: string;
+  userId: string;
+  fullName: string;
+  latitude: number;
+  longitude: number;
+  speedKmh?: number | null;
+  accuracyMeters?: number | null;
+  recordedAt: string;
+};
+
+export type FootActivityGeofenceEvent = {
+  id: string;
+  userId: string;
+  fullName: string;
+  restStopId?: string | null;
+  restStopName?: string | null;
+  eventType: string;
+  latitude: number;
+  longitude: number;
+  occurredAt: string;
+};
+
 export type MotorRideParticipantProfile = {
   id: string;
   participantId: string;
@@ -340,7 +452,7 @@ export type MotorRideGeofenceEvent = {
   occurredAt: string;
 };
 
-export type AdminPage = "dashboard" | "users" | "venues" | "events" | "motorRides" | "reservations" | "social" | "complaints" | "audit" | "clubs" | "reviews" | "premium" | "catalog";
+export type AdminPage = "dashboard" | "users" | "venues" | "events" | "motorRides" | "footActivities" | "reservations" | "social" | "complaints" | "audit" | "clubs" | "reviews" | "premium" | "catalog";
 
 export type AdminCategory = {
   id: string;
