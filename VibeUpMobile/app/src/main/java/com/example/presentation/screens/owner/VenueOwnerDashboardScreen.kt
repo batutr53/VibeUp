@@ -113,9 +113,9 @@ fun VenueOwnerDashboardScreen(
         viewModel.refreshProfileFeatures()
     }
 
-    LaunchedEffect(dashboard, selectedOwnerVenueId) {
+    LaunchedEffect(dashboard, selectedOwnerVenueId, currentUser?.role) {
         val resolvedDashboard = dashboard ?: return@LaunchedEffect
-        if (selectedOwnerVenueId == null) {
+        if ((currentUser?.role == "VenueOwner" || currentUser?.role == "Admin") && selectedOwnerVenueId == null) {
             resolvedDashboard.venues.firstOrNull()?.let { venue ->
                 viewModel.selectOwnerVenue(venue.id, LocalDate.now().toString())
             }
@@ -174,6 +174,7 @@ fun VenueOwnerDashboardScreen(
                 VenueOwnerDashboardContent(
                     dashboard = dashboard!!,
                     ownerName = currentUser!!.fullName,
+                    canManageOperations = currentUser!!.role == "VenueOwner" || currentUser!!.role == "Admin",
                     reservations = reservations,
                     calendarDays = calendarDays,
                     ownerSlots = ownerSlots,
@@ -202,6 +203,7 @@ fun VenueOwnerDashboardScreen(
 private fun VenueOwnerDashboardContent(
     dashboard: VenueOwnerDashboard,
     ownerName: String,
+    canManageOperations: Boolean,
     reservations: List<VenueOwnerReservationOperation>,
     calendarDays: List<VenueOwnerCalendarDay>,
     ownerSlots: List<VenueSlot>,
@@ -221,7 +223,7 @@ private fun VenueOwnerDashboardContent(
     onManualRefund: (String, Double, String?, String?, String?) -> Unit,
     onReservationClick: (String) -> Unit
 ) {
-    val sections = listOf("Özet", "Operasyon")
+    val sections = if (canManageOperations) listOf("Özet", "Operasyon") else listOf("Özet")
     val operationFilters = listOf("Bugün", "Yaklaşan", "Ödeme Bekleyen", "Tümü")
     val (selectedSection, setSelectedSection) = remember { mutableStateOf(sections.first()) }
     val (selectedFilter, setSelectedFilter) = remember { mutableStateOf(operationFilters.first()) }
@@ -243,6 +245,8 @@ private fun VenueOwnerDashboardContent(
     val (venueDistrict, setVenueDistrict) = remember { mutableStateOf("") }
     val (venueAddress, setVenueAddress) = remember { mutableStateOf("") }
     val (venuePrice, setVenuePrice) = remember { mutableStateOf("1200") }
+    val (venueLatitude, setVenueLatitude) = remember { mutableStateOf("") }
+    val (venueLongitude, setVenueLongitude) = remember { mutableStateOf("") }
     val (proofBytes, setProofBytes) = remember { mutableStateOf<ByteArray?>(null) }
     val (proofFileName, setProofFileName) = remember { mutableStateOf<String?>(null) }
     val (proofTargetVenueId, setProofTargetVenueId) = remember { mutableStateOf<String?>(null) }
@@ -425,6 +429,8 @@ private fun VenueOwnerDashboardContent(
                     district = venueDistrict,
                     address = venueAddress,
                     price = venuePrice,
+                    latitude = venueLatitude,
+                    longitude = venueLongitude,
                     proofFileName = proofFileName,
                     onNameChange = setVenueName,
                     onTypeChange = setVenueType,
@@ -433,11 +439,15 @@ private fun VenueOwnerDashboardContent(
                     onDistrictChange = setVenueDistrict,
                     onAddressChange = setVenueAddress,
                     onPriceChange = setVenuePrice,
+                    onLatitudeChange = setVenueLatitude,
+                    onLongitudeChange = setVenueLongitude,
                     onPickProof = { proofPicker.launch("*/*") },
                     onSubmit = {
                         val parsedPrice = venuePrice.toDoubleOrNull() ?: 0.0
-                        if (venueName.isBlank() || venueDescription.length < 20 || venueDistrict.isBlank() || venueAddress.isBlank() || parsedPrice <= 0 || proofBytes == null) {
-                            Toast.makeText(context, "Mekan bilgileri, 20+ karakter açıklama, fiyat ve kanıt zorunlu.", Toast.LENGTH_SHORT).show()
+                        val parsedLatitude = venueLatitude.replace(',', '.').toDoubleOrNull()
+                        val parsedLongitude = venueLongitude.replace(',', '.').toDoubleOrNull()
+                        if (venueName.isBlank() || venueDescription.length < 20 || venueDistrict.isBlank() || venueAddress.isBlank() || parsedPrice <= 0 || parsedLatitude == null || parsedLatitude !in -90.0..90.0 || parsedLongitude == null || parsedLongitude !in -180.0..180.0 || proofBytes == null) {
+                            Toast.makeText(context, "Mekan bilgileri, koordinatlar, 20+ karakter açıklama, fiyat ve kanıt zorunlu.", Toast.LENGTH_SHORT).show()
                             return@CreateVenueVerificationCard
                         }
                         onCreateVenue(
@@ -449,8 +459,8 @@ private fun VenueOwnerDashboardContent(
                                 city = venueCity.trim(),
                                 district = venueDistrict.trim(),
                                 address = venueAddress.trim(),
-                                latitude = 41.015137,
-                                longitude = 28.97953,
+                                latitude = parsedLatitude,
+                                longitude = parsedLongitude,
                                 imageUrl = "",
                                 rating = 0.0,
                                 pricePerHour = parsedPrice,
@@ -463,6 +473,8 @@ private fun VenueOwnerDashboardContent(
                         setVenueDescription("")
                         setVenueDistrict("")
                         setVenueAddress("")
+                        setVenueLatitude("")
+                        setVenueLongitude("")
                         setProofBytes(null)
                         setProofFileName(null)
                     }
@@ -667,6 +679,8 @@ private fun CreateVenueVerificationCard(
     district: String,
     address: String,
     price: String,
+    latitude: String,
+    longitude: String,
     proofFileName: String?,
     onNameChange: (String) -> Unit,
     onTypeChange: (String) -> Unit,
@@ -675,6 +689,8 @@ private fun CreateVenueVerificationCard(
     onDistrictChange: (String) -> Unit,
     onAddressChange: (String) -> Unit,
     onPriceChange: (String) -> Unit,
+    onLatitudeChange: (String) -> Unit,
+    onLongitudeChange: (String) -> Unit,
     onPickProof: () -> Unit,
     onSubmit: () -> Unit
 ) {
@@ -706,6 +722,10 @@ private fun CreateVenueVerificationCard(
                 OutlinedTextField(value = district, onValueChange = onDistrictChange, label = { Text("İlçe") }, modifier = Modifier.weight(1f))
             }
             OutlinedTextField(value = address, onValueChange = onAddressChange, label = { Text("Adres") }, modifier = Modifier.fillMaxWidth())
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(value = latitude, onValueChange = onLatitudeChange, label = { Text("Enlem") }, modifier = Modifier.weight(1f))
+                OutlinedTextField(value = longitude, onValueChange = onLongitudeChange, label = { Text("Boylam") }, modifier = Modifier.weight(1f))
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedButton(onClick = onPickProof, modifier = Modifier.weight(1f)) {
                     Text(proofFileName ?: "Kanıt yükle")

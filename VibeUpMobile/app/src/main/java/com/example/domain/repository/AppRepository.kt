@@ -144,6 +144,7 @@ interface AppRepository {
     suspend fun getVenueById(venueId: String): Venue?
     suspend fun createVenue(venue: Venue, proofBytes: ByteArray?, proofFileName: String?): Result<Venue>
     suspend fun uploadVenueOwnershipProof(venueId: String, proofBytes: ByteArray, proofFileName: String): Result<Venue>
+    suspend fun downloadVenueOwnershipProof(venueId: String): Result<ByteArray>
     suspend fun getAdminVenues(status: String? = null): Result<List<Venue>>
     suspend fun approveAdminVenue(venueId: String): Result<Unit>
     suspend fun rejectAdminVenue(venueId: String, reason: String): Result<Unit>

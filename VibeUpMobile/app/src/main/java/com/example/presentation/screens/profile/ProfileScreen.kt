@@ -462,7 +462,7 @@ fun ProfileScreen(
 
         if (dashboard != null) {
             Spacer(modifier = Modifier.height(24.dp))
-            SectionTitle("Mekan Sahibi Paneli")
+            SectionTitle(if (user.role == "VenueOwner" || user.role == "Admin") "Mekan Sahibi Paneli" else "Mekan Başvurusu")
             Card(
                 shape = RoundedCornerShape(8.dp),
                 colors = CardDefaults.cardColors(
@@ -484,9 +484,13 @@ fun ProfileScreen(
                         }
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Operasyon merkezi", fontWeight = FontWeight.ExtraBold)
+                            Text(if (user.role == "VenueOwner" || user.role == "Admin") "Operasyon merkezi" else "Mekanını ekle", fontWeight = FontWeight.ExtraBold)
                             Text(
-                                "Doluluk, gelir ve rezervasyon takibini tam ekranda yönet.",
+                                if (user.role == "VenueOwner" || user.role == "Admin") {
+                                    "Doluluk, gelir ve rezervasyon takibini tam ekranda yönet."
+                                } else {
+                                    "Saha veya işletme bilgilerini gir, kanıt belgeni yükle ve incelemeye gönder."
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
                             )
@@ -502,7 +506,7 @@ fun ProfileScreen(
                     ) {
                         Icon(Icons.Default.Storefront, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Detaylı Paneli Aç", fontWeight = FontWeight.Bold)
+                        Text(if (user.role == "VenueOwner" || user.role == "Admin") "Detaylı Paneli Aç" else "Başvuru Oluştur", fontWeight = FontWeight.Bold)
                     }
                 }
             }

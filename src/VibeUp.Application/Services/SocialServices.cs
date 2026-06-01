@@ -885,9 +885,10 @@ public sealed class SocialService : ServiceBase, ISocialService
         };
         await _clubs.AddAsync(club, cancellationToken);
         await _clubMembers.AddAsync(new ClubMember { ClubId = club.Id, UserId = currentUserId, Role = ClubMemberRole.Owner, JoinedAt = _dateTimeProvider.UtcNow }, cancellationToken);
+        ChatRoom? room = null;
         if (request.CreateChatRoom)
         {
-            var room = new ChatRoom
+            room = new ChatRoom
             {
                 Type = ChatRoomType.Club,
                 Title = club.Name,
@@ -897,9 +898,14 @@ public sealed class SocialService : ServiceBase, ISocialService
             };
             await _chatRooms.AddAsync(room, cancellationToken);
             await _chatMembers.AddAsync(new ChatMember { ChatRoomId = room.Id, UserId = currentUserId, Role = ChatMemberRole.Owner, JoinedAt = _dateTimeProvider.UtcNow }, cancellationToken);
-            club.ChatRoomId = room.Id;
         }
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        if (room is not null)
+        {
+            club.ChatRoomId = room.Id;
+            _clubs.Update(club);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+        }
         await _gamificationEventHandler.OnClubCreatedAsync(currentUserId, club.Id, cancellationToken);
         return await MapClubAsync(club, currentUserId, cancellationToken);
     }

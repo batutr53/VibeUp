@@ -142,8 +142,6 @@ public sealed class CreateVenueRequestValidator : AbstractValidator<CreateVenueR
         RuleFor(x => x.Longitude).InclusiveBetween(-180, 180);
         RuleFor(x => x.PricePerHour).GreaterThan(0);
         RuleFor(x => x.ImageUrl).MaximumLength(500);
-        RuleFor(x => x.OwnershipProofUrl).MaximumLength(500);
-        RuleFor(x => x.OwnershipProofFileName).MaximumLength(250);
     }
 }
 

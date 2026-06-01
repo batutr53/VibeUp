@@ -1600,9 +1600,7 @@ public sealed class VenueService : ServiceBase, IVenueService
                     DistanceKm = CalculateDistanceKm(latitude, longitude, x.Latitude, x.Longitude),
                     ApprovalStatus = x.ApprovalStatus.ToString(),
                     IsVerified = x.ApprovalStatus == VenueApprovalStatus.Approved,
-                    HasOwnershipProof = !string.IsNullOrWhiteSpace(x.OwnershipProofUrl),
-                    OwnershipProofUrl = x.OwnershipProofUrl,
-                    VerificationNote = x.VerificationNote
+                    HasOwnershipProof = false
                 }).ToListAsync(cancellationToken);
 
             var filtered = candidates
@@ -1636,9 +1634,7 @@ public sealed class VenueService : ServiceBase, IVenueService
                     HasAvailableSlotToday = x.Slots.Any(s => s.StartTime.Date == today && s.IsAvailable && !s.IsReserved),
                     ApprovalStatus = x.ApprovalStatus.ToString(),
                     IsVerified = x.ApprovalStatus == VenueApprovalStatus.Approved,
-                    HasOwnershipProof = !string.IsNullOrWhiteSpace(x.OwnershipProofUrl),
-                    OwnershipProofUrl = x.OwnershipProofUrl,
-                    VerificationNote = x.VerificationNote
+                    HasOwnershipProof = false
                 }).ToListAsync(cancellationToken);
         }
 
@@ -1675,13 +1671,13 @@ public sealed class VenueService : ServiceBase, IVenueService
                 : Array.Empty<VenueSlotResponse>(),
             ApprovalStatus = venue.ApprovalStatus.ToString(),
             IsVerified = venue.ApprovalStatus == VenueApprovalStatus.Approved,
-            HasOwnershipProof = !string.IsNullOrWhiteSpace(venue.OwnershipProofUrl),
-            OwnershipProofUrl = venue.OwnershipProofUrl,
-            OwnershipProofFileName = venue.OwnershipProofFileName,
-            VerificationNote = venue.VerificationNote,
-            SubmittedForReviewAt = venue.SubmittedForReviewAt,
-            ApprovedAt = venue.ApprovedAt,
-            RejectedAt = venue.RejectedAt
+            HasOwnershipProof = (isOwner || isAdmin) && !string.IsNullOrWhiteSpace(venue.OwnershipProofUrl),
+            OwnershipProofUrl = isOwner || isAdmin ? BuildOwnershipProofDownloadUrl(venue.Id) : null,
+            OwnershipProofFileName = isOwner || isAdmin ? venue.OwnershipProofFileName : null,
+            VerificationNote = isOwner || isAdmin ? venue.VerificationNote : null,
+            SubmittedForReviewAt = isOwner || isAdmin ? venue.SubmittedForReviewAt : null,
+            ApprovedAt = isOwner || isAdmin ? venue.ApprovedAt : null,
+            RejectedAt = isOwner || isAdmin ? venue.RejectedAt : null
         };
     }
 
@@ -1703,12 +1699,7 @@ public sealed class VenueService : ServiceBase, IVenueService
             Longitude = request.Longitude,
             ImageUrl = request.ImageUrl,
             PricePerHour = request.PricePerHour,
-            OwnershipProofUrl = request.OwnershipProofUrl,
-            OwnershipProofFileName = request.OwnershipProofFileName,
-            ApprovalStatus = string.IsNullOrWhiteSpace(request.OwnershipProofUrl)
-                ? VenueApprovalStatus.Draft
-                : VenueApprovalStatus.PendingReview,
-            SubmittedForReviewAt = string.IsNullOrWhiteSpace(request.OwnershipProofUrl) ? null : DateTime.UtcNow,
+            ApprovalStatus = VenueApprovalStatus.Draft,
             IsActive = false
         };
 
@@ -1738,16 +1729,7 @@ public sealed class VenueService : ServiceBase, IVenueService
         venue.Longitude = request.Longitude;
         venue.ImageUrl = request.ImageUrl;
         venue.PricePerHour = request.PricePerHour;
-        if (!string.IsNullOrWhiteSpace(request.OwnershipProofUrl))
-        {
-            venue.OwnershipProofUrl = request.OwnershipProofUrl;
-            venue.OwnershipProofFileName = request.OwnershipProofFileName;
-            venue.ApprovalStatus = VenueApprovalStatus.PendingReview;
-            venue.SubmittedForReviewAt = DateTime.UtcNow;
-            venue.VerificationNote = null;
-            venue.IsActive = false;
-        }
-        else if (!string.Equals(_currentUserService.Role, nameof(UserRole.Admin), StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(_currentUserService.Role, nameof(UserRole.Admin), StringComparison.OrdinalIgnoreCase))
         {
             venue.ApprovalStatus = string.IsNullOrWhiteSpace(venue.OwnershipProofUrl) ? VenueApprovalStatus.Draft : VenueApprovalStatus.PendingReview;
             venue.SubmittedForReviewAt = string.IsNullOrWhiteSpace(venue.OwnershipProofUrl) ? null : DateTime.UtcNow;
@@ -1756,6 +1738,25 @@ public sealed class VenueService : ServiceBase, IVenueService
         _venues.Update(venue);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         return await GetByIdAsync(id, cancellationToken);
+    }
+
+    public async Task<(string StorageUrl, string FileName)> GetOwnershipProofAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var userId = RequireUserId(_currentUserService);
+        var venue = await _venues.Query().AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, cancellationToken)
+            ?? throw new NotFoundException("Mekan bulunamadi.");
+        var isAdmin = string.Equals(_currentUserService.Role, nameof(UserRole.Admin), StringComparison.OrdinalIgnoreCase);
+        if (venue.OwnerUserId != userId && !isAdmin)
+        {
+            throw new ForbiddenException("Bu mekanin kanit belgesini goremezsiniz.");
+        }
+
+        if (string.IsNullOrWhiteSpace(venue.OwnershipProofUrl))
+        {
+            throw new NotFoundException("Mekan kanit belgesi bulunamadi.");
+        }
+
+        return (venue.OwnershipProofUrl, venue.OwnershipProofFileName ?? "ownership-proof");
     }
 
     public async Task<VenueDetailResponse> UploadOwnershipProofAsync(Guid id, Stream stream, string fileName, string contentType, CancellationToken cancellationToken = default)
@@ -1856,6 +1857,9 @@ public sealed class VenueService : ServiceBase, IVenueService
         => contentType.Equals("image/jpeg", StringComparison.OrdinalIgnoreCase)
            || contentType.Equals("image/png", StringComparison.OrdinalIgnoreCase)
            || contentType.Equals("application/pdf", StringComparison.OrdinalIgnoreCase);
+
+    private static string BuildOwnershipProofDownloadUrl(Guid venueId)
+        => $"/api/venues/{venueId}/ownership-proof";
 
     private static decimal CalculateDistanceKm(decimal originLatitude, decimal originLongitude, decimal destinationLatitude, decimal destinationLongitude)
     {

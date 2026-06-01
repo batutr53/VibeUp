@@ -12,10 +12,12 @@ namespace VibeUp.Api.Controllers;
 public sealed class VenuesController : BaseApiController
 {
     private readonly IVenueService _venueService;
+    private readonly IWebHostEnvironment _environment;
 
-    public VenuesController(IVenueService venueService)
+    public VenuesController(IVenueService venueService, IWebHostEnvironment environment)
     {
         _venueService = venueService;
+        _environment = environment;
     }
 
     [HttpGet]
@@ -49,6 +51,28 @@ public sealed class VenuesController : BaseApiController
         return OkResponse(await _venueService.UploadOwnershipProofAsync(id, stream, file.FileName, file.ContentType, cancellationToken), "Mekan sahiplik kaniti yuklendi");
     }
 
+    [Authorize]
+    [HttpGet("{id:guid}/ownership-proof")]
+    public async Task<IActionResult> DownloadOwnershipProof(Guid id, CancellationToken cancellationToken)
+    {
+        var proof = await _venueService.GetOwnershipProofAsync(id, cancellationToken);
+        const string storagePrefix = "/uploads/venue-proofs/";
+        if (!proof.StorageUrl.StartsWith(storagePrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return NotFound();
+        }
+
+        var storedFileName = Path.GetFileName(proof.StorageUrl);
+        var proofDirectory = Path.GetFullPath(Path.Combine(_environment.ContentRootPath, "uploads", "venue-proofs"));
+        var fullPath = Path.GetFullPath(Path.Combine(proofDirectory, storedFileName));
+        if (!fullPath.StartsWith(proofDirectory + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) || !System.IO.File.Exists(fullPath))
+        {
+            return NotFound();
+        }
+
+        return PhysicalFile(fullPath, GetProofContentType(fullPath), proof.FileName);
+    }
+
     [HttpGet("{id:guid}/availability")]
     public async Task<ActionResult<ApiResponse<IReadOnlyCollection<VenueSlotResponse>>>> Availability(Guid id, [FromQuery] VenueAvailabilityQueryRequest request, CancellationToken cancellationToken)
         => OkResponse(await _venueService.GetAvailabilityAsync(id, request, cancellationToken), "Liste getirildi");
@@ -57,4 +81,13 @@ public sealed class VenuesController : BaseApiController
     [HttpPost("{id:guid}/slots")]
     public async Task<ActionResult<ApiResponse<IReadOnlyCollection<VenueSlotResponse>>>> CreateSlot(Guid id, [FromBody] CreateVenueSlotRequest request, CancellationToken cancellationToken)
         => OkResponse(await _venueService.CreateSlotAsync(id, request, cancellationToken), "Slot olusturuldu");
+
+    private static string GetProofContentType(string path)
+        => Path.GetExtension(path).ToLowerInvariant() switch
+        {
+            ".jpg" or ".jpeg" => "image/jpeg",
+            ".png" => "image/png",
+            ".pdf" => "application/pdf",
+            _ => "application/octet-stream"
+        };
 }

@@ -34,8 +34,6 @@ public sealed class CreateVenueRequest
     public decimal Longitude { get; set; }
     public string? ImageUrl { get; set; }
     public decimal PricePerHour { get; set; }
-    public string? OwnershipProofUrl { get; set; }
-    public string? OwnershipProofFileName { get; set; }
 }
 
 public sealed class RejectVenueRequest

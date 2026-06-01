@@ -1295,16 +1295,17 @@ class AppViewModel(
 
     private fun loadVenueOwnerDashboard() {
         val role = currentUser.value?.role ?: return
-        if (role != "VenueOwner" && role != "Admin") {
-            _venueOwnerDashboard.value = null
-            return
-        }
-
         viewModelScope.launch {
             getVenueOwnerDashboardUseCase().fold(
                 onSuccess = {
                     _venueOwnerDashboard.value = it
-                    loadVenueOwnerOperations()
+                    if (role == "VenueOwner" || role == "Admin") {
+                        loadVenueOwnerOperations()
+                    } else {
+                        _venueOwnerReservations.value = emptyList()
+                        _venueOwnerCalendar.value = emptyList()
+                        _venueOwnerSlots.value = emptyList()
+                    }
                 },
                 onFailure = { _profileFeedback.value = it.message ?: "Mekan sahibi paneli alınamadı." }
             )
@@ -1382,6 +1383,12 @@ class AppViewModel(
                 onSuccess = { _adminVenueReviews.value = it },
                 onFailure = { _profileFeedback.value = it.message ?: "Admin mekan listesi alinamadi." }
             )
+        }
+    }
+
+    fun downloadVenueOwnershipProof(venueId: String, onResult: (Result<ByteArray>) -> Unit) {
+        viewModelScope.launch {
+            onResult(appRepository.downloadVenueOwnershipProof(venueId))
         }
     }
 

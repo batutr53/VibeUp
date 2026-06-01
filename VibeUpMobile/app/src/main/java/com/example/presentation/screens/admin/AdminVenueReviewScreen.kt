@@ -3,6 +3,7 @@ package com.example.presentation.screens.admin
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.core.content.FileProvider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.api.ApiConfig
 import com.example.domain.model.Venue
 import com.example.presentation.viewmodel.AppViewModel
+import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -128,15 +130,13 @@ fun AdminVenueReviewScreen(
                         venue = venue,
                         onOpenVenue = { onOpenVenue(venue.id) },
                         onOpenProof = {
-                            val proofUrl = resolveOwnershipProofUrl(venue.ownershipProofUrl)
-                            if (proofUrl == null) {
-                                Toast.makeText(context, "Açılabilir kanıt bağlantısı yok.", Toast.LENGTH_SHORT).show()
-                            } else {
-                                try {
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(proofUrl)))
-                                } catch (_: Exception) {
-                                    Toast.makeText(context, "Kanıt dosyası açılamadı.", Toast.LENGTH_SHORT).show()
-                                }
+                            viewModel.downloadVenueOwnershipProof(venue.id) { result ->
+                                result.fold(
+                                    onSuccess = { bytes -> openOwnershipProof(context, venue.id, bytes) },
+                                    onFailure = {
+                                        Toast.makeText(context, it.message ?: "Kanıt dosyası açılamadı.", Toast.LENGTH_SHORT).show()
+                                    }
+                                )
                             }
                         },
                         onApprove = { viewModel.approveVenueReview(venue.id, selectedStatus) },
@@ -254,4 +254,31 @@ private fun AdminVenueReviewCard(
 
 private fun resolveOwnershipProofUrl(url: String?): String? {
     return ApiConfig.resolveNullableMediaUrl(url)
+}
+
+private fun openOwnershipProof(context: android.content.Context, venueId: String, bytes: ByteArray) {
+    try {
+        val isPdf = bytes.size >= 5 && bytes.copyOfRange(0, 5).decodeToString() == "%PDF-"
+        val isPng = bytes.size >= 8 && bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte() && bytes[2] == 0x4E.toByte() && bytes[3] == 0x47.toByte()
+        val extension = when {
+            isPdf -> "pdf"
+            isPng -> "png"
+            else -> "jpg"
+        }
+        val contentType = when (extension) {
+            "pdf" -> "application/pdf"
+            "png" -> "image/png"
+            else -> "image/jpeg"
+        }
+        val proofDirectory = File(context.cacheDir, "venue-proofs").apply { mkdirs() }
+        val proofFile = File(proofDirectory, "$venueId.$extension").apply { writeBytes(bytes) }
+        val proofUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", proofFile)
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW)
+                .setDataAndType(proofUri, contentType)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        )
+    } catch (_: Exception) {
+        Toast.makeText(context, "Kanıt dosyası açılamadı.", Toast.LENGTH_SHORT).show()
+    }
 }

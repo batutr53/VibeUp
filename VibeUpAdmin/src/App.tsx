@@ -737,9 +737,9 @@ function VenuesPage() {
                     <span>{venue.hasOwnershipProof ? "Belge var" : "Belge yok"}</span>
                   </div>
                   {venue.ownershipProofUrl ? (
-                    <a href={venue.ownershipProofUrl} target="_blank" rel="noreferrer">
+                    <button className="link-button" onClick={() => void api.openVenueOwnershipProof(venue.id)}>
                       Sahiplik belgesini aç
-                    </a>
+                    </button>
                   ) : null}
                   {venue.verificationNote ? <p className="note">{venue.verificationNote}</p> : null}
                   <div className="actions">

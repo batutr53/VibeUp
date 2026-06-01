@@ -163,6 +163,31 @@ async function request<T>(path: string, options: RequestInit = {}, retryOnUnauth
   return parseApiResponse<T>(response);
 }
 
+async function requestBlob(path: string, retryOnUnauthorized = true): Promise<Blob> {
+  const session = await ensureFreshSession();
+  const headers = new Headers();
+  if (session?.accessToken) {
+    headers.set("Authorization", `Bearer ${session.accessToken}`);
+  }
+
+  const response = await safeFetch(path, { headers });
+  if (response.status === 401 && retryOnUnauthorized && session) {
+    try {
+      await refreshSession(session);
+      return requestBlob(path, false);
+    } catch (error) {
+      clearSession();
+      throw error;
+    }
+  }
+
+  if (!response.ok) {
+    throw new ApiError("Sahiplik belgesi açılamadı.", response.status);
+  }
+
+  return response.blob();
+}
+
 async function safeFetch(path: string, options: RequestInit) {
   try {
     return await fetch(`${API_BASE_URL}${path}`, {
@@ -301,6 +326,23 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ reason })
     }),
+  async openVenueOwnershipProof(id: string) {
+    const preview = window.open("", "_blank");
+    try {
+      const blob = await requestBlob(`/api/venues/${id}/ownership-proof`);
+      const url = URL.createObjectURL(blob);
+      if (preview) {
+        preview.opener = null;
+        preview.location.href = url;
+      } else {
+        window.open(url, "_blank", "noopener,noreferrer");
+      }
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (error) {
+      preview?.close();
+      throw error;
+    }
+  },
   blockUser: (id: string) =>
     request<void>(`/api/admin/users/${id}/block`, {
       method: "POST"

@@ -2182,6 +2182,16 @@ class AppRepositoryImpl(
         }
     }
 
+    override suspend fun downloadVenueOwnershipProof(venueId: String): Result<ByteArray> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif degil."))
+
+        return try {
+            Result.success(apiService.downloadVenueOwnershipProof(venueId).bytes())
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
     override suspend fun approveAdminVenue(venueId: String): Result<Unit> {
         if (apiService == null) return Result.failure(Exception("Servis aktif degil."))
 

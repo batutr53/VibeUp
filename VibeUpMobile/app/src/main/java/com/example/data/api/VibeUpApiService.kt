@@ -59,6 +59,7 @@ import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
+import okhttp3.ResponseBody
 import java.text.Normalizer
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -277,6 +278,9 @@ interface VibeUpApiService {
         @Path("id") id: String,
         @Part file: MultipartBody.Part
     ): ApiResponse<VenueDetailResponseDto>
+
+    @GET("api/venues/{id}/ownership-proof")
+    suspend fun downloadVenueOwnershipProof(@Path("id") id: String): ResponseBody
 
     @GET("api/venues/{id}/availability")
     suspend fun getVenueAvailability(

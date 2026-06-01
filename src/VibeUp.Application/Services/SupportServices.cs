@@ -926,11 +926,6 @@ public sealed class VenueOwnerService : ServiceBase, IVenueOwnerService
     public async Task<VenueOwnerDashboardResponse> GetDashboardAsync(CancellationToken cancellationToken = default)
     {
         var userId = RequireUserId(_currentUserService);
-        if (!string.Equals(_currentUserService.Role, nameof(UserRole.VenueOwner), StringComparison.OrdinalIgnoreCase) &&
-            !string.Equals(_currentUserService.Role, nameof(UserRole.Admin), StringComparison.OrdinalIgnoreCase))
-        {
-            throw new ForbiddenException("Venue owner paneline erisiminiz yok.");
-        }
 
         var ownedVenueIds = await _venues.Query()
             .AsNoTracking()
@@ -1906,7 +1901,9 @@ public sealed class AdminService : ServiceBase, IAdminService
                 ApprovalStatus = x.ApprovalStatus.ToString(),
                 IsVerified = x.ApprovalStatus == VenueApprovalStatus.Approved,
                 HasOwnershipProof = !string.IsNullOrWhiteSpace(x.OwnershipProofUrl),
-                OwnershipProofUrl = x.OwnershipProofUrl,
+                OwnershipProofUrl = !string.IsNullOrWhiteSpace(x.OwnershipProofUrl)
+                    ? $"/api/venues/{x.Id}/ownership-proof"
+                    : null,
                 VerificationNote = x.VerificationNote
             }).ToListAsync(cancellationToken);
         return new PagedResult<VenueListItemResponse> { Items = items, Page = page, PageSize = pageSize, TotalCount = total };
@@ -1989,6 +1986,13 @@ public sealed class AdminService : ServiceBase, IAdminService
         venue.RejectedByUserId = null;
         venue.VerificationNote = null;
         _venues.Update(venue);
+        var owner = await _users.GetByIdAsync(venue.OwnerUserId, cancellationToken)
+            ?? throw new NotFoundException("Mekan sahibi bulunamadi.");
+        if (owner.Role == UserRole.User)
+        {
+            owner.Role = UserRole.VenueOwner;
+            _users.Update(owner);
+        }
         await _notifications.AddAsync(new Notification
         {
             UserId = venue.OwnerUserId,
