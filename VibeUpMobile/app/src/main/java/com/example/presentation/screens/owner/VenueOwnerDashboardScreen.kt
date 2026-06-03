@@ -75,6 +75,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.domain.model.VenueOwnerDashboard
 import com.example.domain.model.VenueOwnerCalendarDay
 import com.example.domain.model.VenueOwnerReservationOperation
@@ -108,6 +109,7 @@ fun VenueOwnerDashboardScreen(
     val ownerSlots by viewModel.venueOwnerSlots.collectAsState()
     val selectedOwnerVenueId by viewModel.selectedOwnerVenueId.collectAsState()
     val profileFeedback by viewModel.profileFeedback.collectAsState()
+    val canUseOwnerTools = BuildConfig.DEBUG || currentUser?.role == "VenueOwner" || currentUser?.role == "Admin"
 
     LaunchedEffect(Unit) {
         viewModel.refreshProfileFeatures()
@@ -115,7 +117,7 @@ fun VenueOwnerDashboardScreen(
 
     LaunchedEffect(dashboard, selectedOwnerVenueId, currentUser?.role) {
         val resolvedDashboard = dashboard ?: return@LaunchedEffect
-        if ((currentUser?.role == "VenueOwner" || currentUser?.role == "Admin") && selectedOwnerVenueId == null) {
+        if (canUseOwnerTools && selectedOwnerVenueId == null) {
             resolvedDashboard.venues.firstOrNull()?.let { venue ->
                 viewModel.selectOwnerVenue(venue.id, LocalDate.now().toString())
             }
@@ -174,7 +176,7 @@ fun VenueOwnerDashboardScreen(
                 VenueOwnerDashboardContent(
                     dashboard = dashboard!!,
                     ownerName = currentUser!!.fullName,
-                    canManageOperations = currentUser!!.role == "VenueOwner" || currentUser!!.role == "Admin",
+                    canManageOperations = canUseOwnerTools,
                     reservations = reservations,
                     calendarDays = calendarDays,
                     ownerSlots = ownerSlots,
@@ -184,6 +186,8 @@ fun VenueOwnerDashboardScreen(
                     onLoadOperations = viewModel::loadVenueOwnerOperations,
                     onSelectOwnerVenue = viewModel::selectOwnerVenue,
                     onCreateOwnerSlot = viewModel::createOwnerSlot,
+                    onCreateOwnerSlotSchedule = viewModel::createOwnerSlotSchedule,
+                    onCopyOwnerSlotSchedule = viewModel::copyOwnerSlotSchedule,
                     onCreateVenue = viewModel::createOwnerVenue,
                     onUploadVenueProof = viewModel::uploadOwnerVenueProof,
                     onSetOwnerSlotAvailability = viewModel::setOwnerSlotAvailability,
@@ -213,8 +217,10 @@ private fun VenueOwnerDashboardContent(
     onLoadOperations: (String?, String?, String?, Boolean?) -> Unit,
     onSelectOwnerVenue: (String, String?) -> Unit,
     onCreateOwnerSlot: (String, String, String, Double, String?) -> Unit,
-    onCreateVenue: (Venue, ByteArray?, String?) -> Unit,
-    onUploadVenueProof: (String, ByteArray, String) -> Unit,
+    onCreateOwnerSlotSchedule: (String, String, String, String, Double) -> Unit,
+    onCopyOwnerSlotSchedule: (String, String, String) -> Unit,
+    onCreateVenue: (Venue, ByteArray?, String?, String?, String?) -> Unit,
+    onUploadVenueProof: (String, ByteArray, String, String?, String?) -> Unit,
     onSetOwnerSlotAvailability: (String, Boolean, String, String?) -> Unit,
     onCancelReservation: (String, String?, String?, String?) -> Unit,
     onCollectRemainingPayment: (String, String?, String?) -> Unit,
@@ -249,7 +255,10 @@ private fun VenueOwnerDashboardContent(
     val (venueLongitude, setVenueLongitude) = remember { mutableStateOf("") }
     val (proofBytes, setProofBytes) = remember { mutableStateOf<ByteArray?>(null) }
     val (proofFileName, setProofFileName) = remember { mutableStateOf<String?>(null) }
+    val (proofDocumentType, setProofDocumentType) = remember { mutableStateOf("Tapu") }
+    val (proofExpiresAt, setProofExpiresAt) = remember { mutableStateOf("") }
     val (proofTargetVenueId, setProofTargetVenueId) = remember { mutableStateOf<String?>(null) }
+    val (showProofMetadataDialog, setShowProofMetadataDialog) = remember { mutableStateOf(false) }
     val proofPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
@@ -263,7 +272,7 @@ private fun VenueOwnerDashboardContent(
             val fileName = uri.lastPathSegment?.substringAfterLast('/') ?: "ownership-proof"
             val targetVenueId = proofTargetVenueId
             if (targetVenueId != null) {
-                onUploadVenueProof(targetVenueId, bytes, fileName)
+                onUploadVenueProof(targetVenueId, bytes, fileName, proofDocumentType, proofExpiresAt.takeIf { it.isNotBlank() })
                 setProofTargetVenueId(null)
             } else {
                 setProofBytes(bytes)
@@ -432,6 +441,8 @@ private fun VenueOwnerDashboardContent(
                     latitude = venueLatitude,
                     longitude = venueLongitude,
                     proofFileName = proofFileName,
+                    proofDocumentType = proofDocumentType,
+                    proofExpiresAt = proofExpiresAt,
                     onNameChange = setVenueName,
                     onTypeChange = setVenueType,
                     onDescriptionChange = setVenueDescription,
@@ -441,6 +452,8 @@ private fun VenueOwnerDashboardContent(
                     onPriceChange = setVenuePrice,
                     onLatitudeChange = setVenueLatitude,
                     onLongitudeChange = setVenueLongitude,
+                    onProofDocumentTypeChange = setProofDocumentType,
+                    onProofExpiresAtChange = setProofExpiresAt,
                     onPickProof = { proofPicker.launch("*/*") },
                     onSubmit = {
                         val parsedPrice = venuePrice.toDoubleOrNull() ?: 0.0
@@ -467,7 +480,9 @@ private fun VenueOwnerDashboardContent(
                                 availableSlots = emptyList()
                             ),
                             proofBytes,
-                            proofFileName
+                            proofFileName,
+                            proofDocumentType,
+                            proofExpiresAt.takeIf { it.isNotBlank() }
                         )
                         setVenueName("")
                         setVenueDescription("")
@@ -492,7 +507,7 @@ private fun VenueOwnerDashboardContent(
                             onClick = { onVenueClick(venue.id) },
                             onUploadProof = {
                                 setProofTargetVenueId(venue.id)
-                                proofPicker.launch("*/*")
+                                setShowProofMetadataDialog(true)
                             }
                         )
                     }
@@ -584,6 +599,16 @@ private fun VenueOwnerDashboardContent(
                         val endIso = buildUtcIso(selectedSlotDate, slotEndHour)
                         onCreateOwnerSlot(venueId, startIso, endIso, price, selectedSlotDate.toString())
                     },
+                    onCreateDailySchedule = {
+                        val venueId = selectedOwnerVenueId ?: return@SlotOperationsCard
+                        val price = slotPrice.toDoubleOrNull() ?: return@SlotOperationsCard
+                        onCreateOwnerSlotSchedule(venueId, selectedSlotDate.toString(), slotStartHour, slotEndHour, price)
+                    },
+                    onCopyNextWeek = {
+                        val venueId = selectedOwnerVenueId ?: return@SlotOperationsCard
+                        val sourceWeek = selectedSlotDate.minusDays((selectedSlotDate.dayOfWeek.value - 1).toLong())
+                        onCopyOwnerSlotSchedule(venueId, sourceWeek.toString(), sourceWeek.plusWeeks(1).toString())
+                    },
                     onCreatePeakSlots = {
                         val venueId = selectedOwnerVenueId ?: return@SlotOperationsCard
                         val price = slotPrice.toDoubleOrNull() ?: return@SlotOperationsCard
@@ -668,6 +693,21 @@ private fun VenueOwnerDashboardContent(
             }
         )
     }
+
+    if (showProofMetadataDialog) {
+        AlertDialog(
+            onDismissRequest = { setShowProofMetadataDialog(false); setProofTargetVenueId(null) },
+            title = { Text("Kanıt bilgileri") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(proofDocumentType, setProofDocumentType, label = { Text("Belge türü: Tapu, Kira, İşletme") })
+                    OutlinedTextField(proofExpiresAt, setProofExpiresAt, label = { Text("Geçerlilik bitişi (opsiyonel, YYYY-MM-DD)") })
+                }
+            },
+            confirmButton = { Button(onClick = { setShowProofMetadataDialog(false); proofPicker.launch("*/*") }) { Text("Dosya Seç") } },
+            dismissButton = { TextButton(onClick = { setShowProofMetadataDialog(false); setProofTargetVenueId(null) }) { Text("Vazgeç") } }
+        )
+    }
 }
 
 @Composable
@@ -682,6 +722,8 @@ private fun CreateVenueVerificationCard(
     latitude: String,
     longitude: String,
     proofFileName: String?,
+    proofDocumentType: String,
+    proofExpiresAt: String,
     onNameChange: (String) -> Unit,
     onTypeChange: (String) -> Unit,
     onDescriptionChange: (String) -> Unit,
@@ -691,6 +733,8 @@ private fun CreateVenueVerificationCard(
     onPriceChange: (String) -> Unit,
     onLatitudeChange: (String) -> Unit,
     onLongitudeChange: (String) -> Unit,
+    onProofDocumentTypeChange: (String) -> Unit,
+    onProofExpiresAtChange: (String) -> Unit,
     onPickProof: () -> Unit,
     onSubmit: () -> Unit
 ) {
@@ -726,6 +770,10 @@ private fun CreateVenueVerificationCard(
                 OutlinedTextField(value = latitude, onValueChange = onLatitudeChange, label = { Text("Enlem") }, modifier = Modifier.weight(1f))
                 OutlinedTextField(value = longitude, onValueChange = onLongitudeChange, label = { Text("Boylam") }, modifier = Modifier.weight(1f))
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(value = proofDocumentType, onValueChange = onProofDocumentTypeChange, label = { Text("Belge türü") }, modifier = Modifier.weight(1f))
+                OutlinedTextField(value = proofExpiresAt, onValueChange = onProofExpiresAtChange, label = { Text("Bitiş YYYY-MM-DD") }, modifier = Modifier.weight(1f))
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedButton(onClick = onPickProof, modifier = Modifier.weight(1f)) {
                     Text(proofFileName ?: "Kanıt yükle")
@@ -754,6 +802,8 @@ private fun SlotOperationsCard(
     onSlotEndChange: (String) -> Unit,
     onSlotPriceChange: (String) -> Unit,
     onCreateSlot: () -> Unit,
+    onCreateDailySchedule: () -> Unit,
+    onCopyNextWeek: () -> Unit,
     onCreatePeakSlots: () -> Unit,
     onToggleSlot: (VenueSlot) -> Unit
 ) {
@@ -828,6 +878,16 @@ private fun SlotOperationsCard(
             }
 
             OutlinedButton(
+                onClick = onCreateDailySchedule,
+                enabled = selectedVenueId != null,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.CalendarMonth, contentDescription = null)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Calisma Saatlerinden Slotlari Olustur")
+            }
+
+            OutlinedButton(
                 onClick = onCreatePeakSlots,
                 enabled = selectedVenueId != null,
                 modifier = Modifier.fillMaxWidth()
@@ -835,6 +895,16 @@ private fun SlotOperationsCard(
                 Icon(Icons.Default.CalendarMonth, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text("Akşam Paketini Oluştur (18-21)")
+            }
+
+            OutlinedButton(
+                onClick = onCopyNextWeek,
+                enabled = selectedVenueId != null,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.CalendarMonth, contentDescription = null)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Bu Haftayı Sonraki Haftaya Kopyala")
             }
 
             if (slots.isEmpty()) {
@@ -1224,6 +1294,13 @@ private fun VenuePerformanceCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.64f)
                 )
+                if (!venue.ownershipProofDocumentType.isNullOrBlank()) {
+                    Text(
+                        text = "Belge: ${venue.ownershipProofDocumentType}${venue.ownershipProofExpiresAt?.let { " • Geçerlilik: $it" }.orEmpty()}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
                 Spacer(modifier = Modifier.height(10.dp))
                 OutlinedButton(onClick = onUploadProof, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Default.WarningAmber, contentDescription = null)

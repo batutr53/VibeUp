@@ -5,6 +5,7 @@ public sealed class CreateReviewRequest
     public Guid? ReviewedUserId { get; set; }
     public Guid? VenueId { get; set; }
     public Guid? EventId { get; set; }
+    public Guid? ReservationId { get; set; }
     public int Rating { get; set; }
     public string Comment { get; set; } = string.Empty;
 }
@@ -42,6 +43,10 @@ public sealed class UpdateNotificationPreferencesRequest
     public bool EventEnabled { get; set; } = true;
     public bool ReservationEnabled { get; set; } = true;
     public bool SystemEnabled { get; set; } = true;
+    public bool PremiumEnabled { get; set; } = true;
+    public bool EventReminderEnabled { get; set; } = true;
+    public bool ClubAnnouncementEnabled { get; set; } = true;
+    public bool VenueReservationEnabled { get; set; } = true;
 }
 
 public sealed class UpdateNotificationTypeMuteRequest

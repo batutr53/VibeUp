@@ -17,6 +17,9 @@ public sealed class Event : AuditableEntity
 {
     public Guid OrganizerUserId { get; set; }
     public Guid CategoryId { get; set; }
+    public Guid? ClubId { get; set; }
+    public Guid? RecurrenceGroupId { get; set; }
+    public int RecurrenceIndex { get; set; }
     public string Title { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
     public string City { get; set; } = string.Empty;
@@ -33,9 +36,12 @@ public sealed class Event : AuditableEntity
     public EventLevel Level { get; set; }
     public EventStatus Status { get; set; } = EventStatus.Draft;
     public string? CoverImageUrl { get; set; }
+    public DateTime? Reminder24HoursSentAt { get; set; }
+    public DateTime? Reminder2HoursSentAt { get; set; }
 
     public User OrganizerUser { get; set; } = null!;
     public Category Category { get; set; } = null!;
+    public Club? Club { get; set; }
     public EventSportDetail? SportDetail { get; set; }
     public EventMotorRideDetail? MotorRideDetail { get; set; }
     public EventFootActivityDetail? FootActivityDetail { get; set; }

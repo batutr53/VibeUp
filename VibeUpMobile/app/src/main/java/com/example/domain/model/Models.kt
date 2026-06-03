@@ -338,12 +338,51 @@ data class Club(
     val memberCount: Int,
     val chatRoomId: String? = null,
     val isFollowedByCurrentUser: Boolean,
+    val isFavoriteByCurrentUser: Boolean = false,
     val isMember: Boolean,
     val hasPendingJoinRequest: Boolean = false,
     val canManageMembers: Boolean = false,
+    val canManageEvents: Boolean = false,
+    val canSendAnnouncements: Boolean = false,
+    val canViewAnalytics: Boolean = false,
     val currentUserMembershipRole: String? = null,
+    val operationalStats: ClubOperationalStats? = null,
+    val upcomingEvents: List<ClubCalendarEvent> = emptyList(),
     val members: List<ClubMember> = emptyList(),
-    val pendingJoinRequests: List<ClubJoinRequest> = emptyList()
+    val pendingJoinRequests: List<ClubJoinRequest> = emptyList(),
+    val polls: List<ClubPoll> = emptyList(),
+    val albumPreview: List<ClubAlbumItem> = emptyList()
+)
+
+data class ClubPoll(
+    val id: String,
+    val question: String,
+    val closesAt: String? = null,
+    val isClosed: Boolean = false,
+    val totalVoteCount: Int = 0,
+    val selectedOptionId: String? = null,
+    val options: List<ClubPollOption> = emptyList()
+)
+
+data class ClubPollOption(val id: String, val text: String, val voteCount: Int = 0)
+
+data class ClubAlbumItem(
+    val postId: String,
+    val mediaId: String,
+    val url: String,
+    val thumbnailUrl: String? = null,
+    val caption: String = "",
+    val createdAt: String = ""
+)
+
+data class ConnectionSuggestion(
+    val userId: String,
+    val fullName: String,
+    val username: String? = null,
+    val avatarUrl: String? = null,
+    val mutualFriendCount: Int = 0,
+    val sharedEventCount: Int = 0,
+    val reason: String = ""
 )
 
 data class ClubMember(
@@ -352,7 +391,38 @@ data class ClubMember(
     val username: String? = null,
     val avatarUrl: String? = null,
     val role: String,
+    val canManageMembers: Boolean = false,
+    val canManageEvents: Boolean = false,
+    val canSendAnnouncements: Boolean = false,
+    val canViewAnalytics: Boolean = false,
     val joinedAt: String
+)
+
+data class ClubCalendarEvent(
+    val id: String,
+    val title: String,
+    val startDate: String,
+    val endDate: String,
+    val currentParticipants: Int,
+    val maxParticipants: Int,
+    val recurrenceGroupId: String? = null,
+    val recurrenceIndex: Int = 0
+)
+
+data class Favorites(val clubs: List<Club> = emptyList(), val venues: List<Venue> = emptyList())
+data class TrustScoreAdjustment(val id: String, val delta: Int, val scoreAfter: Int, val reason: String, val sourceType: String, val createdAt: String)
+data class TrustScoreAppeal(val id: String, val reason: String, val status: String, val adminNote: String? = null, val createdAt: String)
+data class TrustScoreSummary(val score: Int, val label: String, val adjustments: List<TrustScoreAdjustment> = emptyList(), val appeals: List<TrustScoreAppeal> = emptyList())
+
+data class ClubOperationalStats(
+    val pendingJoinRequestCount: Int = 0,
+    val moderatorCount: Int = 0,
+    val newMemberCountLast30Days: Int = 0,
+    val eventCount: Int = 0,
+    val upcomingEventCount: Int = 0,
+    val totalApprovedParticipantCount: Int = 0,
+    val activeWaitlistCount: Int = 0,
+    val checkedInParticipantCount: Int = 0
 )
 
 data class ClubJoinRequest(
@@ -399,6 +469,10 @@ data class NotificationPreferences(
     val eventEnabled: Boolean = true,
     val reservationEnabled: Boolean = true,
     val systemEnabled: Boolean = true,
+    val premiumEnabled: Boolean = true,
+    val eventReminderEnabled: Boolean = true,
+    val clubAnnouncementEnabled: Boolean = true,
+    val venueReservationEnabled: Boolean = true,
     val mutedTypes: List<String> = emptyList()
 )
 
@@ -693,6 +767,11 @@ data class EventParticipantSummary(
 
 data class Event(
     val id: String,
+    val clubId: String? = null,
+    val clubName: String? = null,
+    val recurrenceGroupId: String? = null,
+    val recurrenceIndex: Int = 0,
+    val repeatWeeks: Int = 0,
     val title: String,
     val description: String,
     val category: String, // "Futbol", "Voleybol", "Tenis", "Masa Tenisi", "Sinema", "Kahve", "Date", "Yürüyüş"
@@ -794,6 +873,7 @@ data class Venue(
     val imageUrl: String,
     val rating: Double,
     val pricePerHour: Double,
+    val isFavoriteByCurrentUser: Boolean = false,
     val hasAvailableSlotToday: Boolean = false,
     val availableSlots: List<VenueSlot>,
     val distanceKm: Double? = null,
@@ -802,7 +882,12 @@ data class Venue(
     val hasOwnershipProof: Boolean = false,
     val ownershipProofUrl: String? = null,
     val ownershipProofFileName: String? = null,
-    val verificationNote: String? = null
+    val ownershipProofDocumentType: String? = null,
+    val ownershipProofExpiresAt: String? = null,
+    val verificationNote: String? = null,
+    val galleryImageUrls: List<String> = emptyList(),
+    val amenities: List<String> = emptyList(),
+    val rules: List<String> = emptyList()
 )
 
 data class Reservation(
@@ -817,7 +902,10 @@ data class Reservation(
     val totalAmount: Double,
     val depositAmount: Double,
     val status: String, // "Onaylandı", "Tamamlandı", "İptal"
-    val paymentStatus: String // "Kapora Ödendi", "Tamamı Ödendi"
+    val paymentStatus: String, // "Kapora Ödendi", "Tamamı Ödendi"
+    val entryCode: String? = null,
+    val checkInQrPayload: String? = null,
+    val checkedInAt: String? = null
 )
 
 data class ReservationDetail(
@@ -830,6 +918,8 @@ data class ReservationDetail(
     val canComplete: Boolean,
     val canMarkNoShow: Boolean,
     val canManualRefund: Boolean,
+    val canCheckIn: Boolean,
+    val canReview: Boolean,
     val payments: List<ReservationPayment> = emptyList(),
     val history: List<ReservationHistory> = emptyList()
 )
@@ -1011,6 +1101,8 @@ data class VenueOwnerVenue(
     val approvalStatus: String = "",
     val isVerified: Boolean = false,
     val hasOwnershipProof: Boolean = false,
+    val ownershipProofDocumentType: String? = null,
+    val ownershipProofExpiresAt: String? = null,
     val verificationNote: String? = null
 )
 

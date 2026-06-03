@@ -36,8 +36,11 @@ sealed class Screen(val route: String) {
         fun createRoute(reservationId: String) = "reservation_detail/$reservationId"
     }
     object Profile : Screen("profile")
+    object ProfileSettings : Screen("profile_settings")
     object ProfileEdit : Screen("profile_edit")
     object Gamification : Screen("gamification")
+    object Favorites : Screen("favorites")
+    object TrustCenter : Screen("trust_center")
     object Premium : Screen("premium")
     object CreatePost : Screen("create_post")
     object CreateStory : Screen("create_story")
@@ -63,6 +66,9 @@ sealed class Screen(val route: String) {
     object Clubs : Screen("clubs")
     object ClubProfile : Screen("club_profile/{clubId}") {
         fun createRoute(clubId: String) = "club_profile/$clubId"
+    }
+    object ClubCalendar : Screen("club_calendar/{clubId}/{canManage}") {
+        fun createRoute(clubId: String, canManage: Boolean) = "club_calendar/$clubId/$canManage"
     }
     object UserProfile : Screen("user_profile/{userId}") {
         fun createRoute(userId: String) = "user_profile/$userId"

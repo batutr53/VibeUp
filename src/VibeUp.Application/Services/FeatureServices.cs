@@ -11,6 +11,7 @@ using FluentValidation;
 using Mapster;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Cryptography;
+using System.Text.Json;
 
 namespace VibeUp.Application.Services;
 
@@ -27,6 +28,8 @@ public sealed class EventService : ServiceBase, IEventService
     private readonly IRepository<User> _users;
     private readonly IRepository<UserBlock> _blocks;
     private readonly IRepository<UserFollow> _follows;
+    private readonly IRepository<Club> _clubs;
+    private readonly IRepository<ClubMember> _clubMembers;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUserService _currentUserService;
     private readonly IDateTimeProvider _dateTimeProvider;
@@ -44,7 +47,7 @@ public sealed class EventService : ServiceBase, IEventService
 
     public EventService(IRepository<Event> events, IRepository<Category> categories, IRepository<EventParticipant> participants, IRepository<EventWaitlistEntry> waitlistEntries, IRepository<EventInvitation> invitations,
         IRepository<EventSportDetail> sportDetails, IRepository<Notification> notifications, IRepository<Venue> venues,
-        IRepository<User> users, IRepository<UserBlock> blocks, IRepository<UserFollow> follows, IUnitOfWork unitOfWork, ICurrentUserService currentUserService, IDateTimeProvider dateTimeProvider,
+        IRepository<User> users, IRepository<UserBlock> blocks, IRepository<UserFollow> follows, IRepository<Club> clubs, IRepository<ClubMember> clubMembers, IUnitOfWork unitOfWork, ICurrentUserService currentUserService, IDateTimeProvider dateTimeProvider,
         IChatAutomationService chatAutomationService, INotificationSender notificationSender, IFileStorageService fileStorageService,
         IGamificationEventHandler gamificationEventHandler, IEntitlementService entitlementService, IEventBoostService eventBoostService,
         IRepository<PremiumPurchase> premiumPurchases,
@@ -62,6 +65,8 @@ public sealed class EventService : ServiceBase, IEventService
         _users = users;
         _blocks = blocks;
         _follows = follows;
+        _clubs = clubs;
+        _clubMembers = clubMembers;
         _unitOfWork = unitOfWork;
         _currentUserService = currentUserService;
         _dateTimeProvider = dateTimeProvider;
@@ -128,6 +133,10 @@ public sealed class EventService : ServiceBase, IEventService
                 .Select(x => new EventListItemResponse
                 {
                     Id = x.Id,
+                    ClubId = x.ClubId,
+                    ClubName = x.Club != null ? x.Club.Name : null,
+                    RecurrenceGroupId = x.RecurrenceGroupId,
+                    RecurrenceIndex = x.RecurrenceIndex,
                     Title = x.Title,
                     CategoryName = x.Category.Name,
                     CategoryIconName = x.Category.IconName,
@@ -175,6 +184,10 @@ public sealed class EventService : ServiceBase, IEventService
                 .Select(x => new EventListItemResponse
                 {
                     Id = x.Id,
+                    ClubId = x.ClubId,
+                    ClubName = x.Club != null ? x.Club.Name : null,
+                    RecurrenceGroupId = x.RecurrenceGroupId,
+                    RecurrenceIndex = x.RecurrenceIndex,
                     Title = x.Title,
                     CategoryName = x.Category.Name,
                     CategoryIconName = x.Category.IconName,
@@ -243,11 +256,34 @@ public sealed class EventService : ServiceBase, IEventService
         {
             throw new BusinessException("Kategori bulunamadi.");
         }
+        if (request.ClubId.HasValue)
+        {
+            var canCreateForClub = await _clubs.Query().AnyAsync(x => x.Id == request.ClubId.Value && x.OwnerUserId == userId, cancellationToken) ||
+                await _clubMembers.Query().AnyAsync(x =>
+                    x.ClubId == request.ClubId.Value &&
+                    x.UserId == userId &&
+                    (x.Role == ClubMemberRole.Owner || (x.Role == ClubMemberRole.Moderator && x.CanManageEvents)), cancellationToken);
+            if (!canCreateForClub)
+            {
+                throw new ForbiddenException("Bu kulup icin etkinlik olusturma yetkiniz yok.");
+            }
+        }
+        if (request.RepeatWeeks is < 0 or > 12)
+        {
+            throw new BusinessException("Tekrar eden etkinlik en fazla 12 hafta icin olusturulabilir.");
+        }
+        if (request.RepeatWeeks > 0 && (request.MotorRideDetails is not null || request.FootActivityDetails is not null))
+        {
+            throw new BusinessException("Rota etkinlikleri tekrar serisi olarak olusturulamaz.");
+        }
+        var recurrenceGroupId = request.RepeatWeeks > 0 ? Guid.NewGuid() : (Guid?)null;
 
         var evt = new Event
         {
             OrganizerUserId = userId,
             CategoryId = request.CategoryId,
+            ClubId = request.ClubId,
+            RecurrenceGroupId = recurrenceGroupId,
             Title = request.Title,
             Description = request.Description,
             City = request.City,
@@ -311,6 +347,64 @@ public sealed class EventService : ServiceBase, IEventService
         _users.Update(organizer);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        var recurringEvents = new List<Event>();
+        for (var recurrenceIndex = 1; recurrenceIndex <= request.RepeatWeeks; recurrenceIndex++)
+        {
+            var recurringEvent = new Event
+            {
+                OrganizerUserId = userId,
+                CategoryId = request.CategoryId,
+                ClubId = request.ClubId,
+                RecurrenceGroupId = recurrenceGroupId,
+                RecurrenceIndex = recurrenceIndex,
+                Title = request.Title,
+                Description = request.Description,
+                City = request.City,
+                District = request.District,
+                LocationName = request.LocationName,
+                Latitude = request.Latitude,
+                Longitude = request.Longitude,
+                StartDate = request.StartDate.ToUniversalTime().AddDays(7 * recurrenceIndex),
+                EndDate = request.EndDate.ToUniversalTime().AddDays(7 * recurrenceIndex),
+                MaxParticipants = request.MaxParticipants,
+                CurrentParticipants = 1,
+                PricePerPerson = request.PricePerPerson,
+                RequiresApproval = request.RequiresApproval,
+                Level = EnumParser.ParseOrThrow<EventLevel>(request.Level, "Level"),
+                Status = EventStatus.Published
+            };
+            await _events.AddAsync(recurringEvent, cancellationToken);
+            await _participants.AddAsync(new EventParticipant
+            {
+                EventId = recurringEvent.Id,
+                UserId = userId,
+                Status = EventParticipantStatus.Approved,
+                JoinedAt = _dateTimeProvider.UtcNow,
+                ApprovedAt = _dateTimeProvider.UtcNow
+            }, cancellationToken);
+            if (request.SportDetails is not null)
+            {
+                await _sportDetails.AddAsync(new EventSportDetail
+                {
+                    EventId = recurringEvent.Id,
+                    MatchType = request.SportDetails.MatchType,
+                    MissingPlayerCount = request.SportDetails.MissingPlayerCount,
+                    SkillLevel = request.SportDetails.SkillLevel,
+                    VenueId = request.SportDetails.VenueId
+                }, cancellationToken);
+            }
+            recurringEvents.Add(recurringEvent);
+        }
+        if (recurringEvents.Count > 0)
+        {
+            organizer.CreatedEventCount += recurringEvents.Count;
+            _users.Update(organizer);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            foreach (var recurringEvent in recurringEvents)
+            {
+                await _chatAutomationService.CreateEventChatRoomAsync(recurringEvent.Id, userId, recurringEvent.Title, cancellationToken);
+            }
+        }
         await _entitlementService.ConsumeUsageAsync(userId, PremiumFeatureCodes.EventCreateMonthlyLimit, 1, null, cancellationToken);
         await _chatAutomationService.CreateEventChatRoomAsync(evt.Id, userId, evt.Title, cancellationToken);
         await _gamificationEventHandler.OnEventCreatedAsync(userId, evt.Id, cancellationToken);
@@ -833,6 +927,7 @@ public sealed class EventService : ServiceBase, IEventService
     private IQueryable<Event> LoadEventDetailQuery() => _events.Query()
         .AsNoTracking()
         .Include(x => x.Category)
+        .Include(x => x.Club)
         .Include(x => x.OrganizerUser)
         .Include(x => x.SportDetail).ThenInclude(x => x!.Venue)
         .Include(x => x.MotorRideDetail!).ThenInclude(x => x.RestStops)
@@ -854,10 +949,14 @@ public sealed class EventService : ServiceBase, IEventService
     private EventDetailResponse MapEventDetail(Event evt) => new()
     {
         Id = evt.Id,
+        ClubId = evt.ClubId,
+        ClubName = evt.Club?.Name,
+        RecurrenceGroupId = evt.RecurrenceGroupId,
+        RecurrenceIndex = evt.RecurrenceIndex,
         Title = evt.Title,
         Description = evt.Description,
         Category = evt.Category.Adapt<CategoryResponse>(),
-        Organizer = evt.OrganizerUser.Adapt<UserResponse>(),
+        Organizer = SocialMapping.ToUserResponse(evt.OrganizerUser),
         CoverImageUrl = evt.CoverImageUrl,
         City = evt.City,
         District = evt.District,
@@ -1532,17 +1631,19 @@ public sealed class VenueService : ServiceBase, IVenueService
 {
     private readonly IRepository<Venue> _venues;
     private readonly IRepository<VenueSlot> _slots;
+    private readonly IRepository<VenueFavorite> _favorites;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUserService _currentUserService;
     private readonly IFileStorageService _fileStorageService;
     private readonly IValidator<CreateVenueRequest> _venueValidator;
     private readonly IValidator<CreateVenueSlotRequest> _slotValidator;
 
-    public VenueService(IRepository<Venue> venues, IRepository<VenueSlot> slots, IUnitOfWork unitOfWork, ICurrentUserService currentUserService,
+    public VenueService(IRepository<Venue> venues, IRepository<VenueSlot> slots, IRepository<VenueFavorite> favorites, IUnitOfWork unitOfWork, ICurrentUserService currentUserService,
         IFileStorageService fileStorageService, IValidator<CreateVenueRequest> venueValidator, IValidator<CreateVenueSlotRequest> slotValidator)
     {
         _venues = venues;
         _slots = slots;
+        _favorites = favorites;
         _unitOfWork = unitOfWork;
         _currentUserService = currentUserService;
         _fileStorageService = fileStorageService;
@@ -1567,6 +1668,17 @@ public sealed class VenueService : ServiceBase, IVenueService
         if (request.MaxPrice.HasValue) query = query.Where(x => x.PricePerHour <= request.MaxPrice.Value);
         if (!string.IsNullOrWhiteSpace(request.Search)) query = query.Where(x => x.Name.Contains(request.Search) || x.Address.Contains(request.Search));
         if (request.HasAvailableSlot == true) query = query.Where(x => x.Slots.Any(s => s.IsAvailable && !s.IsReserved));
+        if (request.SlotDate.HasValue)
+        {
+            var slotDate = request.SlotDate.Value.Date;
+            var slotStart = DateTime.SpecifyKind(slotDate.Add(request.SlotStartTime ?? TimeSpan.Zero), DateTimeKind.Utc);
+            var slotEnd = DateTime.SpecifyKind(slotDate.Add(request.SlotEndTime ?? TimeSpan.FromDays(1)), DateTimeKind.Utc);
+            query = query.Where(x => x.Slots.Any(s =>
+                s.StartTime >= slotStart &&
+                s.EndTime <= slotEnd &&
+                s.IsAvailable &&
+                !s.IsReserved));
+        }
 
         var today = DateTime.UtcNow.Date;
         List<VenueListItemResponse> items;
@@ -1638,6 +1750,18 @@ public sealed class VenueService : ServiceBase, IVenueService
                 }).ToListAsync(cancellationToken);
         }
 
+        if (_currentUserService.UserId.HasValue)
+        {
+            var favoriteIds = await _favorites.Query().AsNoTracking()
+                .Where(x => x.UserId == _currentUserService.UserId.Value && items.Select(i => i.Id).Contains(x.VenueId))
+                .Select(x => x.VenueId)
+                .ToListAsync(cancellationToken);
+            foreach (var item in items)
+            {
+                item.IsFavoriteByCurrentUser = favoriteIds.Contains(item.Id);
+            }
+        }
+
         return new PagedResult<VenueListItemResponse> { Items = items, Page = request.Page, PageSize = request.PageSize, TotalCount = total };
     }
 
@@ -1652,7 +1776,7 @@ public sealed class VenueService : ServiceBase, IVenueService
             throw new NotFoundException("Mekan bulunamadi.");
         }
 
-        return new VenueDetailResponse
+        var response = new VenueDetailResponse
         {
             Id = venue.Id,
             Name = venue.Name,
@@ -1664,6 +1788,9 @@ public sealed class VenueService : ServiceBase, IVenueService
             Latitude = venue.Latitude,
             Longitude = venue.Longitude,
             ImageUrl = venue.ImageUrl,
+            GalleryImageUrls = DeserializeList(venue.GalleryImageUrls),
+            Amenities = DeserializeList(venue.Amenities),
+            Rules = DeserializeList(venue.Rules),
             Rating = venue.Rating,
             PricePerHour = venue.PricePerHour,
             AvailableSlots = venue.ApprovalStatus == VenueApprovalStatus.Approved
@@ -1672,13 +1799,37 @@ public sealed class VenueService : ServiceBase, IVenueService
             ApprovalStatus = venue.ApprovalStatus.ToString(),
             IsVerified = venue.ApprovalStatus == VenueApprovalStatus.Approved,
             HasOwnershipProof = (isOwner || isAdmin) && !string.IsNullOrWhiteSpace(venue.OwnershipProofUrl),
-            OwnershipProofUrl = isOwner || isAdmin ? BuildOwnershipProofDownloadUrl(venue.Id) : null,
+            OwnershipProofUrl = (isOwner || isAdmin) && !string.IsNullOrWhiteSpace(venue.OwnershipProofUrl)
+                ? BuildOwnershipProofDownloadUrl(venue.Id)
+                : null,
             OwnershipProofFileName = isOwner || isAdmin ? venue.OwnershipProofFileName : null,
+            OwnershipProofDocumentType = isOwner || isAdmin ? venue.OwnershipProofDocumentType : null,
+            OwnershipProofExpiresAt = isOwner || isAdmin ? venue.OwnershipProofExpiresAt : null,
             VerificationNote = isOwner || isAdmin ? venue.VerificationNote : null,
             SubmittedForReviewAt = isOwner || isAdmin ? venue.SubmittedForReviewAt : null,
             ApprovedAt = isOwner || isAdmin ? venue.ApprovedAt : null,
             RejectedAt = isOwner || isAdmin ? venue.RejectedAt : null
         };
+        response.IsFavoriteByCurrentUser = _currentUserService.UserId.HasValue &&
+            await _favorites.Query().AnyAsync(x => x.VenueId == venue.Id && x.UserId == _currentUserService.UserId.Value, cancellationToken);
+        return response;
+    }
+
+    public async Task<VenueDetailResponse> SetFavoriteAsync(Guid id, bool isFavorite, CancellationToken cancellationToken = default)
+    {
+        var userId = RequireUserId(_currentUserService);
+        _ = await GetByIdAsync(id, cancellationToken);
+        var existing = await _favorites.Query().FirstOrDefaultAsync(x => x.VenueId == id && x.UserId == userId, cancellationToken);
+        if (isFavorite && existing is null)
+        {
+            await _favorites.AddAsync(new VenueFavorite { VenueId = id, UserId = userId }, cancellationToken);
+        }
+        else if (!isFavorite && existing is not null)
+        {
+            _favorites.Delete(existing);
+        }
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return await GetByIdAsync(id, cancellationToken);
     }
 
     public async Task<VenueDetailResponse> CreateAsync(CreateVenueRequest request, CancellationToken cancellationToken = default)
@@ -1698,6 +1849,9 @@ public sealed class VenueService : ServiceBase, IVenueService
             Latitude = request.Latitude,
             Longitude = request.Longitude,
             ImageUrl = request.ImageUrl,
+            GalleryImageUrls = SerializeList(request.GalleryImageUrls),
+            Amenities = SerializeList(request.Amenities),
+            Rules = SerializeList(request.Rules),
             PricePerHour = request.PricePerHour,
             ApprovalStatus = VenueApprovalStatus.Draft,
             IsActive = false
@@ -1728,6 +1882,9 @@ public sealed class VenueService : ServiceBase, IVenueService
         venue.Latitude = request.Latitude;
         venue.Longitude = request.Longitude;
         venue.ImageUrl = request.ImageUrl;
+        venue.GalleryImageUrls = SerializeList(request.GalleryImageUrls);
+        venue.Amenities = SerializeList(request.Amenities);
+        venue.Rules = SerializeList(request.Rules);
         venue.PricePerHour = request.PricePerHour;
         if (!string.Equals(_currentUserService.Role, nameof(UserRole.Admin), StringComparison.OrdinalIgnoreCase))
         {
@@ -1759,7 +1916,7 @@ public sealed class VenueService : ServiceBase, IVenueService
         return (venue.OwnershipProofUrl, venue.OwnershipProofFileName ?? "ownership-proof");
     }
 
-    public async Task<VenueDetailResponse> UploadOwnershipProofAsync(Guid id, Stream stream, string fileName, string contentType, CancellationToken cancellationToken = default)
+    public async Task<VenueDetailResponse> UploadOwnershipProofAsync(Guid id, Stream stream, string fileName, string contentType, string? documentType = null, DateTime? expiresAt = null, CancellationToken cancellationToken = default)
     {
         var userId = RequireUserId(_currentUserService);
         var venue = await _venues.GetByIdAsync(id, cancellationToken) ?? throw new NotFoundException("Mekan bulunamadi.");
@@ -1778,6 +1935,8 @@ public sealed class VenueService : ServiceBase, IVenueService
             ?? throw new BusinessException("Kanıt dosyasi yuklenemedi.");
         venue.OwnershipProofUrl = proofUrl;
         venue.OwnershipProofFileName = fileName;
+        venue.OwnershipProofDocumentType = string.IsNullOrWhiteSpace(documentType) ? "OwnershipProof" : documentType.Trim();
+        venue.OwnershipProofExpiresAt = expiresAt?.ToUniversalTime();
         venue.ApprovalStatus = VenueApprovalStatus.PendingReview;
         venue.SubmittedForReviewAt = DateTime.UtcNow;
         venue.ApprovedAt = null;
@@ -1860,6 +2019,14 @@ public sealed class VenueService : ServiceBase, IVenueService
 
     private static string BuildOwnershipProofDownloadUrl(Guid venueId)
         => $"/api/venues/{venueId}/ownership-proof";
+
+    private static string SerializeList(IReadOnlyCollection<string> values)
+        => JsonSerializer.Serialize(values.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct().ToArray());
+
+    private static IReadOnlyCollection<string> DeserializeList(string? value)
+        => string.IsNullOrWhiteSpace(value)
+            ? Array.Empty<string>()
+            : JsonSerializer.Deserialize<string[]>(value) ?? Array.Empty<string>();
 
     private static decimal CalculateDistanceKm(decimal originLatitude, decimal originLongitude, decimal destinationLatitude, decimal destinationLongitude)
     {

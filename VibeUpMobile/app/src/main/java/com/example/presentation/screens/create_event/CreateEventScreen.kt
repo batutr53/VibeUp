@@ -57,6 +57,7 @@ fun CreateEventScreen(
     val context = LocalContext.current
     val currentUser by viewModel.currentUser.collectAsState()
     val venues by viewModel.venues.collectAsState()
+    val clubs by viewModel.clubs.collectAsState()
     val scope = rememberCoroutineScope()
 
     var currentStep by remember { mutableStateOf(1) }
@@ -84,6 +85,8 @@ fun CreateEventScreen(
     var selectedSlotId by remember { mutableStateOf("") }
     var selectedSlotEndTime by remember { mutableStateOf("") }
     var selectedVenueDetail by remember { mutableStateOf<com.example.domain.model.Venue?>(null) }
+    var selectedClubId by remember { mutableStateOf<String?>(null) }
+    var repeatWeeks by remember { mutableStateOf(0) }
 
     // Dynamic Coffee/Cinema/Date fields
     var venueNameSec by remember { mutableStateOf("") }
@@ -271,7 +274,7 @@ fun CreateEventScreen(
                         // ADIM 1: SEÇİM KATEGORİSİ
                         currentStep == 1 -> {
                             Text("Adım 1: Kategori Seçimi", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            Text("Etkinliğinin ana temasını seç, insanları buna göre davet edelim:", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                            Text("Etkinliğinin ana temasını seç, insanları buna göre davet edelim:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             categories.forEach { cat ->
                                 val isChosen = category == cat.name
                                 val color = getCategoryColor(cat.name)
@@ -324,7 +327,7 @@ fun CreateEventScreen(
                             Text(
                                 "$activityLabel için standart etkinlik veya harita/rota planlı oturum seçebilirsin.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color.Gray
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
 
                             if (routeAccess?.canCreateMapRoute == true) {
@@ -558,7 +561,56 @@ fun CreateEventScreen(
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Column {
                                     Text("Katılım Onaylı Olsun", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                    Text("Katılmak isteyenler önce sizden onay alır.", fontSize = 12.sp, color = Color.Gray)
+                                    Text("Katılmak isteyenler önce sizden onay alır.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+
+                            val manageableClubs = clubs.filter {
+                                it.ownerUserId == currentUser?.id || it.currentUserMembershipRole.equals("Moderator", ignoreCase = true)
+                            }
+                            if (manageableClubs.isNotEmpty()) {
+                                Card(
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.05f)),
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text("Kulup Etkinligi", fontWeight = FontWeight.Bold)
+                                        Text("Etkinligi bir kulube baglayabilir veya genel etkinlik olarak birakabilirsin.", style = MaterialTheme.typography.bodySmall)
+                                        FilterChip(
+                                            selected = selectedClubId == null,
+                                            onClick = { selectedClubId = null },
+                                            label = { Text("Genel etkinlik") }
+                                        )
+                                        manageableClubs.forEach { club ->
+                                            FilterChip(
+                                                selected = selectedClubId == club.id,
+                                                onClick = { selectedClubId = club.id },
+                                                label = { Text(club.name) }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            if (selectedClubId != null) {
+                                Card(
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.05f)),
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text("Tekrarlayan Etkinlik", fontWeight = FontWeight.Bold)
+                                        Text("Ayni etkinligi haftalik olarak takvime ekle.", style = MaterialTheme.typography.bodySmall)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            listOf(0, 4, 8, 12).forEach { weeks ->
+                                                FilterChip(
+                                                    selected = repeatWeeks == weeks,
+                                                    onClick = { repeatWeeks = weeks },
+                                                    label = { Text(if (weeks == 0) "Tek sefer" else "$weeks hafta") }
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
 
@@ -694,7 +746,7 @@ fun CreateEventScreen(
                                             Spacer(modifier = Modifier.width(10.dp))
                                             Column {
                                                 Text("Grup Sosyalleşmesi", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                                Text("Toplu arkadaş edinme buluşması.", fontSize = 12.sp, color = Color.Gray)
+                                                Text("Toplu arkadaş edinme buluşması.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                         }
                                     }
@@ -914,6 +966,8 @@ fun CreateEventScreen(
                             
                             val newEventObj = Event(
                                 id = "",
+                                clubId = selectedClubId,
+                                repeatWeeks = repeatWeeks,
                                 title = title,
                                 description = description,
                                 category = category,

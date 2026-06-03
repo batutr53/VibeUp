@@ -200,9 +200,6 @@ public sealed class NotificationSender : INotificationSender
         {
             foreach (var pushToken in pushTokens)
             {
-                using var request = new HttpRequestMessage(HttpMethod.Post, $"{_options.FirebaseApiUrl.TrimEnd('/')}/v1/projects/{projectId}/messages:send");
-                request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", accessToken);
-
                 var payloadData = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 {
                     ["type"] = type,
@@ -244,13 +241,30 @@ public sealed class NotificationSender : INotificationSender
                     }
                 };
 
-                request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
-                using var response = await client.SendAsync(request, cancellationToken);
-                if (!response.IsSuccessStatusCode)
+                var serializedPayload = JsonSerializer.Serialize(payload);
+                HttpResponseMessage? response = null;
+                for (var attempt = 1; attempt <= Math.Max(1, _options.MaxAttempts); attempt++)
                 {
+                    response?.Dispose();
+                    using var request = new HttpRequestMessage(HttpMethod.Post, $"{_options.FirebaseApiUrl.TrimEnd('/')}/v1/projects/{projectId}/messages:send");
+                    request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", accessToken);
+                    request.Content = new StringContent(serializedPayload, Encoding.UTF8, "application/json");
+                    response = await client.SendAsync(request, cancellationToken);
+                    if (response.IsSuccessStatusCode) break;
                     var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
-                    _logger.LogWarning("Push notification failed for user {UserId}. StatusCode: {StatusCode}, Response: {Response}", userId, response.StatusCode, responseBody);
+                    _logger.LogWarning("Push notification attempt {Attempt}/{MaxAttempts} failed for user {UserId}. StatusCode: {StatusCode}, Response: {Response}", attempt, _options.MaxAttempts, userId, response.StatusCode, responseBody);
+                    if (IsPermanentTokenFailure(response.StatusCode, responseBody))
+                    {
+                        await DeactivateTokenAsync(pushToken);
+                        break;
+                    }
+                    if (!IsTransientFailure(response.StatusCode))
+                    {
+                        break;
+                    }
+                    if (attempt < _options.MaxAttempts) await Task.Delay(TimeSpan.FromSeconds(Math.Max(1, _options.RetryDelaySeconds) * attempt), cancellationToken);
                 }
+                response?.Dispose();
             }
         }
         catch (Exception ex)
@@ -258,6 +272,27 @@ public sealed class NotificationSender : INotificationSender
             _logger.LogWarning(ex, "Push notification send failed for user {UserId}", userId);
         }
     }
+
+    private async Task DeactivateTokenAsync(string token)
+    {
+        await _deviceTokens.Query()
+            .Where(x => x.Token == token && x.IsActive)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.IsActive, false), CancellationToken.None);
+        _logger.LogInformation("Inactive push token removed from delivery rotation");
+    }
+
+    private static bool IsPermanentTokenFailure(System.Net.HttpStatusCode statusCode, string responseBody)
+        => statusCode is System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.NotFound
+            || responseBody.Contains("\"UNREGISTERED\"", StringComparison.OrdinalIgnoreCase)
+            || responseBody.Contains("\"INVALID_ARGUMENT\"", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsTransientFailure(System.Net.HttpStatusCode statusCode)
+        => statusCode is System.Net.HttpStatusCode.RequestTimeout
+            or System.Net.HttpStatusCode.TooManyRequests
+            or System.Net.HttpStatusCode.InternalServerError
+            or System.Net.HttpStatusCode.BadGateway
+            or System.Net.HttpStatusCode.ServiceUnavailable
+            or System.Net.HttpStatusCode.GatewayTimeout;
 
     private async Task<string> GetAccessTokenAsync(CancellationToken cancellationToken)
     {
@@ -403,4 +438,6 @@ public sealed class PushNotificationOptions
     public string ProjectId { get; set; } = string.Empty;
     public string ServiceAccountJsonPath { get; set; } = string.Empty;
     public string FirebaseApiUrl { get; set; } = "https://fcm.googleapis.com";
+    public int MaxAttempts { get; set; } = 3;
+    public int RetryDelaySeconds { get; set; } = 5;
 }

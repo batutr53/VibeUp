@@ -8,6 +8,7 @@ namespace VibeUp.Application.Abstractions;
 public interface IPremiumOptions
 {
     bool AllowMockPayments { get; }
+    bool TestPremiumAccessEnabled { get; }
 }
 
 public interface IPlanService
@@ -102,6 +103,8 @@ public interface IPremiumFacadeService
     Task<ClubPremiumSummaryResponse> GetClubPremiumSummaryAsync(Guid clubId, CancellationToken cancellationToken = default);
     Task<PremiumCheckoutResponse> CreateCheckoutAsync(CreatePremiumCheckoutRequest request, CancellationToken cancellationToken = default);
     Task<PremiumCheckoutResponse> CompleteCheckoutAsync(CompletePremiumCheckoutRequest request, CancellationToken cancellationToken = default);
+    Task<TrPosPremiumPaymentSessionResponse> StartTrPosPaymentAsync(StartTrPosPremiumPaymentRequest request, string returnUrl, string userIp, CancellationToken cancellationToken = default);
+    Task<bool> CompleteTrPosPaymentAsync(IReadOnlyDictionary<string, string> values, CancellationToken cancellationToken = default);
     Task MockSubscribeAsync(string planCode, CancellationToken cancellationToken = default);
     Task MockClubSubscribeAsync(Guid clubId, string planCode, CancellationToken cancellationToken = default);
     Task<PremiumPurchaseResponse> MockPurchaseAsync(MockPurchaseRequest request, CancellationToken cancellationToken = default);

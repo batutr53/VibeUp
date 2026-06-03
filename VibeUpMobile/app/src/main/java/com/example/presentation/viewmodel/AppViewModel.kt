@@ -59,6 +59,7 @@ class AppViewModel(
     private val markVenueOwnerReservationNoShowUseCase: MarkVenueOwnerReservationNoShowUseCase,
     private val manualRefundVenueOwnerReservationUseCase: ManualRefundVenueOwnerReservationUseCase
 ) : ViewModel() {
+    fun runAsync(block: suspend () -> Unit) { viewModelScope.launch { block() } }
 
     init {
         viewModelScope.launch {
@@ -816,6 +817,15 @@ class AppViewModel(
 
     suspend fun getVenueDetail(venueId: String): Venue? = getVenueByIdUseCase(venueId)
 
+    suspend fun getVenueAvailability(venueId: String, date: String): List<VenueSlot> =
+        appRepository.getVenueAvailability(venueId, date).getOrDefault(emptyList())
+
+    suspend fun getVenueReviews(venueId: String): List<Review> =
+        when (val result = appRepository.getVenueReviews(venueId)) {
+            is com.example.domain.repository.NetworkResult.Success -> result.data
+            else -> emptyList()
+        }
+
     fun refreshAll() {
         viewModelScope.launch {
             appRepository.refresh()
@@ -907,6 +917,77 @@ class AppViewModel(
     fun rejectClubJoinRequest(clubId: String, requestId: String, onResult: (Result<Club>) -> Unit = {}) {
         viewModelScope.launch {
             onResult(appRepository.rejectClubJoinRequest(clubId, requestId))
+        }
+    }
+
+    fun startTrPosPremiumPayment(planCode:String,billingPeriod:String,cardHolder:String,cardNumber:String,expMonth:String,expYear:String,cv2:String,onResult:(Result<String>)->Unit){
+        viewModelScope.launch{onResult(appRepository.startTrPosPremiumPayment(planCode,billingPeriod,cardHolder,cardNumber,expMonth,expYear,cv2))}
+    }
+
+    fun toggleClubFavorite(club: Club, onResult: (Result<Club>) -> Unit = {}) {
+        viewModelScope.launch {
+            onResult(appRepository.setClubFavorite(club.id, !club.isFavoriteByCurrentUser))
+        }
+    }
+
+    suspend fun getFavorites() = appRepository.getFavorites()
+    suspend fun getTrustScore() = appRepository.getTrustScore()
+    suspend fun getConnectionSuggestions() = appRepository.getConnectionSuggestions()
+    suspend fun getPostEventConnections() = appRepository.getPostEventConnections()
+    suspend fun createClubPoll(clubId: String, question: String, options: List<String>) = appRepository.createClubPoll(clubId, question, options)
+    suspend fun voteClubPoll(clubId: String, pollId: String, optionId: String) = appRepository.voteClubPoll(clubId, pollId, optionId)
+    suspend fun addClubAlbumItem(clubId: String, media: SocialMediaUpload, caption: String) = appRepository.addClubAlbumItem(clubId, media, caption)
+    suspend fun createTrustScoreAppeal(reason: String) = appRepository.createTrustScoreAppeal(reason)
+    suspend fun getClubCalendar(clubId: String, year: Int, month: Int) = appRepository.getClubCalendar(clubId, year, month)
+    suspend fun updateClubEventSeries(clubId: String, recurrenceGroupId: String, title: String) = appRepository.updateClubEventSeries(clubId, recurrenceGroupId, title)
+    suspend fun cancelClubEventSeries(clubId: String, recurrenceGroupId: String) = appRepository.cancelClubEventSeries(clubId, recurrenceGroupId)
+
+    fun toggleVenueFavorite(venue: Venue, onResult: (Result<Venue>) -> Unit = {}) {
+        viewModelScope.launch {
+            onResult(appRepository.setVenueFavorite(venue.id, !venue.isFavoriteByCurrentUser))
+        }
+    }
+
+    fun checkInReservation(reservationId: String, entryCode: String) {
+        viewModelScope.launch {
+            appRepository.checkInVenueOwnerReservation(reservationId, entryCode).fold(
+                onSuccess = {
+                    _profileFeedback.value = "Saha girisi dogrulandi."
+                    loadReservationDetail(reservationId)
+                },
+                onFailure = { _profileFeedback.value = it.message ?: "Giris kodu dogrulanamadi." }
+            )
+        }
+    }
+
+    fun reviewCompletedReservation(reservationId: String, venueId: String, rating: Int, comment: String) {
+        viewModelScope.launch {
+            when (val result = appRepository.createReview(null, venueId, null, reservationId, rating, comment)) {
+                is com.example.domain.repository.NetworkResult.Success -> {
+                    _profileFeedback.value = "Saha degerlendirmeniz kaydedildi."
+                    loadReservationDetail(reservationId)
+                }
+                is com.example.domain.repository.NetworkResult.Error -> _profileFeedback.value = result.message
+                com.example.domain.repository.NetworkResult.Loading -> Unit
+            }
+        }
+    }
+
+    fun updateClubMemberRole(clubId: String, userId: String, role: String, canManageMembers: Boolean? = null, canManageEvents: Boolean? = null, canSendAnnouncements: Boolean? = null, canViewAnalytics: Boolean? = null, onResult: (Result<Club>) -> Unit = {}) {
+        viewModelScope.launch {
+            onResult(appRepository.updateClubMemberRole(clubId, userId, role, canManageMembers, canManageEvents, canSendAnnouncements, canViewAnalytics))
+        }
+    }
+
+    fun sendClubEventReminder(clubId: String, eventId: String, message: String? = null, onResult: (Result<Int>) -> Unit = {}) {
+        viewModelScope.launch {
+            onResult(appRepository.sendClubEventReminder(clubId, eventId, message))
+        }
+    }
+
+    fun removeClubMember(clubId: String, userId: String, onResult: (Result<Club>) -> Unit = {}) {
+        viewModelScope.launch {
+            onResult(appRepository.removeClubMember(clubId, userId))
         }
     }
 
@@ -1349,9 +1430,9 @@ class AppViewModel(
         }
     }
 
-    fun createOwnerVenue(venue: Venue, proofBytes: ByteArray?, proofFileName: String?) {
+    fun createOwnerVenue(venue: Venue, proofBytes: ByteArray?, proofFileName: String?, proofDocumentType: String? = null, proofExpiresAt: String? = null) {
         viewModelScope.launch {
-            createVenueUseCase(venue, proofBytes, proofFileName).fold(
+            createVenueUseCase(venue, proofBytes, proofFileName, proofDocumentType, proofExpiresAt).fold(
                 onSuccess = {
                     _profileFeedback.value = if (it.hasOwnershipProof) {
                         "Mekan olusturuldu ve onaya gonderildi."
@@ -1365,9 +1446,9 @@ class AppViewModel(
         }
     }
 
-    fun uploadOwnerVenueProof(venueId: String, proofBytes: ByteArray, proofFileName: String) {
+    fun uploadOwnerVenueProof(venueId: String, proofBytes: ByteArray, proofFileName: String, documentType: String? = null, expiresAt: String? = null) {
         viewModelScope.launch {
-            uploadVenueOwnershipProofUseCase(venueId, proofBytes, proofFileName).fold(
+            uploadVenueOwnershipProofUseCase(venueId, proofBytes, proofFileName, documentType, expiresAt).fold(
                 onSuccess = {
                     _profileFeedback.value = "Kanıt yüklendi ve saha tekrar onaya gönderildi."
                     loadVenueOwnerDashboard()
@@ -1425,6 +1506,30 @@ class AppViewModel(
                     loadVenueOwnerOperations(venueId = venueId, date = date)
                 },
                 onFailure = { _profileFeedback.value = it.message ?: "Slot oluşturulamadı." }
+            )
+        }
+    }
+
+    fun createOwnerSlotSchedule(venueId: String, date: String, opensAt: String, closesAt: String, price: Double) {
+        viewModelScope.launch {
+            appRepository.createVenueOwnerSlotSchedule(venueId, date, opensAt, closesAt, price, weekendMultiplier = 1.15, eveningMultiplier = 1.25, eveningStartsAt = "18:00:00").fold(
+                onSuccess = {
+                    _venueOwnerSlots.value = it
+                    _profileFeedback.value = "Calisma saati slotlari olusturuldu."
+                },
+                onFailure = { _profileFeedback.value = it.message ?: "Calisma saati slotlari olusturulamadi." }
+            )
+        }
+    }
+
+    fun copyOwnerSlotSchedule(venueId: String, sourceWeekStart: String, targetWeekStart: String) {
+        viewModelScope.launch {
+            appRepository.copyVenueOwnerSlotSchedule(venueId, sourceWeekStart, targetWeekStart).fold(
+                onSuccess = {
+                    _profileFeedback.value = "${it.size} slot hedef haftaya kopyalandi."
+                    loadVenueOwnerOperations(venueId = venueId, date = targetWeekStart)
+                },
+                onFailure = { _profileFeedback.value = it.message ?: "Haftalik slot takvimi kopyalanamadi." }
             )
         }
     }

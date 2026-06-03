@@ -26,6 +26,18 @@ public sealed class CreatePremiumCheckoutRequest
     public string BillingPeriod { get; set; } = "Monthly";
 }
 
+public sealed class StartTrPosPremiumPaymentRequest
+{
+    public string PlanCode { get; set; } = string.Empty;
+    public string BillingPeriod { get; set; } = "Monthly";
+    public string CardHolder { get; set; } = string.Empty;
+    public string CardNumber { get; set; } = string.Empty;
+    public string ExpMonth { get; set; } = string.Empty;
+    public string ExpYear { get; set; } = string.Empty;
+    public string Cv2 { get; set; } = string.Empty;
+    public int Installment { get; set; }
+}
+
 public sealed class CompletePremiumCheckoutRequest
 {
     public string ProviderPaymentId { get; set; } = string.Empty;

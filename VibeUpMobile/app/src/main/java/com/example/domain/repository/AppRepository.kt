@@ -99,10 +99,25 @@ interface AppRepository {
     suspend fun getClubById(clubId: String): Result<Club>
     suspend fun createClub(name: String, description: String, visibility: String = "Public"): Result<Club>
     suspend fun followClub(clubId: String, followed: Boolean): Result<Club>
+    suspend fun setClubFavorite(clubId: String, favorite: Boolean): Result<Club>
+    suspend fun getFavorites(): Result<Favorites>
+    suspend fun getTrustScore(): Result<TrustScoreSummary>
+    suspend fun createTrustScoreAppeal(reason: String): Result<TrustScoreAppeal>
+    suspend fun getClubCalendar(clubId: String, year: Int, month: Int): Result<List<ClubCalendarEvent>>
+    suspend fun updateClubEventSeries(clubId: String, recurrenceGroupId: String, title: String): Result<List<ClubCalendarEvent>>
+    suspend fun cancelClubEventSeries(clubId: String, recurrenceGroupId: String): Result<Unit>
     suspend fun requestClubMembership(clubId: String, message: String? = null): Result<Club>
     suspend fun getClubJoinRequests(clubId: String): Result<List<ClubJoinRequest>>
     suspend fun approveClubJoinRequest(clubId: String, requestId: String): Result<Club>
     suspend fun rejectClubJoinRequest(clubId: String, requestId: String): Result<Club>
+    suspend fun updateClubMemberRole(clubId: String, userId: String, role: String, canManageMembers: Boolean? = null, canManageEvents: Boolean? = null, canSendAnnouncements: Boolean? = null, canViewAnalytics: Boolean? = null): Result<Club>
+    suspend fun removeClubMember(clubId: String, userId: String): Result<Club>
+    suspend fun sendClubEventReminder(clubId: String, eventId: String, message: String? = null): Result<Int>
+    suspend fun getConnectionSuggestions(): Result<List<ConnectionSuggestion>>
+    suspend fun getPostEventConnections(): Result<List<ConnectionSuggestion>>
+    suspend fun createClubPoll(clubId: String, question: String, options: List<String>): Result<ClubPoll>
+    suspend fun voteClubPoll(clubId: String, pollId: String, optionId: String): Result<ClubPoll>
+    suspend fun addClubAlbumItem(clubId: String, media: SocialMediaUpload, caption: String): Result<ClubAlbumItem>
     suspend fun refreshNotifications(category: String? = null, unreadOnly: Boolean? = null): Result<Unit>
     suspend fun loadMoreNotifications(): Result<Unit>
     suspend fun refreshNotificationSummary(): Result<Unit>
@@ -142,8 +157,10 @@ interface AppRepository {
     val venuesState: StateFlow<List<Venue>>
     val reservationsState: StateFlow<List<Reservation>>
     suspend fun getVenueById(venueId: String): Venue?
-    suspend fun createVenue(venue: Venue, proofBytes: ByteArray?, proofFileName: String?): Result<Venue>
-    suspend fun uploadVenueOwnershipProof(venueId: String, proofBytes: ByteArray, proofFileName: String): Result<Venue>
+    suspend fun setVenueFavorite(venueId: String, favorite: Boolean): Result<Venue>
+    suspend fun getVenueAvailability(venueId: String, date: String): Result<List<VenueSlot>>
+    suspend fun createVenue(venue: Venue, proofBytes: ByteArray?, proofFileName: String?, proofDocumentType: String? = null, proofExpiresAt: String? = null): Result<Venue>
+    suspend fun uploadVenueOwnershipProof(venueId: String, proofBytes: ByteArray, proofFileName: String, documentType: String? = null, expiresAt: String? = null): Result<Venue>
     suspend fun downloadVenueOwnershipProof(venueId: String): Result<ByteArray>
     suspend fun getAdminVenues(status: String? = null): Result<List<Venue>>
     suspend fun approveAdminVenue(venueId: String): Result<Unit>
@@ -165,24 +182,28 @@ interface AppRepository {
     suspend fun getVenueOwnerCalendar(year: Int, month: Int): Result<List<VenueOwnerCalendarDay>>
     suspend fun getVenueOwnerSlots(venueId: String, date: String? = null): Result<List<VenueSlot>>
     suspend fun createVenueOwnerSlot(venueId: String, startTimeIso: String, endTimeIso: String, price: Double): Result<List<VenueSlot>>
+    suspend fun createVenueOwnerSlotSchedule(venueId: String, date: String, opensAt: String, closesAt: String, price: Double, weekendMultiplier: Double = 1.0, eveningMultiplier: Double = 1.0, eveningStartsAt: String? = null): Result<List<VenueSlot>>
+    suspend fun copyVenueOwnerSlotSchedule(venueId: String, sourceWeekStart: String, targetWeekStart: String): Result<List<VenueSlot>>
     suspend fun setVenueOwnerSlotAvailability(slotId: String, isAvailable: Boolean): Result<List<VenueSlot>>
     suspend fun cancelVenueOwnerReservation(reservationId: String, reason: String?): Result<Reservation>
     suspend fun collectVenueOwnerRemainingPayment(reservationId: String): Result<Reservation>
     suspend fun completeVenueOwnerReservation(reservationId: String): Result<Reservation>
     suspend fun markVenueOwnerReservationNoShow(reservationId: String, note: String?): Result<Reservation>
     suspend fun manualRefundVenueOwnerReservation(reservationId: String, amount: Double, reason: String?): Result<Reservation>
+    suspend fun checkInVenueOwnerReservation(reservationId: String, entryCode: String): Result<Reservation>
     suspend fun refreshNearby(latitude: Double, longitude: Double, radiusKm: Double = 20.0): Result<Unit>
 
     suspend fun refresh(): Result<Unit>
 
     // Reviews
     suspend fun getVenueReviews(venueId: String): NetworkResult<List<Review>>
-    suspend fun createReview(reviewedUserId: String?, venueId: String?, eventId: String?, rating: Int, comment: String): NetworkResult<Review>
+    suspend fun createReview(reviewedUserId: String?, venueId: String?, eventId: String?, reservationId: String? = null, rating: Int, comment: String): NetworkResult<Review>
 
     suspend fun getPremiumSummary(): Result<PremiumSummary>
     suspend fun getRouteEventAccess(): Result<RouteEventAccess>
     suspend fun getClubPremiumSummary(clubId: String): Result<com.example.domain.model.ClubPremiumSummary>
     suspend fun mockSubscribe(planCode: String): Result<Unit>
+    suspend fun startTrPosPremiumPayment(planCode:String,billingPeriod:String,cardHolder:String,cardNumber:String,expMonth:String,expYear:String,cv2:String):Result<String>
     suspend fun getEventOrganizerPremium(eventId: String): Result<EventOrganizerPremiumCapabilities>
     val lastPaywall: PaywallInfo?
 

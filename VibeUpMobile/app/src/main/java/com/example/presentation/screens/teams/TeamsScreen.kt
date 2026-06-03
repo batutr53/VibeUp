@@ -74,20 +74,6 @@ fun TeamsScreen(
                 title = { Text("Kulüpler & Takımlar", fontWeight = FontWeight.Bold) },
                 actions = {
                     IconButton(
-                        onClick = {
-                            scope.launch {
-                                isRefreshing = true
-                                viewModel.refreshAll()
-                                delay(800)
-                                isRefreshing = false
-                            }
-                        },
-                        modifier = Modifier.background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))
-                    ) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Yenile", tint = MaterialTheme.colorScheme.primary)
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    IconButton(
                         onClick = { showCreateTeamDialog = true },
                         modifier = Modifier.background(MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp))
                     ) {

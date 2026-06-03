@@ -81,6 +81,12 @@ public sealed class PremiumCheckoutResponse
     public string Status { get; set; } = string.Empty;
 }
 
+public sealed class TrPosPremiumPaymentSessionResponse
+{
+    public string OrderId { get; set; } = string.Empty;
+    public string HtmlContent { get; set; } = string.Empty;
+}
+
 public sealed class CanUseFeatureResponse
 {
     public string FeatureCode { get; set; } = string.Empty;

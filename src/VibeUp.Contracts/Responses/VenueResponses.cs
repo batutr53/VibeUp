@@ -21,6 +21,9 @@ public sealed class VenueListItemResponse
     public decimal Latitude { get; set; }
     public decimal Longitude { get; set; }
     public string? ImageUrl { get; set; }
+    public IReadOnlyCollection<string> GalleryImageUrls { get; set; } = Array.Empty<string>();
+    public IReadOnlyCollection<string> Amenities { get; set; } = Array.Empty<string>();
+    public IReadOnlyCollection<string> Rules { get; set; } = Array.Empty<string>();
     public decimal Rating { get; set; }
     public decimal PricePerHour { get; set; }
     public bool HasAvailableSlotToday { get; set; }
@@ -28,7 +31,10 @@ public sealed class VenueListItemResponse
     public string ApprovalStatus { get; set; } = string.Empty;
     public bool IsVerified { get; set; }
     public bool HasOwnershipProof { get; set; }
+    public bool IsFavoriteByCurrentUser { get; set; }
     public string? OwnershipProofUrl { get; set; }
+    public string? OwnershipProofDocumentType { get; set; }
+    public DateTime? OwnershipProofExpiresAt { get; set; }
     public string? VerificationNote { get; set; }
 }
 
@@ -44,6 +50,9 @@ public sealed class VenueDetailResponse
     public decimal Latitude { get; set; }
     public decimal Longitude { get; set; }
     public string? ImageUrl { get; set; }
+    public IReadOnlyCollection<string> GalleryImageUrls { get; set; } = Array.Empty<string>();
+    public IReadOnlyCollection<string> Amenities { get; set; } = Array.Empty<string>();
+    public IReadOnlyCollection<string> Rules { get; set; } = Array.Empty<string>();
     public decimal Rating { get; set; }
     public decimal PricePerHour { get; set; }
     public IReadOnlyCollection<VenueSlotResponse> AvailableSlots { get; set; } = Array.Empty<VenueSlotResponse>();
@@ -51,8 +60,11 @@ public sealed class VenueDetailResponse
     public string ApprovalStatus { get; set; } = string.Empty;
     public bool IsVerified { get; set; }
     public bool HasOwnershipProof { get; set; }
+    public bool IsFavoriteByCurrentUser { get; set; }
     public string? OwnershipProofUrl { get; set; }
     public string? OwnershipProofFileName { get; set; }
+    public string? OwnershipProofDocumentType { get; set; }
+    public DateTime? OwnershipProofExpiresAt { get; set; }
     public string? VerificationNote { get; set; }
     public DateTime? SubmittedForReviewAt { get; set; }
     public DateTime? ApprovedAt { get; set; }

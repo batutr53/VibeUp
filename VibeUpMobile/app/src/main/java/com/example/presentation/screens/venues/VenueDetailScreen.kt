@@ -1,5 +1,7 @@
 package com.example.presentation.screens.venues
 
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -34,6 +36,8 @@ import com.example.domain.model.Venue
 import com.example.domain.model.VenueSlot
 import com.example.presentation.components.RatingBadge
 import com.example.presentation.viewmodel.AppViewModel
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -45,13 +49,21 @@ fun VenueDetailScreen(
     onReportVenue: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
-    val venue by produceState<Venue?>(initialValue = null, venueId) {
-        value = viewModel.getVenueDetail(venueId)
+    var venue by remember(venueId) { mutableStateOf<Venue?>(null) }
+    LaunchedEffect(venueId) {
+        venue = viewModel.getVenueDetail(venueId)
+    }
+    val reviews by produceState(initialValue = emptyList<com.example.domain.model.Review>(), venueId) {
+        value = viewModel.getVenueReviews(venueId)
     }
 
-    var selectedDate by remember { mutableStateOf("22 Mayıs Cuma (Yarın)") }
-    var selectedSlot by remember(venue) {
-        mutableStateOf<VenueSlot?>(venue?.availableSlots?.firstOrNull { it.isAvailable })
+    val days = remember { (0..2).map { LocalDate.now().plusDays(it.toLong()) } }
+    var selectedDate by remember { mutableStateOf(days.first()) }
+    var displayedSlots by remember { mutableStateOf<List<VenueSlot>>(emptyList()) }
+    var selectedSlot by remember { mutableStateOf<VenueSlot?>(null) }
+    LaunchedEffect(venueId, selectedDate) {
+        displayedSlots = viewModel.getVenueAvailability(venueId, selectedDate.toString())
+        selectedSlot = displayedSlots.firstOrNull { it.isAvailable }
     }
 
     val venueDetail = venue
@@ -69,6 +81,13 @@ fun VenueDetailScreen(
                 viewModel = viewModel,
                 venueName = venueDetail.name,
                 onBackClick = onBackClick,
+                isFavorite = venueDetail.isFavoriteByCurrentUser,
+                onFavoriteClick = {
+                    viewModel.toggleVenueFavorite(venueDetail) { result ->
+                        result.onSuccess { venue = it }
+                        result.onFailure { Toast.makeText(context, it.message, Toast.LENGTH_SHORT).show() }
+                    }
+                },
                 onReportClick = { onReportVenue(venueId) }
             )
         },
@@ -91,7 +110,7 @@ fun VenueDetailScreen(
                         Text(
                             text = "Seçilen Saat Tutarı",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
                             text = selectedSlot?.let { "${it.price.toInt()} ₺" } ?: "${venueDetail.pricePerHour.toInt()} ₺",
@@ -119,10 +138,11 @@ fun VenueDetailScreen(
                         ),
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
-                            .width(180.dp)
+                            .weight(1f)
+                            .padding(start = 16.dp)
                             .height(52.dp)
                     ) {
-                        Text("Masa/Saha Rezervasyonu Yap", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text("Rezervasyon Yap", fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2, textAlign = TextAlign.Center)
                     }
                 }
             }
@@ -163,10 +183,13 @@ fun VenueDetailScreen(
                 Text(
                     text = "${venueDetail.type} • ${venueDetail.district}, ${venueDetail.city}",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = 4.dp)
                 )
 
+                if (venueDetail.isVerified) {
+                    Text("Dogrulanmis Isletme", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                }
                 Spacer(modifier = Modifier.height(16.dp))
 
                 // 3. Description detail
@@ -179,8 +202,37 @@ fun VenueDetailScreen(
                 Text(
                     text = venueDetail.description,
                     style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+
+                if (venueDetail.galleryImageUrls.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(18.dp))
+                    Text("Foto Galerisi", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        venueDetail.galleryImageUrls.take(3).forEach { imageUrl ->
+                            AsyncImage(model = imageUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.weight(1f).height(82.dp).clip(RoundedCornerShape(8.dp)))
+                        }
+                    }
+                }
+                if (venueDetail.amenities.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(18.dp))
+                    Text("Imkanlar", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                    Text(venueDetail.amenities.joinToString(" • "), style = MaterialTheme.typography.bodyMedium)
+                }
+                if (venueDetail.rules.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(18.dp))
+                    Text("Isletme Kurallari", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                    venueDetail.rules.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium) }
+                }
+
+                if (reviews.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(18.dp))
+                    Text("Saha Degerlendirmeleri", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                    reviews.take(5).forEach { review ->
+                        Text("${"★".repeat(review.rating)} ${review.reviewerUser.fullName}: ${review.comment}", style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
 
                 // 4. Map and Address Cards matching details requirement
                 Spacer(modifier = Modifier.height(24.dp))
@@ -217,9 +269,16 @@ fun VenueDetailScreen(
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Icon(Icons.Default.Map, contentDescription = null, tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f), modifier = Modifier.size(28.dp))
                                 Spacer(modifier = Modifier.height(6.dp))
-                                Text("Gezinti Navigasyon Haritası", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                                Text("Gezinti Navigasyon Haritası", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
+                        OutlinedButton(
+                            onClick = {
+                                val location = "${venueDetail.latitude},${venueDetail.longitude}"
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$location?q=$location(${Uri.encode(venueDetail.name)})")))
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Haritada Ac") }
                     }
                 }
 
@@ -234,9 +293,8 @@ fun VenueDetailScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    val days = listOf("22 Mayıs Cuma (Yarın)", "23 Mayıs Cumartesi", "24 Mayıs Pazar")
-                    days.forEach { dayName ->
-                        val isSel = selectedDate == dayName
+                    days.forEach { day ->
+                        val isSel = selectedDate == day
                         Card(
                             colors = CardDefaults.cardColors(
                                 containerColor = if (isSel) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surface
@@ -245,10 +303,10 @@ fun VenueDetailScreen(
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .clickable { selectedDate = dayName }
+                                .clickable { selectedDate = day }
                         ) {
                             Text(
-                                text = dayName,
+                                text = day.format(DateTimeFormatter.ofPattern("dd MMM EEE")),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center,
@@ -269,13 +327,13 @@ fun VenueDetailScreen(
                 Text(
                     text = "Rezervasyon yapmak istediğiniz saat aralığını seçin",
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color.Gray
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(12.dp))
 
                 // Custom Flex Row columns for available slots representation
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    venueDetail.availableSlots.chunked(2).forEach { pair ->
+                    displayedSlots.chunked(2).forEach { pair ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -293,8 +351,8 @@ fun VenueDetailScreen(
                                     else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
                                 }
                                 val fontColor = when {
-                                    !slot.isAvailable -> Color.Gray
-                                    scoreSelected -> Color.White
+                                    !slot.isAvailable -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    scoreSelected -> MaterialTheme.colorScheme.onPrimary
                                     else -> MaterialTheme.colorScheme.onSurface
                                 }
 
@@ -342,6 +400,8 @@ fun TopBarOverlay(
     viewModel: AppViewModel,
     venueName: String,
     onBackClick: () -> Unit,
+    isFavorite: Boolean = false,
+    onFavoriteClick: () -> Unit = {},
     onReportClick: () -> Unit = {}
 ) {
     TopAppBar(
@@ -352,6 +412,13 @@ fun TopBarOverlay(
             }
         },
         actions = {
+            IconButton(onClick = onFavoriteClick) {
+                Icon(
+                    if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                    contentDescription = "Favori",
+                    tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                )
+            }
             IconButton(onClick = onReportClick) {
                 Icon(Icons.Default.Flag, contentDescription = "Şikayet et")
             }

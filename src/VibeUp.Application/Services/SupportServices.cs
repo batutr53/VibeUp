@@ -100,6 +100,9 @@ public sealed class ReservationService : ServiceBase, IReservationService
             RemainingAmount = reservation.RemainingAmount,
             Status = reservation.Status.ToString(),
             PaymentStatus = reservation.PaymentStatus.ToString(),
+            EntryCode = reservation.EntryCode,
+            CheckInQrPayload = BuildCheckInQrPayload(reservation),
+            CheckedInAt = reservation.CheckedInAt,
             IsCustomer = isCustomer,
             IsVenueOwner = isVenueOwner,
             CanCancel = reservation.Status is ReservationStatus.PendingPayment or ReservationStatus.Confirmed,
@@ -107,6 +110,8 @@ public sealed class ReservationService : ServiceBase, IReservationService
             CanComplete = isVenueOwner && reservation.Status == ReservationStatus.Confirmed && reservation.RemainingAmount <= 0 && refundable,
             CanMarkNoShow = isVenueOwner && reservation.Status == ReservationStatus.Confirmed && reservation.StartTime <= _dateTimeProvider.UtcNow,
             CanManualRefund = isVenueOwner && refundable,
+            CanCheckIn = isVenueOwner && reservation.Status == ReservationStatus.Confirmed && !reservation.CheckedInAt.HasValue,
+            CanReview = isCustomer && reservation.Status == ReservationStatus.Completed,
             Payments = reservation.PaymentTransactions.OrderByDescending(x => x.CreatedAt).Select(x => new ReservationPaymentResponse
             {
                 Id = x.Id, Amount = x.Amount, Status = x.Status.ToString(), Provider = x.Provider, CreatedAt = x.CreatedAt
@@ -182,7 +187,8 @@ public sealed class ReservationService : ServiceBase, IReservationService
             DepositAmount = deposit,
             RemainingAmount = total - deposit,
             Status = ReservationStatus.PendingPayment,
-            PaymentStatus = PaymentStatus.Pending
+            PaymentStatus = PaymentStatus.Pending,
+            EntryCode = CreateEntryCode()
         };
 
         slot.IsReserved = true;
@@ -256,7 +262,8 @@ public sealed class ReservationService : ServiceBase, IReservationService
             Amount = reservation.DepositAmount,
             Status = PaymentStatus.Paid,
             Provider = "FakeProvider",
-            ProviderTransactionId = Guid.NewGuid().ToString("N")
+            ProviderTransactionId = Guid.NewGuid().ToString("N"),
+            ProviderResponseJson = """{"success":true,"environment":"sandbox","operation":"deposit-payment"}"""
         }, cancellationToken);
         await AddReservationHistoryAsync(reservation.Id, reservation.UserId, "DepositPaid", "Deposit payment confirmed.", ReservationStatus.PendingPayment.ToString(), reservation.Status.ToString(), cancellationToken);
 
@@ -298,8 +305,16 @@ public sealed class ReservationService : ServiceBase, IReservationService
         DepositAmount = x.DepositAmount,
         RemainingAmount = x.RemainingAmount,
         Status = x.Status.ToString(),
-        PaymentStatus = x.PaymentStatus.ToString()
+        PaymentStatus = x.PaymentStatus.ToString(),
+        EntryCode = x.EntryCode,
+        CheckInQrPayload = "vibeup://reservation-check-in/" + x.Id + "?code=" + x.EntryCode,
+        CheckedInAt = x.CheckedInAt
     };
+
+    private static string CreateEntryCode() => Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+
+    private static string BuildCheckInQrPayload(Reservation reservation)
+        => $"vibeup://reservation-check-in/{reservation.Id}?code={reservation.EntryCode}";
 
     private async Task<Reservation> LoadReservationEntityAsync(Guid id, CancellationToken cancellationToken)
     {
@@ -332,6 +347,7 @@ public sealed class ReviewService : ServiceBase, IReviewService
     private readonly IRepository<Review> _reviews;
     private readonly IRepository<User> _users;
     private readonly IRepository<Venue> _venues;
+    private readonly IRepository<Reservation> _reservations;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUserService _currentUserService;
     private readonly IValidator<CreateReviewRequest> _validator;
@@ -340,6 +356,7 @@ public sealed class ReviewService : ServiceBase, IReviewService
         IRepository<Review> reviews, 
         IRepository<User> users, 
         IRepository<Venue> venues,
+        IRepository<Reservation> reservations,
         IUnitOfWork unitOfWork, 
         ICurrentUserService currentUserService, 
         IValidator<CreateReviewRequest> validator)
@@ -347,6 +364,7 @@ public sealed class ReviewService : ServiceBase, IReviewService
         _reviews = reviews;
         _users = users;
         _venues = venues;
+        _reservations = reservations;
         _unitOfWork = unitOfWork;
         _currentUserService = currentUserService;
         _validator = validator;
@@ -361,12 +379,35 @@ public sealed class ReviewService : ServiceBase, IReviewService
             throw new BusinessException("Kendinize yorum yapamazsiniz.");
         }
 
+        if (request.VenueId.HasValue)
+        {
+            if (!request.ReservationId.HasValue)
+            {
+                throw new BusinessException("Mekan degerlendirmesi icin tamamlanmis rezervasyon secilmelidir.");
+            }
+
+            var hasCompletedReservation = await _reservations.Query().AnyAsync(x =>
+                x.Id == request.ReservationId.Value &&
+                x.UserId == userId &&
+                x.VenueId == request.VenueId.Value &&
+                x.Status == ReservationStatus.Completed, cancellationToken);
+            if (!hasCompletedReservation)
+            {
+                throw new BusinessException("Yalnizca tamamlanmis kendi rezervasyonunuz icin mekan degerlendirmesi yapabilirsiniz.");
+            }
+            if (await _reviews.Query().AnyAsync(x => x.ReservationId == request.ReservationId.Value && x.ReviewerUserId == userId, cancellationToken))
+            {
+                throw new BusinessException("Bu rezervasyon icin daha once degerlendirme yaptiniz.");
+            }
+        }
+
         var review = new Review
         {
             ReviewerUserId = userId,
             ReviewedUserId = request.ReviewedUserId,
             VenueId = request.VenueId,
             EventId = request.EventId,
+            ReservationId = request.ReservationId,
             Rating = request.Rating,
             Comment = request.Comment
         };
@@ -739,6 +780,10 @@ public sealed class NotificationService : ServiceBase, INotificationService
         preference.EventEnabled = request.EventEnabled;
         preference.ReservationEnabled = request.ReservationEnabled;
         preference.SystemEnabled = request.SystemEnabled;
+        preference.PremiumEnabled = request.PremiumEnabled;
+        preference.EventReminderEnabled = request.EventReminderEnabled;
+        preference.ClubAnnouncementEnabled = request.ClubAnnouncementEnabled;
+        preference.VenueReservationEnabled = request.VenueReservationEnabled;
         _preferences.Update(preference);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         return await ToResponseAsync(preference, cancellationToken);
@@ -795,6 +840,10 @@ public sealed class NotificationService : ServiceBase, INotificationService
         EventEnabled = preference.EventEnabled,
         ReservationEnabled = preference.ReservationEnabled,
         SystemEnabled = preference.SystemEnabled,
+        PremiumEnabled = preference.PremiumEnabled,
+        EventReminderEnabled = preference.EventReminderEnabled,
+        ClubAnnouncementEnabled = preference.ClubAnnouncementEnabled,
+        VenueReservationEnabled = preference.VenueReservationEnabled,
         MutedTypes = await _typeMutes.Query().AsNoTracking()
             .Where(x => x.UserId == preference.UserId)
             .OrderBy(x => x.Type)
@@ -889,6 +938,7 @@ public sealed class VenueOwnerService : ServiceBase, IVenueOwnerService
     private readonly IRepository<PaymentTransaction> _payments;
     private readonly IRepository<Notification> _notifications;
     private readonly IRepository<User> _users;
+    private readonly IRepository<TrustScoreAdjustment> _trustScoreAdjustments;
     private readonly ICurrentUserService _currentUserService;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IDateTimeProvider _dateTimeProvider;
@@ -903,6 +953,7 @@ public sealed class VenueOwnerService : ServiceBase, IVenueOwnerService
         IRepository<PaymentTransaction> payments,
         IRepository<Notification> notifications,
         IRepository<User> users,
+        IRepository<TrustScoreAdjustment> trustScoreAdjustments,
         ICurrentUserService currentUserService,
         IUnitOfWork unitOfWork,
         IDateTimeProvider dateTimeProvider,
@@ -916,6 +967,7 @@ public sealed class VenueOwnerService : ServiceBase, IVenueOwnerService
         _payments = payments;
         _notifications = notifications;
         _users = users;
+        _trustScoreAdjustments = trustScoreAdjustments;
         _currentUserService = currentUserService;
         _unitOfWork = unitOfWork;
         _dateTimeProvider = dateTimeProvider;
@@ -1027,6 +1079,8 @@ public sealed class VenueOwnerService : ServiceBase, IVenueOwnerService
                 ApprovalStatus = x.ApprovalStatus.ToString(),
                 IsVerified = x.ApprovalStatus == VenueApprovalStatus.Approved,
                 HasOwnershipProof = !string.IsNullOrWhiteSpace(x.OwnershipProofUrl),
+                OwnershipProofDocumentType = x.OwnershipProofDocumentType,
+                OwnershipProofExpiresAt = x.OwnershipProofExpiresAt,
                 VerificationNote = x.VerificationNote
             }).ToList(),
             RecentReservations = reservations.Take(8).Select(x => new VenueOwnerReservationResponse
@@ -1101,6 +1155,7 @@ public sealed class VenueOwnerService : ServiceBase, IVenueOwnerService
         var reservation = await _reservations.Query()
             .Include(x => x.Slot)
             .Include(x => x.Venue)
+            .Include(x => x.PaymentTransactions)
             .FirstOrDefaultAsync(x => x.Id == reservationId, cancellationToken)
             ?? throw new NotFoundException("Rezervasyon bulunamadi.");
 
@@ -1131,8 +1186,9 @@ public sealed class VenueOwnerService : ServiceBase, IVenueOwnerService
                 UserId = reservation.UserId,
                 Amount = refundAmount,
                 Status = PaymentStatus.Refunded,
-                Provider = "FakeProvider",
-                ProviderTransactionId = $"refund-{Guid.NewGuid():N}"
+                Provider = "Manual",
+                ProviderTransactionId = $"manual-refund-{Guid.NewGuid():N}",
+                ProviderResponseJson = """{"success":true,"environment":"manual","operation":"owner-cancellation-refund"}"""
             }, cancellationToken);
         }
 
@@ -1237,8 +1293,9 @@ public sealed class VenueOwnerService : ServiceBase, IVenueOwnerService
             UserId = reservation.UserId,
             Amount = collectedAmount,
             Status = PaymentStatus.Paid,
-            Provider = "FakeProvider",
-            ProviderTransactionId = $"remaining-{Guid.NewGuid():N}"
+            Provider = "Manual",
+            ProviderTransactionId = $"manual-remaining-{Guid.NewGuid():N}",
+            ProviderResponseJson = """{"success":true,"environment":"manual","operation":"remaining-payment"}"""
         }, cancellationToken);
 
         await _notifications.AddAsync(new Notification
@@ -1353,6 +1410,13 @@ public sealed class VenueOwnerService : ServiceBase, IVenueOwnerService
         reservation.Slot.IsReserved = false;
         reservation.Slot.IsAvailable = true;
         _reservations.Update(reservation);
+        var customer = await _users.GetByIdAsync(reservation.UserId, cancellationToken);
+        if (customer is not null)
+        {
+            customer.TrustScore = Math.Max(0, customer.TrustScore - 8);
+            _users.Update(customer);
+            await _trustScoreAdjustments.AddAsync(new TrustScoreAdjustment { UserId = customer.Id, Delta = -8, ScoreAfter = customer.TrustScore, Reason = "Rezervasyon no-show kaydi", SourceType = "Reservation", SourceId = reservation.Id }, cancellationToken);
+        }
 
         await AddReservationHistoryAsync(
             reservation.Id,
@@ -1431,7 +1495,8 @@ public sealed class VenueOwnerService : ServiceBase, IVenueOwnerService
             Amount = request.Amount,
             Status = reservation.PaymentStatus,
             Provider = "Manual",
-            ProviderTransactionId = $"manual-refund-{Guid.NewGuid():N}"
+            ProviderTransactionId = $"manual-refund-{Guid.NewGuid():N}",
+            ProviderResponseJson = """{"success":true,"environment":"manual","operation":"manual-refund"}"""
         }, cancellationToken);
 
         await AddReservationHistoryAsync(
@@ -1463,6 +1528,46 @@ public sealed class VenueOwnerService : ServiceBase, IVenueOwnerService
             new Dictionary<string, string> { ["reservationId"] = reservation.Id.ToString() },
             cancellationToken);
 
+        return await BuildReservationResponseAsync(reservation.Id, cancellationToken);
+    }
+
+    public async Task<ReservationResponse> CheckInAsync(Guid reservationId, CheckInVenueOwnerReservationRequest request, CancellationToken cancellationToken = default)
+    {
+        var userId = RequireVenueOwnerAccess();
+        var reservation = await _reservations.Query()
+            .Include(x => x.Venue)
+            .FirstOrDefaultAsync(x => x.Id == reservationId, cancellationToken)
+            ?? throw new NotFoundException("Rezervasyon bulunamadi.");
+
+        if (reservation.Venue.OwnerUserId != userId)
+        {
+            throw new ForbiddenException("Bu rezervasyon icin yetkiniz yok.");
+        }
+        if (reservation.Status != ReservationStatus.Confirmed)
+        {
+            throw new BusinessException("Sadece onayli rezervasyonlarda giris dogrulanabilir.");
+        }
+        if (reservation.CheckedInAt.HasValue)
+        {
+            throw new BusinessException("Bu rezervasyonun girisi daha once dogrulandi.");
+        }
+        if (!string.Equals(reservation.EntryCode, request.EntryCode?.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            throw new BusinessException("Rezervasyon giris kodu gecersiz.");
+        }
+
+        reservation.CheckedInAt = _dateTimeProvider.UtcNow;
+        _reservations.Update(reservation);
+        await AddReservationHistoryAsync(reservation.Id, userId, "CheckedIn", "Reservation entry code verified.", reservation.Status.ToString(), reservation.Status.ToString(), cancellationToken);
+        await _notifications.AddAsync(new Notification
+        {
+            UserId = reservation.UserId,
+            Title = "Saha girisi dogrulandi",
+            Body = $"{reservation.Venue.Name} rezervasyonunuz icin giris dogrulandi.",
+            Type = "ReservationCheckedIn",
+            DataJson = NotificationData.Serialize(new Dictionary<string, string> { ["reservationId"] = reservation.Id.ToString() })
+        }, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
         return await BuildReservationResponseAsync(reservation.Id, cancellationToken);
     }
 
@@ -1585,6 +1690,179 @@ public sealed class VenueOwnerService : ServiceBase, IVenueOwnerService
         return await GetSlotsAsync(venueId, new VenueAvailabilityQueryRequest { Date = startUtc }, cancellationToken);
     }
 
+    public async Task<IReadOnlyCollection<VenueSlotResponse>> CreateSlotScheduleAsync(Guid venueId, CreateVenueSlotScheduleRequest request, CancellationToken cancellationToken = default)
+    {
+        var userId = RequireVenueOwnerAccess();
+        var venue = await _venues.GetByIdAsync(venueId, cancellationToken) ?? throw new NotFoundException("Mekan bulunamadi.");
+        if (venue.OwnerUserId != userId)
+        {
+            throw new ForbiddenException("Bu mekan icin yetkiniz yok.");
+        }
+        if (!venue.IsActive || venue.ApprovalStatus != VenueApprovalStatus.Approved)
+        {
+            throw new BusinessException("Bu mekan onaylanmadan slot olusturulamaz.");
+        }
+
+        var startDate = request.StartDate.Date;
+        var endDate = request.EndDate.Date;
+        if (endDate < startDate || endDate > startDate.AddDays(31))
+        {
+            throw new BusinessException("Slot takvimi en fazla 32 gunluk bir aralik icin olusturulabilir.");
+        }
+        if (request.OpensAt >= request.ClosesAt)
+        {
+            throw new BusinessException("Kapanis saati acilis saatinden sonra olmalidir.");
+        }
+        if (request.SlotMinutes is < 15 or > 240 || request.Price <= 0)
+        {
+            throw new BusinessException("Slot suresi 15-240 dakika arasinda ve fiyat sifirdan buyuk olmalidir.");
+        }
+        if (request.WeekendMultiplier < 1m || request.EveningMultiplier < 1m)
+        {
+            throw new BusinessException("Fiyat carpanlari 1 veya daha buyuk olmalidir.");
+        }
+
+        var selectedDays = request.DaysOfWeek.Count == 0
+            ? Enum.GetValues<DayOfWeek>().ToHashSet()
+            : request.DaysOfWeek.ToHashSet();
+        var timeZone = ResolveVenueTimeZone();
+        var rangeStartUtc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(startDate, DateTimeKind.Unspecified), timeZone);
+        var rangeEndUtc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(endDate.AddDays(1), DateTimeKind.Unspecified), timeZone);
+        var existingSlots = await _slots.Query()
+            .AsNoTracking()
+            .Where(x => x.VenueId == venueId && x.StartTime < rangeEndUtc && x.EndTime > rangeStartUtc)
+            .Select(x => new { x.StartTime, x.EndTime })
+            .ToListAsync(cancellationToken);
+
+        var newSlots = new List<VenueSlot>();
+        for (var date = startDate; date <= endDate; date = date.AddDays(1))
+        {
+            if (!selectedDays.Contains(date.DayOfWeek))
+            {
+                continue;
+            }
+
+            var localCursor = DateTime.SpecifyKind(date.Add(request.OpensAt), DateTimeKind.Unspecified);
+            var localClose = DateTime.SpecifyKind(date.Add(request.ClosesAt), DateTimeKind.Unspecified);
+            while (localCursor.AddMinutes(request.SlotMinutes) <= localClose)
+            {
+                var startUtc = TimeZoneInfo.ConvertTimeToUtc(localCursor, timeZone);
+                var endUtc = TimeZoneInfo.ConvertTimeToUtc(localCursor.AddMinutes(request.SlotMinutes), timeZone);
+                var hasConflict = existingSlots.Any(x => startUtc < x.EndTime && endUtc > x.StartTime) ||
+                                  newSlots.Any(x => startUtc < x.EndTime && endUtc > x.StartTime);
+                if (!hasConflict)
+                {
+                    var multiplier = 1m;
+                    if (date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday)
+                    {
+                        multiplier *= request.WeekendMultiplier;
+                    }
+                    if (request.EveningStartsAt.HasValue && localCursor.TimeOfDay >= request.EveningStartsAt.Value)
+                    {
+                        multiplier *= request.EveningMultiplier;
+                    }
+                    newSlots.Add(new VenueSlot
+                    {
+                        VenueId = venueId,
+                        StartTime = startUtc,
+                        EndTime = endUtc,
+                        Price = decimal.Round(request.Price * multiplier, 2),
+                        IsAvailable = true,
+                        IsReserved = false
+                    });
+                }
+
+                localCursor = localCursor.AddMinutes(request.SlotMinutes);
+            }
+        }
+
+        foreach (var slot in newSlots)
+        {
+            await _slots.AddAsync(slot, cancellationToken);
+        }
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return await GetSlotsAsync(venueId, new VenueAvailabilityQueryRequest { Date = startDate }, cancellationToken);
+    }
+
+    public async Task<IReadOnlyCollection<VenueSlotResponse>> CopySlotScheduleAsync(Guid venueId, CopyVenueSlotScheduleRequest request, CancellationToken cancellationToken = default)
+    {
+        var userId = RequireVenueOwnerAccess();
+        var venue = await _venues.GetByIdAsync(venueId, cancellationToken) ?? throw new NotFoundException("Mekan bulunamadi.");
+        if (venue.OwnerUserId != userId)
+        {
+            throw new ForbiddenException("Bu mekan icin yetkiniz yok.");
+        }
+        if (!venue.IsActive || venue.ApprovalStatus != VenueApprovalStatus.Approved)
+        {
+            throw new BusinessException("Bu mekan onaylanmadan slot kopyalanamaz.");
+        }
+
+        var sourceWeek = StartOfWeek(request.SourceWeekStart.Date);
+        var targetWeek = StartOfWeek(request.TargetWeekStart.Date);
+        if (sourceWeek == targetWeek)
+        {
+            throw new BusinessException("Kaynak ve hedef hafta farkli olmalidir.");
+        }
+
+        var timeZone = ResolveVenueTimeZone();
+        DateTime ToUtc(DateTime local) => TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(local, DateTimeKind.Unspecified), timeZone);
+        var sourceStartUtc = ToUtc(sourceWeek);
+        var sourceEndUtc = ToUtc(sourceWeek.AddDays(7));
+        var targetStartUtc = ToUtc(targetWeek);
+        var targetEndUtc = ToUtc(targetWeek.AddDays(7));
+        var sourceSlots = await _slots.Query().AsNoTracking()
+            .Where(x => x.VenueId == venueId && x.StartTime >= sourceStartUtc && x.StartTime < sourceEndUtc && !x.IsReserved)
+            .OrderBy(x => x.StartTime)
+            .ToListAsync(cancellationToken);
+        if (sourceSlots.Count == 0)
+        {
+            throw new BusinessException("Kaynak haftada kopyalanabilir slot bulunamadi.");
+        }
+
+        var existing = await _slots.Query().AsNoTracking()
+            .Where(x => x.VenueId == venueId && x.StartTime < targetEndUtc && x.EndTime > targetStartUtc)
+            .Select(x => new { x.StartTime, x.EndTime })
+            .ToListAsync(cancellationToken);
+        var copied = new List<VenueSlot>();
+        foreach (var source in sourceSlots)
+        {
+            var sourceLocalStart = TimeZoneInfo.ConvertTimeFromUtc(source.StartTime, timeZone);
+            var sourceLocalEnd = TimeZoneInfo.ConvertTimeFromUtc(source.EndTime, timeZone);
+            var dayOffset = (sourceLocalStart.Date - sourceWeek).Days;
+            var startUtc = ToUtc(targetWeek.AddDays(dayOffset).Add(sourceLocalStart.TimeOfDay));
+            var endUtc = ToUtc(targetWeek.AddDays(dayOffset).Add(sourceLocalEnd.TimeOfDay));
+            if (existing.Any(x => startUtc < x.EndTime && endUtc > x.StartTime) ||
+                copied.Any(x => startUtc < x.EndTime && endUtc > x.StartTime))
+            {
+                continue;
+            }
+            copied.Add(new VenueSlot
+            {
+                VenueId = venueId,
+                StartTime = startUtc,
+                EndTime = endUtc,
+                Price = source.Price,
+                IsAvailable = source.IsAvailable,
+                IsReserved = false
+            });
+        }
+
+        foreach (var slot in copied)
+        {
+            await _slots.AddAsync(slot, cancellationToken);
+        }
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return copied.Select(x => new VenueSlotResponse
+        {
+            Id = x.Id,
+            StartTime = x.StartTime,
+            EndTime = x.EndTime,
+            Price = x.Price,
+            IsAvailable = x.IsAvailable,
+            IsReserved = x.IsReserved
+        }).ToList();
+    }
+
     public async Task<IReadOnlyCollection<VenueSlotResponse>> SetSlotAvailabilityAsync(Guid slotId, SetVenueSlotAvailabilityRequest request, CancellationToken cancellationToken = default)
     {
         var userId = RequireVenueOwnerAccess();
@@ -1639,6 +1917,12 @@ public sealed class VenueOwnerService : ServiceBase, IVenueOwnerService
             : "Europe/Istanbul";
 
         return TimeZoneInfo.FindSystemTimeZoneById(timeZoneId);
+    }
+
+    private static DateTime StartOfWeek(DateTime date)
+    {
+        var offset = ((int)date.DayOfWeek + 6) % 7;
+        return date.AddDays(-offset).Date;
     }
 
     private async Task<List<Guid>> GetOwnedVenueIdsAsync(Guid userId, CancellationToken cancellationToken)
@@ -1751,7 +2035,10 @@ public sealed class VenueOwnerService : ServiceBase, IVenueOwnerService
                 DepositAmount = x.DepositAmount,
                 RemainingAmount = x.RemainingAmount,
                 Status = x.Status.ToString(),
-                PaymentStatus = x.PaymentStatus.ToString()
+                PaymentStatus = x.PaymentStatus.ToString(),
+                EntryCode = x.EntryCode,
+                CheckInQrPayload = "vibeup://reservation-check-in/" + x.Id + "?code=" + x.EntryCode,
+                CheckedInAt = x.CheckedInAt
             })
             .FirstAsync(cancellationToken);
 }
@@ -1904,6 +2191,8 @@ public sealed class AdminService : ServiceBase, IAdminService
                 OwnershipProofUrl = !string.IsNullOrWhiteSpace(x.OwnershipProofUrl)
                     ? $"/api/venues/{x.Id}/ownership-proof"
                     : null,
+                OwnershipProofDocumentType = x.OwnershipProofDocumentType,
+                OwnershipProofExpiresAt = x.OwnershipProofExpiresAt,
                 VerificationNote = x.VerificationNote
             }).ToListAsync(cancellationToken);
         return new PagedResult<VenueListItemResponse> { Items = items, Page = page, PageSize = pageSize, TotalCount = total };

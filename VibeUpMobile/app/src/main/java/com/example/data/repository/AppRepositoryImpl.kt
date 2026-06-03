@@ -104,6 +104,10 @@ class AppRepositoryImpl(
     private val sessionManager: SessionManager? = null,
     private val apiService: VibeUpApiService? = null
 ) : AppRepository {
+    private suspend fun <T> apiResult(message: String, block: suspend () -> T): Result<T> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif degil."))
+        return try { Result.success(block()) } catch (e: Exception) { Result.failure(Exception(ApiCallHandler.parseException(e).ifBlank { message })) }
+    }
 
     private val scope = CoroutineScope(Dispatchers.IO)
     private var cachedCategories: List<CategoryResponseDto> = emptyList()
@@ -1095,6 +1099,108 @@ class AppRepositoryImpl(
                 Result.success(club)
             } else {
                 Result.failure(Exception(getApiErrorMessage(response, "Üyelik isteği reddedilemedi.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun setClubFavorite(clubId: String, favorite: Boolean): Result<com.example.domain.model.Club> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif degil."))
+        return try {
+            val response = apiService.setClubFavorite(clubId, favorite)
+            if (response.success && response.data != null) {
+                val club = response.data.toDomain()
+                _clubsState.update { current -> current.map { if (it.id == club.id) club else it } }
+                Result.success(club)
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Kulup favorisi guncellenemedi.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun getFavorites(): Result<com.example.domain.model.Favorites> = apiResult("Favoriler alinamadi.") {
+        val data = apiService!!.getFavorites().data!!
+        com.example.domain.model.Favorites(data.clubs.map { it.toDomain() }, data.venues.map { it.toDomain() })
+    }
+    override suspend fun getTrustScore(): Result<com.example.domain.model.TrustScoreSummary> = apiResult("Guven puani alinamadi.") {
+        apiService!!.getTrustScore().data!!.toDomain()
+    }
+    override suspend fun createTrustScoreAppeal(reason: String): Result<com.example.domain.model.TrustScoreAppeal> = apiResult("Itiraz olusturulamadi.") {
+        apiService!!.createTrustScoreAppeal(com.example.data.api.CreateTrustScoreAppealRequestDto(reason)).data!!.toDomain()
+    }
+    override suspend fun getClubCalendar(clubId: String, year: Int, month: Int): Result<List<com.example.domain.model.ClubCalendarEvent>> = apiResult("Takvim alinamadi.") {
+        apiService!!.getClubCalendar(clubId, year, month).data!!.map { it.toDomain() }
+    }
+    override suspend fun updateClubEventSeries(clubId: String, recurrenceGroupId: String, title: String): Result<List<com.example.domain.model.ClubCalendarEvent>> = apiResult("Seri guncellenemedi.") {
+        apiService!!.updateClubEventSeries(clubId, recurrenceGroupId, com.example.data.api.UpdateClubEventSeriesRequestDto(title)).data!!.map { it.toDomain() }
+    }
+    override suspend fun cancelClubEventSeries(clubId: String, recurrenceGroupId: String): Result<Unit> = apiResult("Seri iptal edilemedi.") {
+        apiService!!.cancelClubEventSeries(clubId, recurrenceGroupId); Unit
+    }
+
+    override suspend fun updateClubMemberRole(clubId: String, userId: String, role: String, canManageMembers: Boolean?, canManageEvents: Boolean?, canSendAnnouncements: Boolean?, canViewAnalytics: Boolean?): Result<com.example.domain.model.Club> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif degil."))
+        return try {
+            val response = apiService.updateClubMemberRole(clubId, userId, com.example.data.api.UpdateClubMemberRoleRequestDto(role, canManageMembers, canManageEvents, canSendAnnouncements, canViewAnalytics))
+            if (response.success && response.data != null) {
+                val club = response.data.toDomain()
+                _clubsState.update { current -> listOf(club) + current.filterNot { it.id == club.id } }
+                Result.success(club)
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Uye rolu guncellenemedi.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun sendClubEventReminder(clubId: String, eventId: String, message: String?): Result<Int> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif degil."))
+        return try {
+            val response = apiService.sendClubEventReminder(clubId, eventId, com.example.data.api.SendClubEventReminderRequestDto(message?.takeIf { it.isNotBlank() }))
+            if (response.success && response.data != null) {
+                Result.success(response.data.notifiedParticipantCount)
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Etkinlik hatirlatmasi gonderilemedi.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun getConnectionSuggestions(): Result<List<com.example.domain.model.ConnectionSuggestion>> = apiResult("Baglanti onerileri alinamadi.") {
+        apiService!!.getConnectionSuggestions().data!!.map { it.toDomain() }
+    }
+
+    override suspend fun getPostEventConnections(): Result<List<com.example.domain.model.ConnectionSuggestion>> = apiResult("Etkinlik sonrasi baglantilar alinamadi.") {
+        apiService!!.getPostEventConnections().data!!.map { it.toDomain() }
+    }
+
+    override suspend fun createClubPoll(clubId: String, question: String, options: List<String>): Result<com.example.domain.model.ClubPoll> = apiResult("Anket olusturulamadi.") {
+        apiService!!.createClubPoll(clubId, com.example.data.api.CreateClubPollRequestDto(question, options)).data!!.toDomain()
+    }
+
+    override suspend fun voteClubPoll(clubId: String, pollId: String, optionId: String): Result<com.example.domain.model.ClubPoll> = apiResult("Anket oyu kaydedilemedi.") {
+        apiService!!.voteClubPoll(clubId, pollId, com.example.data.api.VoteClubPollRequestDto(optionId)).data!!.toDomain()
+    }
+
+    override suspend fun addClubAlbumItem(clubId: String, media: com.example.domain.model.SocialMediaUpload, caption: String): Result<com.example.domain.model.ClubAlbumItem> = apiResult("Album gorseli eklenemedi.") {
+        apiService!!.addClubAlbumItem(clubId, com.example.data.api.CreateClubAlbumItemRequestDto(media.url, media.thumbnailUrl, caption)).data!!.toDomain()
+    }
+
+    override suspend fun removeClubMember(clubId: String, userId: String): Result<com.example.domain.model.Club> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif degil."))
+        return try {
+            val response = apiService.removeClubMember(clubId, userId)
+            if (response.success && response.data != null) {
+                val club = response.data.toDomain()
+                _clubsState.update { current -> listOf(club) + current.filterNot { it.id == club.id } }
+                Result.success(club)
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Uye kulup listesinden cikarilamadi.")))
             }
         } catch (e: Exception) {
             Result.failure(Exception(ApiCallHandler.parseException(e)))
@@ -2109,7 +2215,7 @@ class AppRepositoryImpl(
         }
     }
 
-    override suspend fun createVenue(venue: Venue, proofBytes: ByteArray?, proofFileName: String?): Result<Venue> {
+    override suspend fun createVenue(venue: Venue, proofBytes: ByteArray?, proofFileName: String?, proofDocumentType: String?, proofExpiresAt: String?): Result<Venue> {
         if (apiService == null) return Result.failure(Exception("Servis aktif degil."))
 
         return try {
@@ -2120,7 +2226,7 @@ class AppRepositoryImpl(
 
             val created = response.data.toDomain()
             val finalVenue = if (proofBytes != null && !proofFileName.isNullOrBlank()) {
-                val proofResponse = apiService.uploadVenueOwnershipProof(created.id, createOwnershipProofPart(proofBytes, proofFileName))
+                val proofResponse = apiService.uploadVenueOwnershipProof(created.id, proofDocumentType, proofExpiresAt, createOwnershipProofPart(proofBytes, proofFileName))
                 if (proofResponse.success && proofResponse.data != null) {
                     proofResponse.data.toDomain()
                 } else {
@@ -2137,12 +2243,14 @@ class AppRepositoryImpl(
         }
     }
 
-    override suspend fun uploadVenueOwnershipProof(venueId: String, proofBytes: ByteArray, proofFileName: String): Result<Venue> {
+    override suspend fun uploadVenueOwnershipProof(venueId: String, proofBytes: ByteArray, proofFileName: String, documentType: String?, expiresAt: String?): Result<Venue> {
         if (apiService == null) return Result.failure(Exception("Servis aktif degil."))
 
         return try {
             val response = apiService.uploadVenueOwnershipProof(
                 venueId,
+                documentType,
+                expiresAt,
                 createOwnershipProofPart(proofBytes, proofFileName.ifBlank { "ownership-proof.jpg" })
             )
             if (response.success && response.data != null) {
@@ -2234,16 +2342,7 @@ class AppRepositoryImpl(
 
             if (response.success && response.data != null) {
                 val currentUserId = sessionManager?.userFlow?.firstOrNull()?.id.orEmpty()
-                val finalReservation = try {
-                    val confirmResponse = apiService.confirmFakePayment(response.data.id)
-                    if (confirmResponse.success && confirmResponse.data != null) {
-                        confirmResponse.data.toDomain(currentUserId)
-                    } else {
-                        response.data.toDomain(currentUserId)
-                    }
-                } catch (_: Exception) {
-                    response.data.toDomain(currentUserId)
-                }
+                val finalReservation = response.data.toDomain(currentUserId)
 
                 _reservationsState.update { current -> listOf(finalReservation) + current }
                 scope.launch { loadInitialData() }
@@ -2376,6 +2475,74 @@ class AppRepositoryImpl(
         }
     }
 
+    override suspend fun setVenueFavorite(venueId: String, favorite: Boolean): Result<Venue> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif degil."))
+        return try {
+            val response = apiService.setVenueFavorite(venueId, favorite)
+            if (response.success && response.data != null) {
+                val venue = response.data.toDomain()
+                _venuesState.update { current -> current.map { if (it.id == venue.id) venue else it } }
+                Result.success(venue)
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Mekan favorisi guncellenemedi.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun getVenueAvailability(venueId: String, date: String): Result<List<VenueSlot>> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif degil."))
+        return try {
+            val response = apiService.getVenueAvailability(venueId, date)
+            if (response.success && response.data != null) {
+                Result.success(response.data.map { it.toDomain() })
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Musait saatler alinamadi.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun createVenueOwnerSlotSchedule(venueId: String, date: String, opensAt: String, closesAt: String, price: Double, weekendMultiplier: Double, eveningMultiplier: Double, eveningStartsAt: String?): Result<List<VenueSlot>> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif degil."))
+        return try {
+            val response = apiService.createVenueOwnerSlotSchedule(
+                venueId,
+                com.example.data.api.CreateVenueSlotScheduleRequestDto(
+                    startDate = date,
+                    endDate = date,
+                    opensAt = opensAt,
+                    closesAt = closesAt,
+                    slotMinutes = 60,
+                    price = price,
+                    weekendMultiplier = weekendMultiplier,
+                    eveningMultiplier = eveningMultiplier,
+                    eveningStartsAt = eveningStartsAt
+                )
+            )
+            if (response.success && response.data != null) {
+                Result.success(response.data.map { it.toDomain() })
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Calisma saati slotlari olusturulamadi.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
+    override suspend fun copyVenueOwnerSlotSchedule(venueId: String, sourceWeekStart: String, targetWeekStart: String): Result<List<VenueSlot>> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif degil."))
+        return try {
+            val response = apiService.copyVenueOwnerSlotSchedule(venueId, com.example.data.api.CopyVenueSlotScheduleRequestDto(sourceWeekStart, targetWeekStart))
+            if (response.success && response.data != null) Result.success(response.data.map { it.toDomain() })
+            else Result.failure(Exception(getApiErrorMessage(response, "Haftalik slot takvimi kopyalanamadi.")))
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
     override suspend fun setVenueOwnerSlotAvailability(slotId: String, isAvailable: Boolean): Result<List<VenueSlot>> {
         if (apiService == null) return Result.failure(Exception("Servis aktif değil."))
 
@@ -2483,6 +2650,24 @@ class AppRepositoryImpl(
         }
     }
 
+    override suspend fun checkInVenueOwnerReservation(reservationId: String, entryCode: String): Result<Reservation> {
+        if (apiService == null) return Result.failure(Exception("Servis aktif degil."))
+        return try {
+            val response = apiService.checkInVenueOwnerReservation(
+                reservationId,
+                com.example.data.api.CheckInVenueOwnerReservationRequestDto(entryCode)
+            )
+            if (response.success && response.data != null) {
+                val currentUserId = sessionManager?.userFlow?.firstOrNull()?.id.orEmpty()
+                Result.success(response.data.toDomain(currentUserId))
+            } else {
+                Result.failure(Exception(getApiErrorMessage(response, "Giris kodu dogrulanamadi.")))
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception(ApiCallHandler.parseException(e)))
+        }
+    }
+
     override suspend fun refreshNearby(latitude: Double, longitude: Double, radiusKm: Double): Result<Unit> {
         nearbyLatitude = latitude
         nearbyLongitude = longitude
@@ -2514,9 +2699,9 @@ class AppRepositoryImpl(
         }
     }
 
-    override suspend fun createReview(reviewedUserId: String?, venueId: String?, eventId: String?, rating: Int, comment: String): NetworkResult<Review> {
+    override suspend fun createReview(reviewedUserId: String?, venueId: String?, eventId: String?, reservationId: String?, rating: Int, comment: String): NetworkResult<Review> {
         return try {
-            val response = apiService?.createReview(CreateReviewRequestDto(reviewedUserId, venueId, eventId, rating, comment))
+            val response = apiService?.createReview(CreateReviewRequestDto(reviewedUserId, venueId, eventId, reservationId, rating, comment))
             if (response?.success == true && response.data != null) {
                 NetworkResult.Success(response.data.toReviewDomain())
             } else {
@@ -2876,6 +3061,11 @@ class AppRepositoryImpl(
         } catch (e: Exception) {
             Result.failure(Exception(ApiCallHandler.parseException(e)))
         }
+    }
+
+    override suspend fun startTrPosPremiumPayment(planCode:String,billingPeriod:String,cardHolder:String,cardNumber:String,expMonth:String,expYear:String,cv2:String):Result<String>{
+        if(apiService==null)return Result.failure(Exception("Servis aktif degil."))
+        return try{val response=apiService.startTrPosPremiumPayment(com.example.data.api.StartTrPosPremiumPaymentRequestDto(planCode,billingPeriod,cardHolder,cardNumber,expMonth,expYear,cv2));if(response.success&&response.data!=null)Result.success(response.data.htmlContent)else Result.failure(Exception(getApiErrorMessage(response,"TRPOS premium odeme sayfasi alinamadi.")))}catch(e:Exception){Result.failure(Exception(ApiCallHandler.parseException(e)))}
     }
 
     override suspend fun getEventOrganizerPremium(eventId: String): Result<EventOrganizerPremiumCapabilities> {

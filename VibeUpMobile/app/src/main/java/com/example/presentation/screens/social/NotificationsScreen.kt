@@ -176,6 +176,11 @@ private fun NotificationPreferencePanel(preferences: NotificationPreferences, on
             PreferenceToggle("Etkinlik", preferences.eventEnabled) { onUpdate(preferences.copy(eventEnabled = it)) }
             PreferenceToggle("Rezervasyon", preferences.reservationEnabled) { onUpdate(preferences.copy(reservationEnabled = it)) }
             PreferenceToggle("Sistem", preferences.systemEnabled) { onUpdate(preferences.copy(systemEnabled = it)) }
+            Text("Özel bildirimler", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+            PreferenceToggle("Premium bitiş uyarısı", preferences.premiumEnabled) { onUpdate(preferences.copy(premiumEnabled = it)) }
+            PreferenceToggle("Etkinlik hatırlatmaları", preferences.eventReminderEnabled) { onUpdate(preferences.copy(eventReminderEnabled = it)) }
+            PreferenceToggle("Kulüp duyuruları", preferences.clubAnnouncementEnabled) { onUpdate(preferences.copy(clubAnnouncementEnabled = it)) }
+            PreferenceToggle("Saha rezervasyonları", preferences.venueReservationEnabled) { onUpdate(preferences.copy(venueReservationEnabled = it)) }
         }
     }
 }

@@ -192,8 +192,10 @@ public sealed class PremiumFacadeService : ServiceBase, IPremiumFacadeService
     private readonly ISubscriptionService _subscriptionService;
     private readonly IPlanService _planService;
     private readonly IRepository<SubscriptionPlan> _plans;
+    private readonly IRepository<User> _users;
     private readonly IRepository<PaymentProviderTransaction> _providerTransactions;
     private readonly IPaymentProvider _paymentProvider;
+    private readonly ITrPosService _trPos;
     private readonly IEntitlementService _entitlementService;
     private readonly IUsageLimitService _usageLimitService;
     private readonly IPremiumPurchaseService _purchaseService;
@@ -206,8 +208,10 @@ public sealed class PremiumFacadeService : ServiceBase, IPremiumFacadeService
         ISubscriptionService subscriptionService,
         IPlanService planService,
         IRepository<SubscriptionPlan> plans,
+        IRepository<User> users,
         IRepository<PaymentProviderTransaction> providerTransactions,
         IPaymentProvider paymentProvider,
+        ITrPosService trPos,
         IEntitlementService entitlementService,
         IUsageLimitService usageLimitService,
         IPremiumPurchaseService purchaseService,
@@ -219,8 +223,10 @@ public sealed class PremiumFacadeService : ServiceBase, IPremiumFacadeService
         _subscriptionService = subscriptionService;
         _planService = planService;
         _plans = plans;
+        _users = users;
         _providerTransactions = providerTransactions;
         _paymentProvider = paymentProvider;
+        _trPos = trPos;
         _entitlementService = entitlementService;
         _usageLimitService = usageLimitService;
         _purchaseService = purchaseService;
@@ -232,7 +238,9 @@ public sealed class PremiumFacadeService : ServiceBase, IPremiumFacadeService
     public async Task<PremiumSummaryResponse> GetMyPremiumSummaryAsync(CancellationToken cancellationToken = default)
     {
         var userId = RequireUserId(_currentUserService);
-        var currentPlan = await _subscriptionService.GetUserSubscriptionSummaryAsync(userId, cancellationToken);
+        var currentPlan = _options.TestPremiumAccessEnabled
+            ? await BuildTestPremiumPlanAsync(cancellationToken)
+            : await _subscriptionService.GetUserSubscriptionSummaryAsync(userId, cancellationToken);
         var availablePlans = await _planService.GetPublicPlansAsync(cancellationToken);
         var usage = await BuildUsageSummaryAsync(userId, cancellationToken);
         var entitlements = await _entitlementService.GetEffectiveEntitlementsAsync(userId, cancellationToken);
@@ -339,24 +347,87 @@ public sealed class PremiumFacadeService : ServiceBase, IPremiumFacadeService
             throw new BusinessException("Odeme dogrulanamadi.");
         }
 
-        var metadata = string.IsNullOrWhiteSpace(transaction.RawRequestJson)
-            ? new Dictionary<string, string>()
-            : JsonSerializer.Deserialize<Dictionary<string, string>>(transaction.RawRequestJson) ?? new Dictionary<string, string>();
-        var planCode = metadata.GetValueOrDefault("planCode") ?? throw new BusinessException("Odeme plan bilgisi eksik.");
-        if (metadata.TryGetValue("clubId", out var clubIdValue) && Guid.TryParse(clubIdValue, out var clubId))
-        {
-            await _subscriptionService.AssignManualClubSubscriptionAsync(clubId, planCode, null, null, cancellationToken);
-        }
-        else if (transaction.UserId.HasValue)
-        {
-            await _subscriptionService.AssignManualSubscriptionAsync(transaction.UserId.Value, planCode, null, null, cancellationToken);
-        }
-
+        await ActivateSubscriptionAsync(transaction, cancellationToken);
         transaction.Status = PaymentProviderTransactionStatus.Succeeded;
         transaction.UpdatedAt = _dateTimeProvider.UtcNow;
         _providerTransactions.Update(transaction);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         return MapCheckout(transaction);
+    }
+
+    public async Task<TrPosPremiumPaymentSessionResponse> StartTrPosPaymentAsync(StartTrPosPremiumPaymentRequest request, string returnUrl, string userIp, CancellationToken cancellationToken = default)
+    {
+        if (!_trPos.IsEnabled) throw new BusinessException("TRPOS odeme servisi yapilandirilmadi.");
+        var userId = RequireUserId(_currentUserService);
+        var user = await _users.GetByIdAsync(userId, cancellationToken) ?? throw new NotFoundException("Kullanici bulunamadi.");
+        var plan = await _plans.Query().AsNoTracking().FirstOrDefaultAsync(x => x.Code == request.PlanCode && x.IsActive && x.IsPublic, cancellationToken)
+            ?? throw new NotFoundException("Plan bulunamadi.");
+        var yearly = string.Equals(request.BillingPeriod, "Yearly", StringComparison.OrdinalIgnoreCase);
+        var amount = yearly ? plan.PriceYearly : plan.PriceMonthly;
+        if (!amount.HasValue || amount.Value <= 0) throw new BusinessException("Bu plan icin TRPOS odemesi olusturulamaz.");
+        if (string.IsNullOrWhiteSpace(request.CardHolder) || request.CardNumber.Count(char.IsDigit) is < 15 or > 19 || request.ExpMonth.Length != 2 || request.ExpYear.Length != 4 || request.Cv2.Length is < 3 or > 4) throw new BusinessException("Kart bilgileri gecersiz.");
+
+        var orderId = $"VIBEUP-PREMIUM-{userId:N}-{DateTime.UtcNow.Ticks}";
+        var metadata = new Dictionary<string, string> { ["type"] = "premium_subscription", ["planCode"] = plan.Code, ["billingPeriod"] = yearly ? "Yearly" : "Monthly" };
+        var transaction = new PaymentProviderTransaction
+        {
+            UserId = userId, Provider = PaymentProvider.TrPos, TransactionType = PaymentTransactionType.Subscription,
+            ProviderTransactionId = orderId, Amount = amount.Value, Currency = plan.Currency,
+            Status = PaymentProviderTransactionStatus.Pending, RawRequestJson = JsonSerializer.Serialize(metadata), CreatedAt = _dateTimeProvider.UtcNow
+        };
+        await _providerTransactions.AddAsync(transaction, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        try
+        {
+            var html = await _trPos.StartPaymentAsync(new(orderId, amount.Value, returnUrl, userIp, user.FullName, user.Email, user.Phone, request.CardHolder.Trim(), new string(request.CardNumber.Where(char.IsDigit).ToArray()), request.ExpMonth, request.ExpYear, request.Cv2, request.Installment), cancellationToken);
+            transaction.RawResponseJson = """{"stage":"3d-html-created","success":true}""";
+            _providerTransactions.Update(transaction); await _unitOfWork.SaveChangesAsync(cancellationToken);
+            return new() { OrderId = orderId, HtmlContent = html };
+        }
+        catch (Exception ex)
+        {
+            transaction.Status = PaymentProviderTransactionStatus.Failed; transaction.RawResponseJson = JsonSerializer.Serialize(new { error = ex.Message });
+            _providerTransactions.Update(transaction); await _unitOfWork.SaveChangesAsync(cancellationToken);
+            throw new BusinessException("TRPOS odeme sayfasi olusturulamadi.");
+        }
+    }
+
+    private async Task<CurrentSubscriptionResponse> BuildTestPremiumPlanAsync(CancellationToken cancellationToken)
+    {
+        var plan = await _planService.GetPlanByCodeAsync(PremiumPlanCodes.Plus, cancellationToken);
+        return new CurrentSubscriptionResponse
+        {
+            Code = plan.Code,
+            Name = $"{plan.Name} (Test)",
+            Status = SubscriptionStatus.Active.ToString(),
+            StartedAt = _dateTimeProvider.UtcNow
+        };
+    }
+
+    public async Task<bool> CompleteTrPosPaymentAsync(IReadOnlyDictionary<string, string> values, CancellationToken cancellationToken = default)
+    {
+        var result = _trPos.ParseAndVerifyCallback(values);
+        var transaction = await _providerTransactions.Query().FirstOrDefaultAsync(x => x.Provider == PaymentProvider.TrPos && x.ProviderTransactionId == result.OrderId, cancellationToken);
+        if (transaction is null) return false;
+        transaction.RawResponseJson = result.RawResponseJson;
+        if (!result.IsHashValid || result.ResultCode != "0000" || result.Amount != transaction.Amount)
+        {
+            transaction.Status = PaymentProviderTransactionStatus.Failed;
+            _providerTransactions.Update(transaction); await _unitOfWork.SaveChangesAsync(cancellationToken); return false;
+        }
+        if (transaction.Status == PaymentProviderTransactionStatus.Succeeded) return true;
+        await ActivateSubscriptionAsync(transaction, cancellationToken);
+        transaction.Status = PaymentProviderTransactionStatus.Succeeded;
+        _providerTransactions.Update(transaction); await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
+    private async Task ActivateSubscriptionAsync(PaymentProviderTransaction transaction, CancellationToken cancellationToken)
+    {
+        var metadata = string.IsNullOrWhiteSpace(transaction.RawRequestJson) ? new Dictionary<string, string>() : JsonSerializer.Deserialize<Dictionary<string, string>>(transaction.RawRequestJson) ?? new Dictionary<string, string>();
+        var planCode = metadata.GetValueOrDefault("planCode") ?? throw new BusinessException("Odeme plan bilgisi eksik.");
+        if (metadata.TryGetValue("clubId", out var clubIdValue) && Guid.TryParse(clubIdValue, out var clubId)) await _subscriptionService.AssignManualClubSubscriptionAsync(clubId, planCode, null, null, cancellationToken);
+        else if (transaction.UserId.HasValue) await _subscriptionService.AssignManualSubscriptionAsync(transaction.UserId.Value, planCode, null, null, cancellationToken);
     }
 
     public async Task MockSubscribeAsync(string planCode, CancellationToken cancellationToken = default)
@@ -674,6 +745,7 @@ public sealed class EventOrganizerPremiumService : ServiceBase, IEventOrganizerP
 public sealed class PremiumOptions : IPremiumOptions
 {
     public bool AllowMockPayments { get; init; }
+    public bool TestPremiumAccessEnabled { get; init; }
 }
 
 public sealed class MockPaymentProvider : IPaymentProvider

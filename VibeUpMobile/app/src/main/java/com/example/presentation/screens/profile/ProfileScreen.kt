@@ -28,14 +28,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.AutoStories
-import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.ExitToApp
-import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
@@ -43,10 +40,8 @@ import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.ReceiptLong
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -55,7 +50,6 @@ import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -63,7 +57,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -96,7 +89,6 @@ import com.example.domain.model.GamificationSummary
 import com.example.domain.model.ProfileCompletionInfo
 import com.example.domain.model.SocialPost
 import com.example.domain.model.User
-import com.example.domain.model.VenueOwnerDashboard
 import com.example.presentation.components.AppScreenTitle
 import com.example.presentation.components.AppSectionTitle
 import com.example.presentation.components.AppCardTitle
@@ -132,7 +124,10 @@ fun ProfileScreen(
     onOpenNotifications: () -> Unit = {},
     onOpenFollowRequests: () -> Unit = {},
     onOpenBlockedUsers: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
     onOpenBadges: () -> Unit = {},
+    onOpenFavorites: () -> Unit = {},
+    onOpenTrustCenter: () -> Unit = {},
     onOpenPremium: () -> Unit = {},
     onOpenProfileEdit: () -> Unit = {},
     onOpenReservationDetail: (String) -> Unit = {},
@@ -146,9 +141,6 @@ fun ProfileScreen(
     val clubs by viewModel.clubs.collectAsState()
     val reservations by viewModel.reservations.collectAsState()
     val invitations by viewModel.eventInvitations.collectAsState()
-    val dashboard by viewModel.venueOwnerDashboard.collectAsState()
-    val notificationsEnabled by viewModel.notificationsEnabled.collectAsState()
-    val notificationSummary by viewModel.notificationSummary.collectAsState()
     val gamificationSummary by viewModel.gamificationSummary.collectAsState()
     val profileFeedback by viewModel.profileFeedback.collectAsState()
     var isRefreshing by remember { mutableStateOf(false) }
@@ -255,21 +247,9 @@ fun ProfileScreen(
                     onClick = onOpenProfileEdit
                 )
                 ProfileIconAction(
-                    icon = Icons.Default.PrivacyTip,
-                    contentDescription = "Gizlilik",
-                    onClick = onOpenPrivacySettings
-                )
-                ProfileIconAction(
-                    icon = Icons.Default.Refresh,
-                    contentDescription = "Yenile",
-                    onClick = {
-                        scope.launch {
-                            isRefreshing = true
-                            viewModel.refreshAll()
-                            delay(800)
-                            isRefreshing = false
-                        }
-                    }
+                    icon = Icons.Default.Settings,
+                    contentDescription = "Ayarlar",
+                    onClick = onOpenSettings
                 )
             }
             Column(
@@ -321,7 +301,7 @@ fun ProfileScreen(
                 Text(
                     text = "${user.email} • ${profileVisibilityLabel(user.profileVisibility)}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.58f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -460,85 +440,6 @@ fun ProfileScreen(
             }
         }
 
-        if (dashboard != null) {
-            Spacer(modifier = Modifier.height(24.dp))
-            SectionTitle(if (user.role == "VenueOwner" || user.role == "Admin") "Mekan Sahibi Paneli" else "Mekan Başvurusu")
-            Card(
-                shape = RoundedCornerShape(8.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.42f)
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
-            ) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.14f), CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Default.Storefront, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(if (user.role == "VenueOwner" || user.role == "Admin") "Operasyon merkezi" else "Mekanını ekle", fontWeight = FontWeight.ExtraBold)
-                            Text(
-                                if (user.role == "VenueOwner" || user.role == "Admin") {
-                                    "Doluluk, gelir ve rezervasyon takibini tam ekranda yönet."
-                                } else {
-                                    "Saha veya işletme bilgilerini gir, kanıt belgeni yükle ve incelemeye gönder."
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Button(
-                        onClick = onOpenVenueOwnerDashboard,
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                    ) {
-                        Icon(Icons.Default.Storefront, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(if (user.role == "VenueOwner" || user.role == "Admin") "Detaylı Paneli Aç" else "Başvuru Oluştur", fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-            VenueOwnerDashboardSection(dashboard = dashboard!!)
-        }
-
-        if (user.role == "Admin") {
-            Spacer(modifier = Modifier.height(12.dp))
-            Card(
-                shape = RoundedCornerShape(8.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
-            ) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    Text("Admin doğrulama merkezi", fontWeight = FontWeight.ExtraBold)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        "Kanıt yükleyen sahaları incele, onayla veya gerekçeli reddet.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Button(onClick = onOpenAdminVenueReview, modifier = Modifier.fillMaxWidth()) {
-                        Text("Saha Onaylarını Aç", fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-
         if (reservations.isNotEmpty()) {
             Spacer(modifier = Modifier.height(24.dp))
             SectionTitle("Rezervasyonlarım")
@@ -567,101 +468,15 @@ fun ProfileScreen(
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(res.venueName, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                Text("${res.date} • ${res.startTime} - ${res.endTime}", fontSize = 11.sp, color = Color.Gray)
+                                Text("${res.date} • ${res.startTime} - ${res.endTime}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.primary, contentColor = Color.White) {
+                            Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
                                 Text(res.status, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp))
                             }
                         }
                     }
                 }
             }
-        }
-
-        Spacer(modifier = Modifier.height(24.dp))
-        SectionTitle("Hesap Ayarları")
-        Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            shape = RoundedCornerShape(8.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-        ) {
-            Column {
-                SettingsToggleRow(
-                    icon = Icons.Default.Notifications,
-                    title = "Bildirim Al",
-                    checked = notificationsEnabled,
-                    onCheckedChange = { viewModel.setNotificationsEnabled(it) }
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
-                SettingsActionRow(
-                    icon = Icons.Default.Notifications,
-                    title = if (notificationSummary.unreadCount > 0) "Bildirim Merkezi (${notificationSummary.unreadCount})" else "Bildirim Merkezi",
-                    onClick = onOpenNotifications
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
-                SettingsActionRow(
-                    icon = Icons.Default.Star,
-                    title = "Premium & Planlar",
-                    onClick = onOpenPremium
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
-                SettingsActionRow(
-                    icon = Icons.Default.EmojiEvents,
-                    title = "Seviye & Rozetler",
-                    onClick = onOpenBadges
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
-                SettingsActionRow(
-                    icon = Icons.Default.PrivacyTip,
-                    title = "Gizlilik Ayarları",
-                    onClick = onOpenPrivacySettings
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
-                SettingsToggleRow(
-                    icon = Icons.Default.GpsFixed,
-                    title = "Yakınındakileri Göster",
-                    checked = true,
-                    onCheckedChange = {
-                        Toast.makeText(context, "Yakındaki keşif akışı backend tarafında hazır; cihaz konumu entegrasyonu sonraki aşamada genişletilebilir.", Toast.LENGTH_SHORT).show()
-                    }
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
-                SettingsActionRow(
-                    icon = Icons.Default.PersonAdd,
-                    title = "Takip İstekleri",
-                    onClick = onOpenFollowRequests
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
-                SettingsActionRow(
-                    icon = Icons.Default.Block,
-                    title = "Engellenen Kullanıcılar",
-                    onClick = onOpenBlockedUsers
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(24.dp))
-        Button(
-            onClick = {
-                viewModel.logoutUser {
-                    onLogoutSuccess()
-                }
-            },
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.errorContainer,
-                contentColor = MaterialTheme.colorScheme.error
-            ),
-            shape = RoundedCornerShape(8.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .height(52.dp)
-        ) {
-            Icon(Icons.Default.ExitToApp, contentDescription = null)
-            Spacer(modifier = Modifier.width(8.dp))
-            Text("Çıkış Yap", fontWeight = FontWeight.Bold, fontSize = 16.sp)
         }
 
         Spacer(modifier = Modifier.height(110.dp))
@@ -676,7 +491,6 @@ fun ProfileScreen(
         )
     }
 }
-
 @Composable
 private fun ProfileCompletionCard(user: User, completion: ProfileCompletionInfo? = null, onClick: () -> Unit) {
     val percent = (completion?.completionPercent ?: user.profileCompletionPercent).coerceIn(0, 100)
@@ -923,7 +737,6 @@ private fun ProfileCompletionSheet(
         }
     }
 }
-
 @Composable
 private fun ProfileIconAction(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
@@ -1558,142 +1371,3 @@ private fun InvitationCard(
     }
 }
 
-@Composable
-private fun VenueOwnerDashboardSection(dashboard: VenueOwnerDashboard) {
-    Column(
-        modifier = Modifier.padding(horizontal = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MetricCard("Mekan", dashboard.venueCount.toString(), MaterialTheme.colorScheme.primary, Modifier.weight(1f))
-            MetricCard("Aktif Slot", dashboard.activeSlotCount.toString(), MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MetricCard("Bugünkü Rezervasyon", dashboard.todayReservationCount.toString(), MaterialTheme.colorScheme.secondary, Modifier.weight(1f))
-            MetricCard("Aylık Tahmini Gelir", "${dashboard.monthlyRevenueEstimate.toInt()} ₺", MaterialTheme.colorScheme.primary, Modifier.weight(1f))
-        }
-
-        dashboard.venues.take(3).forEach { venue ->
-            Card(
-                shape = RoundedCornerShape(8.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Default.Storefront, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(venue.name, fontWeight = FontWeight.Bold)
-                        Text(
-                            text = "${venue.type} • ${venue.reservedSlots}/${venue.totalSlots} dolu",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Text(
-                        text = "${venue.pricePerHour.toInt()} ₺",
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-        }
-
-        if (dashboard.recentReservations.isNotEmpty()) {
-            Text(
-                text = "Son Rezervasyonlar",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold
-            )
-            dashboard.recentReservations.take(4).forEach { reservation ->
-                Card(
-                    shape = RoundedCornerShape(8.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Default.QueryStats, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(reservation.venueName, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                text = "${reservation.startTime} - ${reservation.endTime}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text("${reservation.totalAmount.toInt()} ₺", fontWeight = FontWeight.ExtraBold)
-                            Text(
-                                reservation.status,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SettingsToggleRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            Spacer(modifier = Modifier.width(14.dp))
-            Text(title, style = MaterialTheme.typography.bodyMedium)
-        }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
-    }
-}
-
-@Composable
-private fun SettingsActionRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() }
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            Spacer(modifier = Modifier.width(14.dp))
-            Text(title, style = MaterialTheme.typography.bodyMedium)
-        }
-        Text("Aç", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-    }
-}

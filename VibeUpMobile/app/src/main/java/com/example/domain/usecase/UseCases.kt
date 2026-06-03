@@ -156,13 +156,13 @@ class CreateReservationUseCase(private val repository: AppRepository) {
 }
 
 class CreateVenueUseCase(private val repository: AppRepository) {
-    suspend operator fun invoke(venue: Venue, proofBytes: ByteArray?, proofFileName: String?): Result<Venue> =
-        repository.createVenue(venue, proofBytes, proofFileName)
+    suspend operator fun invoke(venue: Venue, proofBytes: ByteArray?, proofFileName: String?, proofDocumentType: String? = null, proofExpiresAt: String? = null): Result<Venue> =
+        repository.createVenue(venue, proofBytes, proofFileName, proofDocumentType, proofExpiresAt)
 }
 
 class UploadVenueOwnershipProofUseCase(private val repository: AppRepository) {
-    suspend operator fun invoke(venueId: String, proofBytes: ByteArray, proofFileName: String): Result<Venue> =
-        repository.uploadVenueOwnershipProof(venueId, proofBytes, proofFileName)
+    suspend operator fun invoke(venueId: String, proofBytes: ByteArray, proofFileName: String, documentType: String? = null, expiresAt: String? = null): Result<Venue> =
+        repository.uploadVenueOwnershipProof(venueId, proofBytes, proofFileName, documentType, expiresAt)
 }
 
 class GetAdminVenuesUseCase(private val repository: AppRepository) {

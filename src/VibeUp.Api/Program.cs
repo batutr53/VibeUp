@@ -83,10 +83,26 @@ if (!string.IsNullOrWhiteSpace(firebaseServiceAccountPath))
     builder.Configuration["PushNotifications:ServiceAccountJsonPath"] = firebaseServiceAccountPath;
 }
 
+foreach (var item in new Dictionary<string, string?>
+{
+    ["TrPos:ApiKey"] = Environment.GetEnvironmentVariable("VIBEUP_TRPOS_API_KEY"),
+    ["TrPos:PublicKey"] = Environment.GetEnvironmentVariable("VIBEUP_TRPOS_PUBLIC_KEY"),
+    ["TrPos:SecretKey"] = Environment.GetEnvironmentVariable("VIBEUP_TRPOS_SECRET_KEY"),
+    ["TrPos:BaseUrl"] = Environment.GetEnvironmentVariable("VIBEUP_TRPOS_BASE_URL"),
+    ["TrPos:ReturnUrl"] = Environment.GetEnvironmentVariable("VIBEUP_TRPOS_RETURN_URL")
+})
+{
+    if (!string.IsNullOrWhiteSpace(item.Value)) builder.Configuration[item.Key] = item.Value;
+}
+
 builder.Host.AddInfrastructureLogging(builder.Configuration);
 
 builder.Services.AddApplication();
-builder.Services.AddSingleton<IPremiumOptions>(new PremiumOptions { AllowMockPayments = builder.Environment.IsDevelopment() });
+builder.Services.AddSingleton<IPremiumOptions>(new PremiumOptions
+{
+    AllowMockPayments = builder.Environment.IsDevelopment(),
+    TestPremiumAccessEnabled = builder.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("Premium:TestAccessEnabled")
+});
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddPersistence(builder.Configuration);
 builder.Services.AddFluentValidationAutoValidation();

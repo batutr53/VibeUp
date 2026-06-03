@@ -76,11 +76,12 @@ fun ErrorState(
                 Button(
                     onClick = onRetry,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
                     ),
                     shape = RoundedCornerShape(8.dp)
                 ) {
-                    Text("Yeniden Dene", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text("Yeniden Dene", fontWeight = FontWeight.SemiBold)
                 }
             }
         }

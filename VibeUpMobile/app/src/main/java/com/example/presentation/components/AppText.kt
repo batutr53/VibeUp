@@ -5,6 +5,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 
 /** TopAppBar & main screen title — 22sp SemiBold */
@@ -66,12 +67,17 @@ fun AppCardTitle(
 fun AppCaptionText(
     text: String,
     modifier: Modifier = Modifier,
-    color: Color = MaterialTheme.colorScheme.onSurfaceVariant
+    color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    maxLines: Int = 2,
+    textAlign: TextAlign? = null
 ) {
     Text(
         text = text,
         style = MaterialTheme.typography.bodySmall,
         color = color,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+        textAlign = textAlign,
         modifier = modifier
     )
 }

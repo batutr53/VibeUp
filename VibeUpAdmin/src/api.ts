@@ -29,6 +29,7 @@ import type {
   FootActivityLocationPing,
   MotorRideGeofenceEvent,
   FootActivityGeofenceEvent
+  ,AdminPaymentTransaction,AdminPaymentDetail,TrustScoreAppeal
 } from "./types";
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? "http://localhost:5023").replace(/\/$/, "");
@@ -279,6 +280,12 @@ export const api = {
     request<PagedResponse<VenueItem>>(withPagination("/api/admin/venues", page, pageSize, { status })),
   reservations: (page: number, pageSize: number) =>
     request<PagedResponse<Reservation>>(withPagination("/api/admin/reservations", page, pageSize)),
+  paymentTransactions: (page:number,pageSize:number) => request<PagedResponse<AdminPaymentTransaction>>(withPagination("/api/admin/insights/payments",page,pageSize)),
+  paymentTransaction: (id:string) => request<AdminPaymentDetail>(`/api/admin/insights/payments/${id}`),
+  refreshPaymentTransaction: (id:string) => request<AdminPaymentDetail>(`/api/admin/insights/payments/${id}/refresh-provider`,{method:"POST"}),
+  trustAppeals: (page:number,pageSize:number,status?:string) => request<PagedResponse<TrustScoreAppeal>>(withPagination("/api/admin/insights/trust-appeals",page,pageSize,{status})),
+  resolveTrustAppeal: (id:string,status:string,note?:string) => request<TrustScoreAppeal>(`/api/admin/insights/trust-appeals/${id}/resolve`,{method:"POST",body:JSON.stringify({status,note})}),
+  adjustTrustScore: (userId:string,delta:number,reason:string) => request<void>(`/api/admin/insights/users/${userId}/trust-score`,{method:"POST",body:JSON.stringify({delta,reason})}),
   socialFeed: (page: number, pageSize: number, scope = "all") =>
     request<PagedResponse<Post>>(withPagination("/api/social/feed", page, pageSize, { scope })),
   postComments: (postId: string, page = 1, pageSize = 50) =>

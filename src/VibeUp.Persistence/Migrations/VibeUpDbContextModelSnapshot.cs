@@ -631,6 +631,46 @@ namespace VibeUp.Persistence.Migrations
                     b.ToTable("Clubs");
                 });
 
+            modelBuilder.Entity("VibeUp.Domain.Entities.ClubFavorite", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ClubId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("ClubId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("ClubFavorites");
+                });
+
             modelBuilder.Entity("VibeUp.Domain.Entities.ClubFollow", b =>
                 {
                     b.Property<Guid>("Id")
@@ -726,6 +766,18 @@ namespace VibeUp.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("CanManageEvents")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("CanManageMembers")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("CanSendAnnouncements")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("CanViewAnalytics")
+                        .HasColumnType("boolean");
+
                     b.Property<Guid>("ClubId")
                         .HasColumnType("uuid");
 
@@ -764,6 +816,141 @@ namespace VibeUp.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("ClubMembers");
+                });
+
+            modelBuilder.Entity("VibeUp.Domain.Entities.ClubPoll", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ClosesAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ClubId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CreatorUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Question")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatorUserId");
+
+                    b.HasIndex("ClubId", "CreatedAt");
+
+                    b.ToTable("ClubPolls");
+                });
+
+            modelBuilder.Entity("VibeUp.Domain.Entities.ClubPollOption", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ClubPollId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClubPollId", "DisplayOrder")
+                        .IsUnique();
+
+                    b.ToTable("ClubPollOptions");
+                });
+
+            modelBuilder.Entity("VibeUp.Domain.Entities.ClubPollVote", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ClubPollId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ClubPollOptionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClubPollOptionId");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("ClubPollId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("ClubPollVotes");
                 });
 
             modelBuilder.Entity("VibeUp.Domain.Entities.ClubSubscription", b =>
@@ -993,6 +1180,9 @@ namespace VibeUp.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<Guid?>("ClubId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("CoverImageUrl")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
@@ -1050,6 +1240,18 @@ namespace VibeUp.Persistence.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
 
+                    b.Property<Guid?>("RecurrenceGroupId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("RecurrenceIndex")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("Reminder24HoursSentAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("Reminder2HoursSentAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<bool>("RequiresApproval")
                         .HasColumnType("boolean");
 
@@ -1073,6 +1275,8 @@ namespace VibeUp.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CategoryId");
+
+                    b.HasIndex("ClubId");
 
                     b.HasIndex("OrganizerUserId");
 
@@ -2139,6 +2343,9 @@ namespace VibeUp.Persistence.Migrations
                     b.Property<bool>("ChatEnabled")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("ClubAnnouncementEnabled")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -2151,7 +2358,13 @@ namespace VibeUp.Persistence.Migrations
                     b.Property<bool>("EventEnabled")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("EventReminderEnabled")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("PremiumEnabled")
                         .HasColumnType("boolean");
 
                     b.Property<bool>("ReservationEnabled")
@@ -2171,6 +2384,9 @@ namespace VibeUp.Persistence.Migrations
 
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
+
+                    b.Property<bool>("VenueReservationEnabled")
+                        .HasColumnType("boolean");
 
                     b.HasKey("Id");
 
@@ -2298,12 +2514,23 @@ namespace VibeUp.Persistence.Migrations
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("FailureReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
 
                     b.Property<string>("Provider")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<string>("ProviderOrderId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("ProviderResponseJson")
+                        .HasColumnType("jsonb");
 
                     b.Property<string>("ProviderTransactionId")
                         .HasColumnType("text");
@@ -2324,6 +2551,8 @@ namespace VibeUp.Persistence.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ProviderOrderId");
 
                     b.HasIndex("ReservationId");
 
@@ -2785,6 +3014,9 @@ namespace VibeUp.Persistence.Migrations
                     b.Property<DateTime?>("CancelledAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("CheckedInAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTime?>("ConfirmedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -2803,6 +3035,11 @@ namespace VibeUp.Persistence.Migrations
 
                     b.Property<DateTime>("EndTime")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("EntryCode")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)");
 
                     b.Property<Guid?>("EventId")
                         .HasColumnType("uuid");
@@ -2843,6 +3080,8 @@ namespace VibeUp.Persistence.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("EntryCode");
 
                     b.HasIndex("EventId");
 
@@ -2937,6 +3176,9 @@ namespace VibeUp.Persistence.Migrations
                     b.Property<int>("Rating")
                         .HasColumnType("integer");
 
+                    b.Property<Guid?>("ReservationId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid?>("ReviewedUserId")
                         .HasColumnType("uuid");
 
@@ -2961,6 +3203,9 @@ namespace VibeUp.Persistence.Migrations
                     b.HasIndex("ReviewerUserId");
 
                     b.HasIndex("VenueId");
+
+                    b.HasIndex("ReservationId", "ReviewerUserId")
+                        .IsUnique();
 
                     b.ToTable("Reviews");
                 });
@@ -3474,6 +3719,110 @@ namespace VibeUp.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("TeamMembers");
+                });
+
+            modelBuilder.Entity("VibeUp.Domain.Entities.TrustScoreAdjustment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Delta")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("ScoreAfter")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("SourceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SourceType")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("TrustScoreAdjustments");
+                });
+
+            modelBuilder.Entity("VibeUp.Domain.Entities.TrustScoreAppeal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AdminNote")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("ReviewedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ReviewedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReviewedByUserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("TrustScoreAppeals");
                 });
 
             modelBuilder.Entity("VibeUp.Domain.Entities.UsageCounter", b =>
@@ -4176,6 +4525,11 @@ namespace VibeUp.Persistence.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
 
+                    b.Property<string>("Amenities")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
                     b.Property<int>("ApprovalStatus")
                         .HasColumnType("integer");
 
@@ -4209,6 +4563,11 @@ namespace VibeUp.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<string>("GalleryImageUrls")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
                     b.Property<string>("ImageUrl")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
@@ -4235,6 +4594,13 @@ namespace VibeUp.Persistence.Migrations
                     b.Property<Guid>("OwnerUserId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("OwnershipProofDocumentType")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime?>("OwnershipProofExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("OwnershipProofFileName")
                         .HasMaxLength(250)
                         .HasColumnType("character varying(250)");
@@ -4255,6 +4621,11 @@ namespace VibeUp.Persistence.Migrations
 
                     b.Property<Guid?>("RejectedByUserId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("Rules")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
 
                     b.Property<DateTime?>("SubmittedForReviewAt")
                         .HasColumnType("timestamp with time zone");
@@ -4283,6 +4654,46 @@ namespace VibeUp.Persistence.Migrations
                     b.HasIndex("OwnerUserId", "ApprovalStatus");
 
                     b.ToTable("Venues");
+                });
+
+            modelBuilder.Entity("VibeUp.Domain.Entities.VenueFavorite", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("VenueId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("VenueId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("VenueFavorites");
                 });
 
             modelBuilder.Entity("VibeUp.Domain.Entities.VenueSlot", b =>
@@ -4540,6 +4951,25 @@ namespace VibeUp.Persistence.Migrations
                     b.Navigation("OwnerUser");
                 });
 
+            modelBuilder.Entity("VibeUp.Domain.Entities.ClubFavorite", b =>
+                {
+                    b.HasOne("VibeUp.Domain.Entities.Club", "Club")
+                        .WithMany()
+                        .HasForeignKey("ClubId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("VibeUp.Domain.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Club");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("VibeUp.Domain.Entities.ClubFollow", b =>
                 {
                     b.HasOne("VibeUp.Domain.Entities.Club", "Club")
@@ -4593,6 +5023,63 @@ namespace VibeUp.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Club");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("VibeUp.Domain.Entities.ClubPoll", b =>
+                {
+                    b.HasOne("VibeUp.Domain.Entities.Club", "Club")
+                        .WithMany()
+                        .HasForeignKey("ClubId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("VibeUp.Domain.Entities.User", "CreatorUser")
+                        .WithMany()
+                        .HasForeignKey("CreatorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Club");
+
+                    b.Navigation("CreatorUser");
+                });
+
+            modelBuilder.Entity("VibeUp.Domain.Entities.ClubPollOption", b =>
+                {
+                    b.HasOne("VibeUp.Domain.Entities.ClubPoll", "ClubPoll")
+                        .WithMany("Options")
+                        .HasForeignKey("ClubPollId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ClubPoll");
+                });
+
+            modelBuilder.Entity("VibeUp.Domain.Entities.ClubPollVote", b =>
+                {
+                    b.HasOne("VibeUp.Domain.Entities.ClubPoll", "ClubPoll")
+                        .WithMany()
+                        .HasForeignKey("ClubPollId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("VibeUp.Domain.Entities.ClubPollOption", "ClubPollOption")
+                        .WithMany("Votes")
+                        .HasForeignKey("ClubPollOptionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("VibeUp.Domain.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ClubPoll");
+
+                    b.Navigation("ClubPollOption");
 
                     b.Navigation("User");
                 });
@@ -4702,6 +5189,11 @@ namespace VibeUp.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("VibeUp.Domain.Entities.Club", "Club")
+                        .WithMany()
+                        .HasForeignKey("ClubId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("VibeUp.Domain.Entities.User", "OrganizerUser")
                         .WithMany()
                         .HasForeignKey("OrganizerUserId")
@@ -4709,6 +5201,8 @@ namespace VibeUp.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Category");
+
+                    b.Navigation("Club");
 
                     b.Navigation("OrganizerUser");
                 });
@@ -5130,6 +5624,11 @@ namespace VibeUp.Persistence.Migrations
                         .HasForeignKey("EventId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("VibeUp.Domain.Entities.Reservation", "Reservation")
+                        .WithMany()
+                        .HasForeignKey("ReservationId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("VibeUp.Domain.Entities.User", "ReviewedUser")
                         .WithMany()
                         .HasForeignKey("ReviewedUserId")
@@ -5147,6 +5646,8 @@ namespace VibeUp.Persistence.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("Event");
+
+                    b.Navigation("Reservation");
 
                     b.Navigation("ReviewedUser");
 
@@ -5295,6 +5796,35 @@ namespace VibeUp.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Team");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("VibeUp.Domain.Entities.TrustScoreAdjustment", b =>
+                {
+                    b.HasOne("VibeUp.Domain.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("VibeUp.Domain.Entities.TrustScoreAppeal", b =>
+                {
+                    b.HasOne("VibeUp.Domain.Entities.User", "ReviewedByUser")
+                        .WithMany()
+                        .HasForeignKey("ReviewedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("VibeUp.Domain.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ReviewedByUser");
 
                     b.Navigation("User");
                 });
@@ -5460,6 +5990,25 @@ namespace VibeUp.Persistence.Migrations
                     b.Navigation("RejectedByUser");
                 });
 
+            modelBuilder.Entity("VibeUp.Domain.Entities.VenueFavorite", b =>
+                {
+                    b.HasOne("VibeUp.Domain.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("VibeUp.Domain.Entities.Venue", "Venue")
+                        .WithMany()
+                        .HasForeignKey("VenueId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+
+                    b.Navigation("Venue");
+                });
+
             modelBuilder.Entity("VibeUp.Domain.Entities.VenueSlot", b =>
                 {
                     b.HasOne("VibeUp.Domain.Entities.Venue", "Venue")
@@ -5486,6 +6035,16 @@ namespace VibeUp.Persistence.Migrations
             modelBuilder.Entity("VibeUp.Domain.Entities.ChatVoiceSession", b =>
                 {
                     b.Navigation("Participants");
+                });
+
+            modelBuilder.Entity("VibeUp.Domain.Entities.ClubPoll", b =>
+                {
+                    b.Navigation("Options");
+                });
+
+            modelBuilder.Entity("VibeUp.Domain.Entities.ClubPollOption", b =>
+                {
+                    b.Navigation("Votes");
                 });
 
             modelBuilder.Entity("VibeUp.Domain.Entities.Event", b =>

@@ -223,6 +223,13 @@ private fun AdminVenueReviewCard(
                     modifier = Modifier.weight(1f)
                 )
             }
+            if (!venue.ownershipProofDocumentType.isNullOrBlank()) {
+                Text(
+                    "Belge türü: ${venue.ownershipProofDocumentType}${venue.ownershipProofExpiresAt?.let { " • Geçerlilik: $it" }.orEmpty()}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
             OutlinedButton(
                 onClick = onOpenProof,
                 enabled = resolveOwnershipProofUrl(venue.ownershipProofUrl) != null,

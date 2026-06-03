@@ -67,6 +67,14 @@ public sealed class VenueOwnerController : BaseApiController
         CancellationToken cancellationToken)
         => OkResponse(await _venueOwnerService.ManualRefundAsync(reservationId, request, cancellationToken), "Manuel iade kayda gecirildi");
 
+    [HttpPost("reservations/{reservationId:guid}/check-in")]
+    [Authorize(Roles = "VenueOwner,Admin")]
+    public async Task<ActionResult<ApiResponse<ReservationResponse>>> CheckIn(
+        Guid reservationId,
+        [FromBody] CheckInVenueOwnerReservationRequest request,
+        CancellationToken cancellationToken)
+        => OkResponse(await _venueOwnerService.CheckInAsync(reservationId, request, cancellationToken), "Rezervasyon girisi dogrulandi");
+
     [HttpGet("reservations/{reservationId:guid}/history")]
     [Authorize(Roles = "VenueOwner,Admin")]
     public async Task<ActionResult<ApiResponse<IReadOnlyCollection<ReservationHistoryResponse>>>> ReservationHistory(
@@ -96,6 +104,22 @@ public sealed class VenueOwnerController : BaseApiController
         [FromBody] CreateVenueSlotRequest request,
         CancellationToken cancellationToken)
         => OkResponse(await _venueOwnerService.CreateSlotAsync(venueId, request, cancellationToken), "Mekan slotu olusturuldu");
+
+    [HttpPost("venues/{venueId:guid}/slot-schedule")]
+    [Authorize(Roles = "VenueOwner,Admin")]
+    public async Task<ActionResult<ApiResponse<IReadOnlyCollection<VenueSlotResponse>>>> CreateSlotSchedule(
+        Guid venueId,
+        [FromBody] CreateVenueSlotScheduleRequest request,
+        CancellationToken cancellationToken)
+        => OkResponse(await _venueOwnerService.CreateSlotScheduleAsync(venueId, request, cancellationToken), "Calisma saatlerinden mekan slotlari olusturuldu");
+
+    [HttpPost("venues/{venueId:guid}/slot-schedule/copy")]
+    [Authorize(Roles = "VenueOwner,Admin")]
+    public async Task<ActionResult<ApiResponse<IReadOnlyCollection<VenueSlotResponse>>>> CopySlotSchedule(
+        Guid venueId,
+        [FromBody] CopyVenueSlotScheduleRequest request,
+        CancellationToken cancellationToken)
+        => OkResponse(await _venueOwnerService.CopySlotScheduleAsync(venueId, request, cancellationToken), "Haftalik slot takvimi kopyalandi");
 
     [HttpPost("slots/{slotId:guid}/availability")]
     [Authorize(Roles = "VenueOwner,Admin")]

@@ -75,6 +75,8 @@ fun ReservationDetailScreen(viewModel: AppViewModel, reservationId: String, onBa
                 detail = current.detail,
                 onCustomerCancel = { viewModel.cancelReservationFromDetail(reservationId) },
                 onOwnerAction = { action, amount -> viewModel.runOwnerReservationAction(reservationId, action, amount) },
+                onCheckIn = { entryCode -> viewModel.checkInReservation(reservationId, entryCode) },
+                onReview = { rating, comment -> viewModel.reviewCompletedReservation(reservationId, current.detail.reservation.venueId, rating, comment) },
                 modifier = Modifier.padding(padding)
             )
         }
@@ -86,12 +88,17 @@ private fun ReservationDetailContent(
     detail: ReservationDetail,
     onCustomerCancel: () -> Unit,
     onOwnerAction: (String, Double?) -> Unit,
+    onCheckIn: (String) -> Unit,
+    onReview: (Int, String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val reservation = detail.reservation
     val context = LocalContext.current
     var refundAmount by remember { mutableStateOf("") }
     var pendingAction by remember { mutableStateOf<String?>(null) }
+    var entryCode by remember { mutableStateOf("") }
+    var reviewComment by remember { mutableStateOf("") }
+    var reviewRating by remember { mutableStateOf(5) }
     val parsedRefundAmount = refundAmount.toDoubleOrNull()
     val refundError = refundAmount.isNotBlank() && (parsedRefundAmount == null || parsedRefundAmount <= 0.0)
     Column(
@@ -123,6 +130,12 @@ private fun ReservationDetailContent(
             if (detail.payments.isEmpty()) Text("Henüz ödeme hareketi yok.")
             detail.payments.forEach { DetailRow("${it.provider} - ${it.status}", "${it.amount} TL\n${it.createdAt}") }
         }
+        reservation.entryCode?.let { code ->
+            DetailCard("Saha Giris Kodu") {
+                DetailRow("Kod", code)
+                Text(reservation.checkedInAt?.let { "Giris dogrulandi: $it" } ?: "Bu kodu sahaya girerken isletmeye gosterin.")
+            }
+        }
         OutlinedButton(
             onClick = {
                 val start = LocalDate.parse(reservation.date).atTime(LocalTime.parse(reservation.startTime.take(5)))
@@ -147,6 +160,17 @@ private fun ReservationDetailContent(
             OutlinedButton(onClick = { pendingAction = "customerCancel" }, modifier = Modifier.fillMaxWidth()) { Text("Rezervasyonu iptal et") }
         }
         if (detail.isVenueOwner) {
+            if (detail.canCheckIn) {
+                OutlinedTextField(
+                    value = entryCode,
+                    onValueChange = { entryCode = it.uppercase().take(12) },
+                    label = { Text("Musteri giris kodu") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Button(onClick = { onCheckIn(entryCode) }, enabled = entryCode.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                    Text("Saha girisini dogrula")
+                }
+            }
             if (detail.canCollectRemainingPayment) Button(onClick = { pendingAction = "collect" }, Modifier.fillMaxWidth()) { Text("Kalan ödemeyi tahsil et") }
             if (detail.canComplete) Button(onClick = { pendingAction = "complete" }, Modifier.fillMaxWidth()) { Text("Rezervasyonu tamamla") }
             if (detail.canMarkNoShow) OutlinedButton(onClick = { pendingAction = "noshow" }, Modifier.fillMaxWidth()) { Text("Gelmedi olarak işaretle") }
@@ -165,6 +189,26 @@ private fun ReservationDetailContent(
                     enabled = parsedRefundAmount != null && parsedRefundAmount > 0.0,
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Manuel iade kaydet") }
+            }
+        }
+        if (detail.canReview) {
+            DetailCard("Sahayi Degerlendir") {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    (1..5).forEach { rating ->
+                        OutlinedButton(onClick = { reviewRating = rating }) {
+                            Text(if (rating == reviewRating) "★$rating" else rating.toString())
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = reviewComment,
+                    onValueChange = { reviewComment = it.take(1000) },
+                    label = { Text("Yorumunuz") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Button(onClick = { onReview(reviewRating, reviewComment) }, enabled = reviewComment.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                    Text("Degerlendirmeyi gonder")
+                }
             }
         }
     }

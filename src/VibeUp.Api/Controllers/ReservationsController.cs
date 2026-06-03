@@ -37,4 +37,5 @@ public sealed class ReservationsController : BaseApiController
     [HttpPost("{id:guid}/confirm-fake-payment")]
     public async Task<ActionResult<ApiResponse<ReservationResponse>>> ConfirmFakePayment(Guid id, CancellationToken cancellationToken)
         => OkResponse(await _reservationService.ConfirmFakePaymentAsync(id, cancellationToken), "Fake odeme onaylandi");
+
 }

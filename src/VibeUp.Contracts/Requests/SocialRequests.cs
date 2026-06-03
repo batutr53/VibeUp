@@ -79,3 +79,36 @@ public sealed class CreateClubJoinRequest
 {
     public string? Message { get; set; }
 }
+
+public sealed class UpdateClubMemberRoleRequest
+{
+    public string Role { get; set; } = string.Empty;
+    public bool? CanManageMembers { get; set; }
+    public bool? CanManageEvents { get; set; }
+    public bool? CanSendAnnouncements { get; set; }
+    public bool? CanViewAnalytics { get; set; }
+}
+
+public sealed class SendClubEventReminderRequest
+{
+    public string? Message { get; set; }
+}
+
+public sealed class CreateClubPollRequest
+{
+    public string Question { get; set; } = string.Empty;
+    public IReadOnlyCollection<string> Options { get; set; } = Array.Empty<string>();
+    public DateTime? ClosesAt { get; set; }
+}
+
+public sealed class VoteClubPollRequest
+{
+    public Guid OptionId { get; set; }
+}
+
+public sealed class CreateClubAlbumItemRequest
+{
+    public string Url { get; set; } = string.Empty;
+    public string? ThumbnailUrl { get; set; }
+    public string? Caption { get; set; }
+}

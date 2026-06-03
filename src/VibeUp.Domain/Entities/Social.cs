@@ -187,11 +187,24 @@ public sealed class ClubFollow : AuditableEntity
     public User User { get; set; } = null!;
 }
 
+public sealed class ClubFavorite : AuditableEntity
+{
+    public Guid ClubId { get; set; }
+    public Guid UserId { get; set; }
+
+    public Club Club { get; set; } = null!;
+    public User User { get; set; } = null!;
+}
+
 public sealed class ClubMember : AuditableEntity
 {
     public Guid ClubId { get; set; }
     public Guid UserId { get; set; }
     public ClubMemberRole Role { get; set; } = ClubMemberRole.Member;
+    public bool CanManageMembers { get; set; }
+    public bool CanManageEvents { get; set; }
+    public bool CanSendAnnouncements { get; set; }
+    public bool CanViewAnalytics { get; set; }
     public DateTime JoinedAt { get; set; }
 
     public Club Club { get; set; } = null!;
@@ -207,5 +220,38 @@ public sealed class ClubJoinRequest : AuditableEntity
     public DateTime? RespondedAt { get; set; }
 
     public Club Club { get; set; } = null!;
+    public User User { get; set; } = null!;
+}
+
+public sealed class ClubPoll : AuditableEntity
+{
+    public Guid ClubId { get; set; }
+    public Guid CreatorUserId { get; set; }
+    public string Question { get; set; } = string.Empty;
+    public DateTime? ClosesAt { get; set; }
+
+    public Club Club { get; set; } = null!;
+    public User CreatorUser { get; set; } = null!;
+    public ICollection<ClubPollOption> Options { get; set; } = new List<ClubPollOption>();
+}
+
+public sealed class ClubPollOption : AuditableEntity
+{
+    public Guid ClubPollId { get; set; }
+    public string Text { get; set; } = string.Empty;
+    public int DisplayOrder { get; set; }
+
+    public ClubPoll ClubPoll { get; set; } = null!;
+    public ICollection<ClubPollVote> Votes { get; set; } = new List<ClubPollVote>();
+}
+
+public sealed class ClubPollVote : AuditableEntity
+{
+    public Guid ClubPollId { get; set; }
+    public Guid ClubPollOptionId { get; set; }
+    public Guid UserId { get; set; }
+
+    public ClubPoll ClubPoll { get; set; } = null!;
+    public ClubPollOption ClubPollOption { get; set; } = null!;
     public User User { get; set; } = null!;
 }

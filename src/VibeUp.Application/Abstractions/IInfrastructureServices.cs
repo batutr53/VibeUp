@@ -42,6 +42,27 @@ public interface INotificationSender
         CancellationToken cancellationToken = default);
 }
 
+public sealed record TrPosStartPayment(
+    string OrderId, decimal Amount, string ReturnUrl, string UserIp, string UserName,
+    string UserEmail, string UserPhone, string CardHolder, string CardNumber,
+    string ExpMonth, string ExpYear, string Cv2, int Installment);
+
+public sealed record TrPosCallbackResult(
+    string OrderId, string? TransactionNumber, string ResultCode, string? ResultDetail,
+    decimal Amount, bool IsHashValid, string RawResponseJson);
+
+public sealed record TrPosProviderResult(bool IsSuccess, string? TransactionNumber, string? FailureReason, string RawResponseJson);
+
+public interface ITrPosService
+{
+    bool IsEnabled { get; }
+    string? ConfiguredReturnUrl { get; }
+    Task<string> StartPaymentAsync(TrPosStartPayment payment, CancellationToken cancellationToken = default);
+    TrPosCallbackResult ParseAndVerifyCallback(IReadOnlyDictionary<string, string> values);
+    Task<TrPosProviderResult> InquiryAsync(string orderId, CancellationToken cancellationToken = default);
+    Task<TrPosProviderResult> RefundAsync(string transactionNumber, string orderId, decimal amount, string userIp, CancellationToken cancellationToken = default);
+}
+
 public interface IChatRealtimeNotifier
 {
     Task PublishMessageAsync(Guid chatRoomId, ChatMessageResponse message, CancellationToken cancellationToken = default);

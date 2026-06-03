@@ -26,6 +26,13 @@ public sealed class RequestResponseLoggingMiddleware
         "firstName",
         "lastName",
         "birthDate",
+        "cardHolder",
+        "cardNumber",
+        "expMonth",
+        "expYear",
+        "cv2",
+        "hash",
+        "publicKey",
         "latitude",
         "longitude",
         "address"
@@ -75,6 +82,10 @@ public sealed class RequestResponseLoggingMiddleware
             stopwatch.Stop();
 
             var responseBody = await ReadResponseBodyAsync(context.Response, responseBodyStream, originalResponseBody, maxBodyLength);
+            if (context.Request.Path.Value?.Contains("/trpos", StringComparison.OrdinalIgnoreCase) == true)
+            {
+                responseBody = "<sensitive TRPOS response body omitted>";
+            }
 
             _logger.LogInformation(
                 "HTTP {Method} {Path} responded {StatusCode} in {ElapsedMs} ms | CorrelationId: {CorrelationId} | RequestHeaders: {RequestHeaders} | RequestBody: {RequestBody} | ResponseBody: {ResponseBody}",
@@ -102,6 +113,10 @@ public sealed class RequestResponseLoggingMiddleware
 
     private static async Task<string> ReadRequestBodyAsync(HttpContext context, int maxBodyLength)
     {
+        if (context.Request.Path.Value?.Contains("/trpos", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            return "<sensitive TRPOS body omitted>";
+        }
         if (context.Request.ContentLength is null or 0
             || context.Request.Body.CanSeek == false && context.Request.Body.CanRead == false
             || IsBinaryContentType(context.Request.ContentType))

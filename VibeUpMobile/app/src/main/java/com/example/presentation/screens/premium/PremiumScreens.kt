@@ -1,5 +1,8 @@
 package com.example.presentation.screens.premium
 
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,6 +18,7 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -24,6 +28,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -36,7 +41,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import com.example.domain.model.PaywallInfo
 import com.example.domain.model.PremiumPlan
 import com.example.domain.model.PremiumSummary
@@ -53,6 +61,14 @@ fun PremiumPlansScreen(
     var isLoading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var actionMessage by remember { mutableStateOf<String?>(null) }
+    var selectedPlan by remember { mutableStateOf<PremiumPlan?>(null) }
+    var cardHolder by remember { mutableStateOf("") }
+    var cardNumber by remember { mutableStateOf("") }
+    var expMonth by remember { mutableStateOf("") }
+    var expYear by remember { mutableStateOf("") }
+    var cv2 by remember { mutableStateOf("") }
+    var isPaying by remember { mutableStateOf(false) }
+    var trPosHtml by remember { mutableStateOf<String?>(null) }
 
     fun refreshSummary() {
         isLoading = true
@@ -136,22 +152,50 @@ fun PremiumPlansScreen(
                     }
                     Text("Yükseltme seçenekleri", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     data.availablePlans.forEach { plan ->
-                        PlanCard(plan = plan, onMockUpgrade = {
-                            viewModel.mockSubscribe(plan.code) { result ->
-                                result.fold(
-                                    onSuccess = {
-                                        actionMessage = "${plan.name} test olarak etkinleştirildi."
-                                        refreshSummary()
-                                    },
-                                    onFailure = { actionMessage = it.message }
-                                )
-                            }
-                        })
+                        PlanCard(plan = plan, onUpgrade = { selectedPlan = plan; actionMessage = null })
                     }
                     actionMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
                 }
             }
         }
+    }
+    selectedPlan?.let { plan ->
+        val digits = cardNumber.filter(Char::isDigit).take(19)
+        AlertDialog(
+            onDismissRequest = { if (!isPaying) selectedPlan = null },
+            title = { Text("${plan.name} premium ödemesi") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Ödeme TRPOS 3D güvenli ödeme ekranında tamamlanır.", style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(cardHolder, { cardHolder = it }, label = { Text("Kart sahibi") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(digits.chunked(4).joinToString(" "), { cardNumber = it.filter(Char::isDigit).take(19) }, label = { Text("Kart numarası") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(expMonth, { expMonth = it.filter(Char::isDigit).take(2) }, label = { Text("Ay") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                        OutlinedTextField(expYear, { expYear = it.filter(Char::isDigit).take(4) }, label = { Text("Yıl") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                        OutlinedTextField(cv2, { cv2 = it.filter(Char::isDigit).take(4) }, label = { Text("CVV") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), visualTransformation = PasswordVisualTransformation(), modifier = Modifier.weight(1f))
+                    }
+                    if (isPaying) LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+            },
+            dismissButton = { OutlinedButton(onClick = { selectedPlan = null }, enabled = !isPaying) { Text("Vazgeç") } },
+            confirmButton = {
+                Button(enabled = !isPaying && cardHolder.isNotBlank() && digits.length >= 15 && expMonth.length == 2 && expYear.length == 4 && cv2.length >= 3, onClick = {
+                    isPaying = true
+                    viewModel.startTrPosPremiumPayment(plan.code, "Monthly", cardHolder, digits, expMonth, expYear, cv2) { result ->
+                        isPaying = false
+                        result.fold(onSuccess = { html -> selectedPlan = null; trPosHtml = html }, onFailure = { actionMessage = it.message })
+                    }
+                }) { Text("TRPOS ile güvenli öde") }
+            }
+        )
+    }
+    trPosHtml?.let { html ->
+        AlertDialog(
+            onDismissRequest = { trPosHtml = null; refreshSummary() },
+            title = { Text("TRPOS 3D güvenli ödeme") },
+            text = { AndroidView(factory = { WebView(it).apply { webViewClient = WebViewClient(); settings.javaScriptEnabled = true; loadDataWithBaseURL("https://vpostest.trpos.com/", html, "text/html", "UTF-8", null) } }, modifier = Modifier.fillMaxWidth().height(520.dp)) },
+            confirmButton = { Button(onClick = { trPosHtml = null; refreshSummary() }) { Text("Ödemeyi kontrol et") } }
+        )
     }
 }
 
@@ -199,15 +243,15 @@ private fun CurrentPlanCard(summary: PremiumSummary) {
 }
 
 @Composable
-private fun PlanCard(plan: PremiumPlan, onMockUpgrade: () -> Unit) {
+private fun PlanCard(plan: PremiumPlan, onUpgrade: () -> Unit) {
     Card {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(plan.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             plan.description?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             plan.priceMonthly?.let { Text("₺$it / ay", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary) }
             plan.highlightedFeatures.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
-            Button(onClick = onMockUpgrade, modifier = Modifier.fillMaxWidth()) {
-                Text("Test olarak etkinleştir")
+            Button(onClick = onUpgrade, modifier = Modifier.fillMaxWidth()) {
+                Text("Premium'a geç")
             }
         }
     }

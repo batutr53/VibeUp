@@ -1,8 +1,11 @@
 package com.example.presentation.screens.social
 
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +29,8 @@ import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
@@ -36,6 +41,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -71,7 +77,9 @@ import com.example.domain.model.ClubPremiumSummary
 import com.example.domain.repository.NetworkResult
 import com.example.presentation.viewmodel.AppViewModel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -194,6 +202,7 @@ fun ClubProfileScreen(
     onBackClick: () -> Unit,
     onOpenChat: (String) -> Unit,
     onOpenPremium: () -> Unit = {},
+    onOpenCalendar: (String, Boolean) -> Unit = { _, _ -> },
     onReportClub: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -205,9 +214,38 @@ fun ClubProfileScreen(
     var clubPremiumSummary by remember { mutableStateOf<ClubPremiumSummary?>(null) }
     var pendingRequests by remember { mutableStateOf<List<ClubJoinRequest>>(emptyList()) }
     var busyRequestId by remember { mutableStateOf<String?>(null) }
+    var busyMemberId by remember { mutableStateOf<String?>(null) }
     var showJoinRequestDialog by remember { mutableStateOf(false) }
     var announcementText by remember(clubId) { mutableStateOf("") }
     var isSendingAnnouncement by remember(clubId) { mutableStateOf(false) }
+    var pollQuestion by remember(clubId) { mutableStateOf("") }
+    var pollOptions by remember(clubId) { mutableStateOf("") }
+    var albumCaption by remember(clubId) { mutableStateOf("") }
+    val albumPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val bytes = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }
+            if (bytes == null) {
+                Toast.makeText(context, "Görsel okunamadı.", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            val fileName = uri.lastPathSegment?.substringAfterLast('/') ?: "club-album.jpg"
+            val contentType = context.contentResolver.getType(uri) ?: "image/jpeg"
+            viewModel.uploadSocialMedia(bytes, fileName, contentType).fold(
+                onSuccess = { media ->
+                    viewModel.addClubAlbumItem(clubId, media, albumCaption).fold(
+                        onSuccess = {
+                            albumCaption = ""
+                            viewModel.loadClubDetail(clubId)
+                            Toast.makeText(context, "Albüm görseli eklendi.", Toast.LENGTH_SHORT).show()
+                        },
+                        onFailure = { Toast.makeText(context, it.message ?: "Albüm görseli eklenemedi.", Toast.LENGTH_SHORT).show() }
+                    )
+                },
+                onFailure = { Toast.makeText(context, it.message ?: "Görsel yüklenemedi.", Toast.LENGTH_SHORT).show() }
+            )
+        }
+    }
 
     LaunchedEffect(clubId) {
         viewModel.loadClubDetail(clubId) { result ->
@@ -247,6 +285,19 @@ fun ClubProfileScreen(
                     }
                 },
                 actions = {
+                    club?.let { currentClub ->
+                        IconButton(onClick = {
+                            viewModel.toggleClubFavorite(currentClub) { result ->
+                                result.onFailure { Toast.makeText(context, it.message, Toast.LENGTH_SHORT).show() }
+                            }
+                        }) {
+                            Icon(
+                                if (currentClub.isFavoriteByCurrentUser) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                contentDescription = "Favori",
+                                tint = if (currentClub.isFavoriteByCurrentUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
                     IconButton(onClick = { onReportClub(clubId) }) {
                         Icon(Icons.Default.Flag, contentDescription = "Şikayet et")
                     }
@@ -285,6 +336,9 @@ fun ClubProfileScreen(
             }
 
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                OutlinedButton(onClick = { onOpenCalendar(club.id, club.canManageEvents) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Kulüp Takvimini Aç")
+                }
                 Text(club.description.ifBlank { "Kulüp açıklaması henüz eklenmemiş." })
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
@@ -426,7 +480,100 @@ fun ClubProfileScreen(
                         }
                     )
                 }
-                ClubMembersCard(members = club.members, memberCount = club.memberCount)
+                ClubCommunityToolsCard(
+                    club = club,
+                    canCreate = currentUser?.id == club.ownerUserId || club.canManageEvents || club.canSendAnnouncements,
+                    pollQuestion = pollQuestion,
+                    pollOptions = pollOptions,
+                    albumCaption = albumCaption,
+                    onPollQuestionChange = { pollQuestion = it.take(500) },
+                    onPollOptionsChange = { pollOptions = it.take(800) },
+                    onAlbumCaptionChange = { albumCaption = it.take(1000) },
+                    onCreatePoll = {
+                        val options = pollOptions.split(';', '\n').map { it.trim() }.filter { it.isNotBlank() }
+                        scope.launch {
+                            viewModel.createClubPoll(club.id, pollQuestion, options).fold(
+                                onSuccess = {
+                                    pollQuestion = ""
+                                    pollOptions = ""
+                                    viewModel.loadClubDetail(club.id)
+                                    Toast.makeText(context, "Anket oluşturuldu.", Toast.LENGTH_SHORT).show()
+                                },
+                                onFailure = { Toast.makeText(context, it.message ?: "Anket oluşturulamadı.", Toast.LENGTH_SHORT).show() }
+                            )
+                        }
+                    },
+                    onVote = { pollId, optionId ->
+                        scope.launch {
+                            viewModel.voteClubPoll(club.id, pollId, optionId).fold(
+                                onSuccess = { viewModel.loadClubDetail(club.id) },
+                                onFailure = { Toast.makeText(context, it.message ?: "Oy kaydedilemedi.", Toast.LENGTH_SHORT).show() }
+                            )
+                        }
+                    },
+                    onPickAlbumImage = { albumPicker.launch("image/*") }
+                )
+                club.operationalStats?.let { stats ->
+                    ClubOperationalStatsCard(stats)
+                }
+                if (club.upcomingEvents.isNotEmpty()) {
+                    ClubCalendarCard(club)
+                }
+                ClubMembersCard(
+                    members = club.members,
+                    memberCount = club.memberCount,
+                    ownerUserId = club.ownerUserId,
+                    currentUserId = currentUser?.id,
+                    canManageMembers = club.canManageMembers,
+                    busyMemberId = busyMemberId,
+                    onRoleChange = { member, role ->
+                        busyMemberId = member.userId
+                        viewModel.updateClubMemberRole(club.id, member.userId, role) { result ->
+                            busyMemberId = null
+                            result.fold(
+                                onSuccess = {
+                                    viewModel.loadClubDetail(club.id)
+                                    Toast.makeText(context, "Uye rolu guncellendi.", Toast.LENGTH_SHORT).show()
+                                },
+                                onFailure = { Toast.makeText(context, it.message ?: "Rol guncellenemedi.", Toast.LENGTH_SHORT).show() }
+                            )
+                        }
+                    },
+                    onPermissionToggle = { member, permission ->
+                        busyMemberId = member.userId
+                        viewModel.updateClubMemberRole(
+                            club.id,
+                            member.userId,
+                            member.role,
+                            canManageMembers = if (permission == "members") !member.canManageMembers else member.canManageMembers,
+                            canManageEvents = if (permission == "events") !member.canManageEvents else member.canManageEvents,
+                            canSendAnnouncements = if (permission == "announcements") !member.canSendAnnouncements else member.canSendAnnouncements,
+                            canViewAnalytics = if (permission == "analytics") !member.canViewAnalytics else member.canViewAnalytics
+                        ) { result ->
+                            busyMemberId = null
+                            result.fold(
+                                onSuccess = {
+                                    viewModel.loadClubDetail(club.id)
+                                    Toast.makeText(context, "Moderator yetkisi guncellendi.", Toast.LENGTH_SHORT).show()
+                                },
+                                onFailure = { Toast.makeText(context, it.message ?: "Yetki guncellenemedi.", Toast.LENGTH_SHORT).show() }
+                            )
+                        }
+                    },
+                    onRemove = { member ->
+                        busyMemberId = member.userId
+                        viewModel.removeClubMember(club.id, member.userId) { result ->
+                            busyMemberId = null
+                            result.fold(
+                                onSuccess = {
+                                    viewModel.loadClubDetail(club.id)
+                                    Toast.makeText(context, "Uye kulup listesinden cikarildi.", Toast.LENGTH_SHORT).show()
+                                },
+                                onFailure = { Toast.makeText(context, it.message ?: "Uye cikarilamadi.", Toast.LENGTH_SHORT).show() }
+                            )
+                        }
+                    }
+                )
             }
         }
 
@@ -580,7 +727,7 @@ private fun ClubProToolsCard(
                 Icon(Icons.Default.Star, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.size(8.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Club Pro Araçları", fontWeight = FontWeight.ExtraBold)
+                    Text("Kulüp Premium Araçları", fontWeight = FontWeight.ExtraBold)
                     Text(
                         premiumSummary?.currentPlan?.name ?: "Ücretsiz plan",
                         style = MaterialTheme.typography.labelSmall,
@@ -611,7 +758,7 @@ private fun ClubProToolsCard(
             ) {
                 Icon(if (canBulkAnnouncement) Icons.Default.Chat else Icons.Default.Star, contentDescription = null)
                 Spacer(Modifier.size(8.dp))
-                Text(if (canBulkAnnouncement) "Sabit Duyuru Gönder" else "Club Pro'ya Geç")
+                Text(if (canBulkAnnouncement) "Sabit Duyuru Gönder" else "Kulüp Premium'a Geç")
             }
         }
     }
@@ -644,6 +791,64 @@ private fun ClubFeaturePill(label: String, enabled: Boolean, modifier: Modifier 
 private fun clubEntitlementEnabled(summary: ClubPremiumSummary?, code: String): Boolean {
     val value = summary?.entitlements?.get(code) ?: return false
     return value == true || value.toString().equals("true", ignoreCase = true)
+}
+
+@Composable
+private fun ClubCommunityToolsCard(
+    club: Club,
+    canCreate: Boolean,
+    pollQuestion: String,
+    pollOptions: String,
+    albumCaption: String,
+    onPollQuestionChange: (String) -> Unit,
+    onPollOptionsChange: (String) -> Unit,
+    onAlbumCaptionChange: (String) -> Unit,
+    onCreatePoll: () -> Unit,
+    onVote: (String, String) -> Unit,
+    onPickAlbumImage: () -> Unit
+) {
+    Card(shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Kulüp Panosu", fontWeight = FontWeight.ExtraBold)
+            if (club.polls.isEmpty()) {
+                Text("Henüz anket yok.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            club.polls.take(4).forEach { poll ->
+                Text(poll.question, fontWeight = FontWeight.Bold)
+                poll.options.forEach { option ->
+                    FilterChip(
+                        selected = poll.selectedOptionId == option.id,
+                        enabled = club.isMember && !poll.isClosed,
+                        onClick = { onVote(poll.id, option.id) },
+                        label = { Text("${option.text} (${option.voteCount})") }
+                    )
+                }
+                Text("${poll.totalVoteCount} oy${if (poll.isClosed) " • Kapandı" else ""}", style = MaterialTheme.typography.labelSmall)
+            }
+            if (club.albumPreview.isNotEmpty()) {
+                Text("Albüm", fontWeight = FontWeight.Bold)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    club.albumPreview.forEach { item ->
+                        AsyncImage(
+                            model = item.thumbnailUrl ?: item.url,
+                            contentDescription = item.caption,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(92.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
+                        )
+                    }
+                }
+            }
+            if (canCreate) {
+                OutlinedTextField(pollQuestion, onPollQuestionChange, label = { Text("Yeni anket sorusu") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(pollOptions, onPollOptionsChange, label = { Text("Seçenekler (; ile ayır)") }, modifier = Modifier.fillMaxWidth())
+                Button(onClick = onCreatePoll, enabled = pollQuestion.isNotBlank() && pollOptions.count { it == ';' } >= 1, modifier = Modifier.fillMaxWidth()) {
+                    Text("Anket Oluştur")
+                }
+                OutlinedTextField(albumCaption, onAlbumCaptionChange, label = { Text("Albüm açıklaması") }, modifier = Modifier.fillMaxWidth())
+                OutlinedButton(onClick = onPickAlbumImage, modifier = Modifier.fillMaxWidth()) { Text("Albüme Görsel Ekle") }
+            }
+        }
+    }
 }
 
 @Composable
@@ -688,7 +893,17 @@ private fun ClubManagementCard(
 }
 
 @Composable
-private fun ClubMembersCard(members: List<ClubMember>, memberCount: Int) {
+private fun ClubMembersCard(
+    members: List<ClubMember>,
+    memberCount: Int,
+    ownerUserId: String,
+    currentUserId: String?,
+    canManageMembers: Boolean,
+    busyMemberId: String?,
+    onRoleChange: (ClubMember, String) -> Unit,
+    onPermissionToggle: (ClubMember, String) -> Unit,
+    onRemove: (ClubMember) -> Unit
+) {
     Card(shape = RoundedCornerShape(8.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Üyeler ($memberCount)", fontWeight = FontWeight.ExtraBold)
@@ -707,6 +922,33 @@ private fun ClubMembersCard(members: List<ClubMember>, memberCount: Int) {
                             Text(member.fullName, fontWeight = FontWeight.Bold)
                             Text(member.role, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
+                        if (canManageMembers && member.userId != ownerUserId) {
+                            if (currentUserId == ownerUserId) {
+                                OutlinedButton(
+                                    enabled = busyMemberId != member.userId,
+                                    onClick = {
+                                        onRoleChange(member, if (member.role.equals("Moderator", ignoreCase = true)) "Member" else "Moderator")
+                                    }
+                                ) {
+                                    Text(if (member.role.equals("Moderator", ignoreCase = true)) "Yetkiyi al" else "Moderator")
+                                }
+                            }
+                            OutlinedButton(
+                                enabled = busyMemberId != member.userId &&
+                                    (currentUserId == ownerUserId || !member.role.equals("Moderator", ignoreCase = true)),
+                                onClick = { onRemove(member) }
+                            ) {
+                                Text("Cikar")
+                            }
+                        }
+                    }
+                    if (currentUserId == ownerUserId && member.role.equals("Moderator", ignoreCase = true)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            ClubPermissionChip("Uye", member.canManageMembers) { onPermissionToggle(member, "members") }
+                            ClubPermissionChip("Etkinlik", member.canManageEvents) { onPermissionToggle(member, "events") }
+                            ClubPermissionChip("Duyuru", member.canSendAnnouncements) { onPermissionToggle(member, "announcements") }
+                            ClubPermissionChip("Analitik", member.canViewAnalytics) { onPermissionToggle(member, "analytics") }
+                        }
                     }
                 }
                 if (members.size > 12) {
@@ -715,4 +957,59 @@ private fun ClubMembersCard(members: List<ClubMember>, memberCount: Int) {
             }
         }
     }
+}
+
+@Composable
+private fun ClubCalendarCard(club: Club) {
+    Card(
+        shape = RoundedCornerShape(8.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Yaklasan Etkinlikler", fontWeight = FontWeight.ExtraBold)
+            club.upcomingEvents.forEach { event ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f)) {
+                        Text(event.title, fontWeight = FontWeight.SemiBold)
+                        Text(event.startDate, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text("${event.currentParticipants}/${event.maxParticipants}", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClubOperationalStatsCard(stats: com.example.domain.model.ClubOperationalStats) {
+    Card(shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Kulup operasyon ozeti", fontWeight = FontWeight.ExtraBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                ClubStatChip("Etkinlik", stats.eventCount.toString(), Modifier.weight(1f))
+                ClubStatChip("Yaklasan", stats.upcomingEventCount.toString(), Modifier.weight(1f))
+                ClubStatChip("Sirada", stats.activeWaitlistCount.toString(), Modifier.weight(1f))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                ClubStatChip("Katilimci", stats.totalApprovedParticipantCount.toString(), Modifier.weight(1f))
+                ClubStatChip("Check-in", stats.checkedInParticipantCount.toString(), Modifier.weight(1f))
+                ClubStatChip("Yeni uye", stats.newMemberCountLast30Days.toString(), Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClubStatChip(label: String, value: String, modifier: Modifier = Modifier) {
+    Surface(color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f), shape = RoundedCornerShape(8.dp), modifier = modifier) {
+        Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(value, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
+            Text(label, style = MaterialTheme.typography.labelSmall)
+        }
+    }
+}
+
+@Composable
+private fun ClubPermissionChip(label: String, enabled: Boolean, onClick: () -> Unit) {
+    FilterChip(selected = enabled, onClick = onClick, label = { Text(label, style = MaterialTheme.typography.labelSmall) })
 }

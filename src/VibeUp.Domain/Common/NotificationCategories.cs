@@ -36,6 +36,11 @@ public static class NotificationCategories
     public static bool IsEnabled(NotificationPreference? preference, string? type)
     {
         if (preference is null) return true;
+        var normalized = type?.Trim().ToLowerInvariant() ?? string.Empty;
+        if (normalized.Contains("premium")) return preference.PremiumEnabled;
+        if (normalized == "eventreminder") return preference.EventEnabled && preference.EventReminderEnabled;
+        if (normalized == "clubannouncement") return preference.SocialEnabled && preference.ClubAnnouncementEnabled;
+        if (normalized.Contains("reservation") || normalized.Contains("venue")) return preference.ReservationEnabled && preference.VenueReservationEnabled;
         return FromType(type) switch
         {
             Social => preference.SocialEnabled,

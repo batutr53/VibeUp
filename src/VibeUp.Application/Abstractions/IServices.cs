@@ -46,6 +46,28 @@ public interface IProfileService
     Task<UserResponse> RemoveCoverAsync(CancellationToken cancellationToken = default);
 }
 
+public interface IExperienceService
+{
+    Task<FavoritesResponse> GetFavoritesAsync(CancellationToken cancellationToken = default);
+    Task<TrustScoreSummaryResponse> GetTrustScoreAsync(CancellationToken cancellationToken = default);
+    Task<TrustScoreAppealResponse> CreateTrustScoreAppealAsync(CreateTrustScoreAppealRequest request, CancellationToken cancellationToken = default);
+    Task<IReadOnlyCollection<ClubCalendarEventResponse>> GetClubCalendarAsync(Guid clubId, int year, int month, CancellationToken cancellationToken = default);
+    Task<IReadOnlyCollection<ClubCalendarEventResponse>> UpdateClubEventSeriesAsync(Guid clubId, Guid recurrenceGroupId, UpdateClubEventSeriesRequest request, CancellationToken cancellationToken = default);
+    Task CancelClubEventSeriesAsync(Guid clubId, Guid recurrenceGroupId, CancellationToken cancellationToken = default);
+    Task<ClubCalendarEventResponse> UpdateClubCalendarEventAsync(Guid clubId, Guid eventId, UpdateClubCalendarEventRequest request, CancellationToken cancellationToken = default);
+    Task CancelClubCalendarEventAsync(Guid clubId, Guid eventId, CancellationToken cancellationToken = default);
+}
+
+public interface IAdminInsightsService
+{
+    Task<PagedResult<AdminPaymentTransactionResponse>> GetPaymentTransactionsAsync(int page, int pageSize, CancellationToken cancellationToken = default);
+    Task<AdminPaymentDetailResponse> GetPaymentTransactionAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<AdminPaymentDetailResponse> RefreshPaymentTransactionAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<PagedResult<TrustScoreAppealResponse>> GetTrustScoreAppealsAsync(int page, int pageSize, string? status, CancellationToken cancellationToken = default);
+    Task<TrustScoreAppealResponse> ResolveTrustScoreAppealAsync(Guid id, AdminResolveTrustScoreAppealRequest request, CancellationToken cancellationToken = default);
+    Task<TrustScoreSummaryResponse> AdjustTrustScoreAsync(Guid userId, AdminAdjustTrustScoreRequest request, CancellationToken cancellationToken = default);
+}
+
 public interface ICategoryService
 {
     Task<IReadOnlyCollection<CategoryResponse>> GetAllAsync(CancellationToken cancellationToken = default);
@@ -99,10 +121,11 @@ public interface IVenueService
     Task<VenueDetailResponse> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
     Task<VenueDetailResponse> CreateAsync(CreateVenueRequest request, CancellationToken cancellationToken = default);
     Task<VenueDetailResponse> UpdateAsync(Guid id, CreateVenueRequest request, CancellationToken cancellationToken = default);
-    Task<VenueDetailResponse> UploadOwnershipProofAsync(Guid id, Stream stream, string fileName, string contentType, CancellationToken cancellationToken = default);
+    Task<VenueDetailResponse> UploadOwnershipProofAsync(Guid id, Stream stream, string fileName, string contentType, string? documentType = null, DateTime? expiresAt = null, CancellationToken cancellationToken = default);
     Task<(string StorageUrl, string FileName)> GetOwnershipProofAsync(Guid id, CancellationToken cancellationToken = default);
     Task<IReadOnlyCollection<VenueSlotResponse>> GetAvailabilityAsync(Guid id, VenueAvailabilityQueryRequest request, CancellationToken cancellationToken = default);
     Task<IReadOnlyCollection<VenueSlotResponse>> CreateSlotAsync(Guid id, CreateVenueSlotRequest request, CancellationToken cancellationToken = default);
+    Task<VenueDetailResponse> SetFavoriteAsync(Guid id, bool isFavorite, CancellationToken cancellationToken = default);
 }
 
 public interface IReservationService
@@ -313,10 +336,13 @@ public interface IVenueOwnerService
     Task<ReservationResponse> CompleteReservationAsync(Guid reservationId, CancellationToken cancellationToken = default);
     Task<ReservationResponse> MarkNoShowAsync(Guid reservationId, MarkVenueOwnerReservationNoShowRequest request, CancellationToken cancellationToken = default);
     Task<ReservationResponse> ManualRefundAsync(Guid reservationId, ManualRefundVenueOwnerReservationRequest request, CancellationToken cancellationToken = default);
+    Task<ReservationResponse> CheckInAsync(Guid reservationId, CheckInVenueOwnerReservationRequest request, CancellationToken cancellationToken = default);
     Task<IReadOnlyCollection<ReservationHistoryResponse>> GetReservationHistoryAsync(Guid reservationId, CancellationToken cancellationToken = default);
     Task<IReadOnlyCollection<VenueOwnerCalendarDayResponse>> GetCalendarAsync(VenueOwnerCalendarQueryRequest request, CancellationToken cancellationToken = default);
     Task<IReadOnlyCollection<VenueSlotResponse>> GetSlotsAsync(Guid venueId, VenueAvailabilityQueryRequest request, CancellationToken cancellationToken = default);
     Task<IReadOnlyCollection<VenueSlotResponse>> CreateSlotAsync(Guid venueId, CreateVenueSlotRequest request, CancellationToken cancellationToken = default);
+    Task<IReadOnlyCollection<VenueSlotResponse>> CreateSlotScheduleAsync(Guid venueId, CreateVenueSlotScheduleRequest request, CancellationToken cancellationToken = default);
+    Task<IReadOnlyCollection<VenueSlotResponse>> CopySlotScheduleAsync(Guid venueId, CopyVenueSlotScheduleRequest request, CancellationToken cancellationToken = default);
     Task<IReadOnlyCollection<VenueSlotResponse>> SetSlotAvailabilityAsync(Guid slotId, SetVenueSlotAvailabilityRequest request, CancellationToken cancellationToken = default);
 }
 
@@ -349,6 +375,8 @@ public interface ISocialService
     Task<RelationshipResponse> CancelFollowRequestAsync(Guid userId, CancellationToken cancellationToken = default);
     Task<PagedResult<SocialConnectionResponse>> GetFollowersAsync(Guid userId, int page, int pageSize, CancellationToken cancellationToken = default);
     Task<PagedResult<SocialConnectionResponse>> GetFollowingAsync(Guid userId, int page, int pageSize, CancellationToken cancellationToken = default);
+    Task<IReadOnlyCollection<ConnectionSuggestionResponse>> GetConnectionSuggestionsAsync(int limit = 12, CancellationToken cancellationToken = default);
+    Task<IReadOnlyCollection<ConnectionSuggestionResponse>> GetPostEventConnectionsAsync(Guid? eventId = null, int limit = 12, CancellationToken cancellationToken = default);
     Task<RelationshipResponse> BlockAsync(Guid userId, BlockUserRequest request, CancellationToken cancellationToken = default);
     Task<RelationshipResponse> UnblockAsync(Guid userId, CancellationToken cancellationToken = default);
     Task<IReadOnlyCollection<UserResponse>> GetBlockedUsersAsync(CancellationToken cancellationToken = default);
@@ -382,4 +410,23 @@ public interface ISocialService
     Task<IReadOnlyCollection<ClubJoinRequestResponse>> GetClubJoinRequestsAsync(Guid clubId, CancellationToken cancellationToken = default);
     Task<ClubResponse> ApproveClubJoinRequestAsync(Guid clubId, Guid requestId, CancellationToken cancellationToken = default);
     Task<ClubResponse> RejectClubJoinRequestAsync(Guid clubId, Guid requestId, CancellationToken cancellationToken = default);
+    Task<ClubResponse> UpdateClubMemberRoleAsync(Guid clubId, Guid userId, UpdateClubMemberRoleRequest request, CancellationToken cancellationToken = default);
+    Task<ClubResponse> RemoveClubMemberAsync(Guid clubId, Guid userId, CancellationToken cancellationToken = default);
+    Task<ClubEventReminderResponse> SendClubEventReminderAsync(Guid clubId, Guid eventId, SendClubEventReminderRequest request, CancellationToken cancellationToken = default);
+    Task<IReadOnlyCollection<ClubPollResponse>> GetClubPollsAsync(Guid clubId, CancellationToken cancellationToken = default);
+    Task<ClubPollResponse> CreateClubPollAsync(Guid clubId, CreateClubPollRequest request, CancellationToken cancellationToken = default);
+    Task<ClubPollResponse> VoteClubPollAsync(Guid clubId, Guid pollId, VoteClubPollRequest request, CancellationToken cancellationToken = default);
+    Task<IReadOnlyCollection<ClubAlbumItemResponse>> GetClubAlbumAsync(Guid clubId, CancellationToken cancellationToken = default);
+    Task<ClubAlbumItemResponse> AddClubAlbumItemAsync(Guid clubId, CreateClubAlbumItemRequest request, CancellationToken cancellationToken = default);
+    Task<ClubResponse> SetClubFavoriteAsync(Guid clubId, bool isFavorite, CancellationToken cancellationToken = default);
+}
+
+public interface IEventReminderService
+{
+    Task<int> SendDueRemindersAsync(CancellationToken cancellationToken = default);
+}
+
+public interface IFavoriteVenueSlotReminderService
+{
+    Task<int> SendAvailableSlotNotificationsAsync(CancellationToken cancellationToken = default);
 }

@@ -20,6 +20,7 @@ public sealed class ChatService : ServiceBase, IChatService
     private readonly IRepository<User> _users;
     private readonly IRepository<Post> _posts;
     private readonly IRepository<Event> _events;
+    private readonly IRepository<ClubMember> _clubMembers;
     private readonly IRepository<Story> _stories;
     private readonly IRepository<Complaint> _complaints;
     private readonly IRepository<Notification> _notifications;
@@ -47,6 +48,7 @@ public sealed class ChatService : ServiceBase, IChatService
         IRepository<User> users,
         IRepository<Post> posts,
         IRepository<Event> events,
+        IRepository<ClubMember> clubMembers,
         IRepository<Story> stories,
         IRepository<Complaint> complaints,
         IRepository<Notification> notifications,
@@ -73,6 +75,7 @@ public sealed class ChatService : ServiceBase, IChatService
         _users = users;
         _posts = posts;
         _events = events;
+        _clubMembers = clubMembers;
         _stories = stories;
         _complaints = complaints;
         _notifications = notifications;
@@ -316,6 +319,15 @@ public sealed class ChatService : ServiceBase, IChatService
         var user = await GetActiveUserAsync(userId, cancellationToken);
         var room = await GetRequiredRoomAsync(chatRoomId, cancellationToken);
         await EnsureCanManageRoomAsync(room, userId, cancellationToken);
+        if (room.ClubId.HasValue)
+        {
+            var clubMember = await _clubMembers.Query().AsNoTracking()
+                .FirstOrDefaultAsync(x => x.ClubId == room.ClubId.Value && x.UserId == userId, cancellationToken);
+            if (clubMember is null || (clubMember.Role != ClubMemberRole.Owner && !clubMember.CanSendAnnouncements))
+            {
+                throw new ForbiddenException("Bu kulup icin duyuru gonderme yetkiniz yok.");
+            }
+        }
 
         if (!room.IsActive)
         {
@@ -1089,6 +1101,11 @@ public sealed class ChatService : ServiceBase, IChatService
             ? "Gorsel paylasildi."
             : messageText;
         var preview = basePreview.Length <= 80 ? basePreview : basePreview[..80];
+        var notificationType = messageType == ChatMessageType.Announcement && room.ClubId.HasValue
+            ? "ClubAnnouncement"
+            : messageType == ChatMessageType.Announcement && room.EventId.HasValue
+                ? "EventAnnouncement"
+                : "ChatMessage";
         var members = await _chatMembers.Query()
             .Where(x => x.ChatRoomId == room.Id && x.LeftAt == null && !x.IsMuted && x.UserId != sender.Id)
             .ToListAsync(cancellationToken);
@@ -1105,7 +1122,7 @@ public sealed class ChatService : ServiceBase, IChatService
                 UserId = member.UserId,
                 Title = room.Title,
                 Body = $"{sender.FullName}: {preview}",
-                Type = "ChatMessage",
+                Type = notificationType,
                 DataJson = NotificationData.Serialize(new Dictionary<string, string> { ["chatRoomId"] = room.Id.ToString() })
             }, cancellationToken);
         }
@@ -1117,7 +1134,7 @@ public sealed class ChatService : ServiceBase, IChatService
                 member.UserId,
                 room.Title,
                 $"{sender.FullName}: {preview}",
-                "ChatMessage",
+                notificationType,
                 new Dictionary<string, string>
                 {
                     ["chatRoomId"] = room.Id.ToString()

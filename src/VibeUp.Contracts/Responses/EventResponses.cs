@@ -3,6 +3,10 @@ namespace VibeUp.Contracts.Responses;
 public sealed class EventListItemResponse
 {
     public Guid Id { get; set; }
+    public Guid? ClubId { get; set; }
+    public string? ClubName { get; set; }
+    public Guid? RecurrenceGroupId { get; set; }
+    public int RecurrenceIndex { get; set; }
     public string Title { get; set; } = string.Empty;
     public string CategoryName { get; set; } = string.Empty;
     public string CategoryIconName { get; set; } = string.Empty;
@@ -41,6 +45,10 @@ public sealed class EventListItemResponse
 public sealed class EventDetailResponse
 {
     public Guid Id { get; set; }
+    public Guid? ClubId { get; set; }
+    public string? ClubName { get; set; }
+    public Guid? RecurrenceGroupId { get; set; }
+    public int RecurrenceIndex { get; set; }
     public string Title { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
     public CategoryResponse Category { get; set; } = new();

@@ -88,5 +88,9 @@ public sealed class NotificationPreferencesResponse
     public bool EventEnabled { get; set; } = true;
       public bool ReservationEnabled { get; set; } = true;
       public bool SystemEnabled { get; set; } = true;
+      public bool PremiumEnabled { get; set; } = true;
+      public bool EventReminderEnabled { get; set; } = true;
+      public bool ClubAnnouncementEnabled { get; set; } = true;
+      public bool VenueReservationEnabled { get; set; } = true;
       public IReadOnlyCollection<string> MutedTypes { get; set; } = Array.Empty<string>();
   }

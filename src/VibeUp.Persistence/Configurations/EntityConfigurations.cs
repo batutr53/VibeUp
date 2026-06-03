@@ -78,6 +78,7 @@ public sealed class EventConfiguration : IEntityTypeConfiguration<Event>
         builder.Property(x => x.Longitude).HasPrecision(10, 6);
         builder.HasOne(x => x.OrganizerUser).WithMany().HasForeignKey(x => x.OrganizerUserId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(x => x.Club).WithMany().HasForeignKey(x => x.ClubId).OnDelete(DeleteBehavior.SetNull);
         builder.HasOne(x => x.SportDetail).WithOne(x => x.Event).HasForeignKey<EventSportDetail>(x => x.EventId);
     }
 }
@@ -154,8 +155,12 @@ public sealed class VenueConfiguration : IEntityTypeConfiguration<Venue>
         builder.Property(x => x.District).HasMaxLength(100).IsRequired();
         builder.Property(x => x.Address).HasMaxLength(300).IsRequired();
         builder.Property(x => x.ImageUrl).HasMaxLength(500);
+        builder.Property(x => x.GalleryImageUrls).HasMaxLength(4000);
+        builder.Property(x => x.Amenities).HasMaxLength(2000);
+        builder.Property(x => x.Rules).HasMaxLength(4000);
         builder.Property(x => x.OwnershipProofUrl).HasMaxLength(500);
         builder.Property(x => x.OwnershipProofFileName).HasMaxLength(250);
+        builder.Property(x => x.OwnershipProofDocumentType).HasMaxLength(100);
         builder.Property(x => x.VerificationNote).HasMaxLength(1000);
         builder.Property(x => x.PricePerHour).HasPrecision(18, 2);
         builder.Property(x => x.Latitude).HasPrecision(10, 6);
@@ -184,6 +189,8 @@ public sealed class ReservationConfiguration : IEntityTypeConfiguration<Reservat
         builder.Property(x => x.TotalAmount).HasPrecision(18, 2);
         builder.Property(x => x.DepositAmount).HasPrecision(18, 2);
         builder.Property(x => x.RemainingAmount).HasPrecision(18, 2);
+        builder.Property(x => x.EntryCode).HasMaxLength(12).IsRequired();
+        builder.HasIndex(x => x.EntryCode);
         builder.HasOne(x => x.Venue).WithMany().HasForeignKey(x => x.VenueId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.Slot).WithMany().HasForeignKey(x => x.SlotId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
@@ -196,6 +203,10 @@ public sealed class PaymentTransactionConfiguration : IEntityTypeConfiguration<P
     public void Configure(EntityTypeBuilder<PaymentTransaction> builder)
     {
         builder.Property(x => x.Amount).HasPrecision(18, 2);
+        builder.Property(x => x.ProviderResponseJson).HasColumnType("jsonb");
+        builder.Property(x => x.FailureReason).HasMaxLength(1000);
+        builder.Property(x => x.ProviderOrderId).HasMaxLength(100);
+        builder.HasIndex(x => x.ProviderOrderId);
         builder.HasOne(x => x.Reservation).WithMany(x => x.PaymentTransactions).HasForeignKey(x => x.ReservationId);
         builder.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
     }
@@ -210,6 +221,8 @@ public sealed class ReviewConfiguration : IEntityTypeConfiguration<Review>
         builder.HasOne(x => x.ReviewedUser).WithMany().HasForeignKey(x => x.ReviewedUserId).OnDelete(DeleteBehavior.SetNull);
         builder.HasOne(x => x.Venue).WithMany().HasForeignKey(x => x.VenueId).OnDelete(DeleteBehavior.SetNull);
         builder.HasOne(x => x.Event).WithMany().HasForeignKey(x => x.EventId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasOne(x => x.Reservation).WithMany().HasForeignKey(x => x.ReservationId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasIndex(x => new { x.ReservationId, x.ReviewerUserId }).IsUnique();
     }
 }
 
@@ -274,6 +287,43 @@ public sealed class DeviceTokenConfiguration : IEntityTypeConfiguration<DeviceTo
         builder.HasIndex(x => x.Token).IsUnique();
         builder.HasIndex(x => new { x.UserId, x.Platform });
         builder.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public sealed class VenueFavoriteConfiguration : IEntityTypeConfiguration<VenueFavorite>
+{
+    public void Configure(EntityTypeBuilder<VenueFavorite> builder)
+    {
+        builder.HasIndex(x => new { x.VenueId, x.UserId }).IsUnique();
+        builder.HasOne(x => x.Venue).WithMany().HasForeignKey(x => x.VenueId);
+        builder.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public sealed class TrustScoreAdjustmentConfiguration : IEntityTypeConfiguration<TrustScoreAdjustment>
+{
+    public void Configure(EntityTypeBuilder<TrustScoreAdjustment> builder)
+    {
+        builder.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public sealed class TrustScoreAppealConfiguration : IEntityTypeConfiguration<TrustScoreAppeal>
+{
+    public void Configure(EntityTypeBuilder<TrustScoreAppeal> builder)
+    {
+        builder.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne(x => x.ReviewedByUser).WithMany().HasForeignKey(x => x.ReviewedByUserId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public sealed class ClubFavoriteConfiguration : IEntityTypeConfiguration<ClubFavorite>
+{
+    public void Configure(EntityTypeBuilder<ClubFavorite> builder)
+    {
+        builder.HasIndex(x => new { x.ClubId, x.UserId }).IsUnique();
+        builder.HasOne(x => x.Club).WithMany().HasForeignKey(x => x.ClubId);
+        builder.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
     }
 }
 
@@ -570,6 +620,38 @@ public sealed class ClubJoinRequestConfiguration : IEntityTypeConfiguration<Club
         builder.Property(x => x.Message).HasMaxLength(500);
         builder.HasIndex(x => new { x.ClubId, x.UserId, x.Status });
         builder.HasOne(x => x.Club).WithMany().HasForeignKey(x => x.ClubId);
+        builder.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public sealed class ClubPollConfiguration : IEntityTypeConfiguration<ClubPoll>
+{
+    public void Configure(EntityTypeBuilder<ClubPoll> builder)
+    {
+        builder.Property(x => x.Question).HasMaxLength(500).IsRequired();
+        builder.HasIndex(x => new { x.ClubId, x.CreatedAt });
+        builder.HasOne(x => x.Club).WithMany().HasForeignKey(x => x.ClubId);
+        builder.HasOne(x => x.CreatorUser).WithMany().HasForeignKey(x => x.CreatorUserId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public sealed class ClubPollOptionConfiguration : IEntityTypeConfiguration<ClubPollOption>
+{
+    public void Configure(EntityTypeBuilder<ClubPollOption> builder)
+    {
+        builder.Property(x => x.Text).HasMaxLength(250).IsRequired();
+        builder.HasIndex(x => new { x.ClubPollId, x.DisplayOrder }).IsUnique();
+        builder.HasOne(x => x.ClubPoll).WithMany(x => x.Options).HasForeignKey(x => x.ClubPollId);
+    }
+}
+
+public sealed class ClubPollVoteConfiguration : IEntityTypeConfiguration<ClubPollVote>
+{
+    public void Configure(EntityTypeBuilder<ClubPollVote> builder)
+    {
+        builder.HasIndex(x => new { x.ClubPollId, x.UserId }).IsUnique();
+        builder.HasOne(x => x.ClubPoll).WithMany().HasForeignKey(x => x.ClubPollId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(x => x.ClubPollOption).WithMany(x => x.Votes).HasForeignKey(x => x.ClubPollOptionId);
         builder.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
     }
 }

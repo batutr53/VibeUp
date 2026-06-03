@@ -118,6 +118,7 @@ public sealed class EntitlementService : ServiceBase, IEntitlementService
     private readonly IUsageLimitService _usageLimitService;
     private readonly IDateTimeProvider _dateTimeProvider;
     private readonly IPremiumNotificationService _premiumNotifications;
+    private readonly IPremiumOptions _premiumOptions;
 
     public EntitlementService(
         IRepository<SubscriptionPlan> plans,
@@ -129,7 +130,8 @@ public sealed class EntitlementService : ServiceBase, IEntitlementService
         IPlanService planService,
         IUsageLimitService usageLimitService,
         IDateTimeProvider dateTimeProvider,
-        IPremiumNotificationService premiumNotifications)
+        IPremiumNotificationService premiumNotifications,
+        IPremiumOptions premiumOptions)
     {
         _plans = plans;
         _planFeatures = planFeatures;
@@ -141,6 +143,7 @@ public sealed class EntitlementService : ServiceBase, IEntitlementService
         _usageLimitService = usageLimitService;
         _dateTimeProvider = dateTimeProvider;
         _premiumNotifications = premiumNotifications;
+        _premiumOptions = premiumOptions;
     }
 
     public async Task<bool> CanUseFeatureAsync(Guid userId, string featureCode, CancellationToken cancellationToken = default)
@@ -301,6 +304,11 @@ public sealed class EntitlementService : ServiceBase, IEntitlementService
 
     public async Task<bool> CanCreateMapRouteEventAsync(Guid userId, CancellationToken cancellationToken = default)
     {
+        if (_premiumOptions.TestPremiumAccessEnabled)
+        {
+            return true;
+        }
+
         if (await CanUseFeatureAsync(userId, PremiumFeatureCodes.EventMapRoute, cancellationToken))
         {
             return true;
@@ -327,6 +335,18 @@ public sealed class EntitlementService : ServiceBase, IEntitlementService
 
     public async Task<RouteEventAccessResponse> GetRouteEventAccessAsync(Guid userId, CancellationToken cancellationToken = default)
     {
+        if (_premiumOptions.TestPremiumAccessEnabled)
+        {
+            return new RouteEventAccessResponse
+            {
+                CanCreateMapRoute = true,
+                HasPremiumAccess = true,
+                IsClubOwner = false,
+                IsClubMember = false,
+                AccessSource = "test_premium"
+            };
+        }
+
         var hasPremium = await CanUseFeatureAsync(userId, PremiumFeatureCodes.EventMapRoute, cancellationToken);
         var isClubOwner = await _clubs.Query().AsNoTracking().AnyAsync(x => x.OwnerUserId == userId, cancellationToken);
         var isClubMember = await _clubMembers.Query().AsNoTracking().AnyAsync(x => x.UserId == userId, cancellationToken);
@@ -370,12 +390,22 @@ public sealed class EntitlementService : ServiceBase, IEntitlementService
 
     public async Task<string> GetCurrentPlanCodeAsync(Guid userId, CancellationToken cancellationToken = default)
     {
+        if (_premiumOptions.TestPremiumAccessEnabled)
+        {
+            return PremiumPlanCodes.Plus;
+        }
+
         var sub = await _subscriptionService.GetActiveUserSubscriptionAsync(userId, cancellationToken);
         return sub?.Plan.Code ?? PremiumPlanCodes.Free;
     }
 
     public async Task<string> GetCurrentClubPlanCodeAsync(Guid clubId, CancellationToken cancellationToken = default)
     {
+        if (_premiumOptions.TestPremiumAccessEnabled)
+        {
+            return PremiumPlanCodes.Plus;
+        }
+
         var sub = await _subscriptionService.GetActiveClubSubscriptionAsync(clubId, cancellationToken);
         if (sub is not null)
         {
@@ -397,6 +427,11 @@ public sealed class EntitlementService : ServiceBase, IEntitlementService
 
     private async Task<ResolvedFeature> ResolveUserFeatureAsync(Guid userId, string featureCode, CancellationToken cancellationToken)
     {
+        if (_premiumOptions.TestPremiumAccessEnabled)
+        {
+            return ResolveTestPremiumFeature(featureCode);
+        }
+
         var sub = await _subscriptionService.GetActiveUserSubscriptionAsync(userId, cancellationToken);
         var freePlanId = await GetFreePlanIdAsync(cancellationToken);
         var planId = sub?.PlanId ?? freePlanId;
@@ -405,6 +440,11 @@ public sealed class EntitlementService : ServiceBase, IEntitlementService
 
     private async Task<ResolvedFeature> ResolveClubFeatureAsync(Guid clubId, string featureCode, CancellationToken cancellationToken)
     {
+        if (_premiumOptions.TestPremiumAccessEnabled)
+        {
+            return ResolveTestPremiumFeature(featureCode);
+        }
+
         var sub = await _subscriptionService.GetActiveClubSubscriptionAsync(clubId, cancellationToken);
         if (sub is null)
         {
@@ -466,6 +506,24 @@ public sealed class EntitlementService : ServiceBase, IEntitlementService
     private static bool IsUsageTrackedFeature(string featureCode) =>
         featureCode.EndsWith(".monthly_limit", StringComparison.OrdinalIgnoreCase) ||
         featureCode == PremiumFeatureCodes.AiMonthlyCredits;
+
+    private static ResolvedFeature ResolveTestPremiumFeature(string featureCode)
+    {
+        var limitPeriod = IsUsageTrackedFeature(featureCode) ? LimitPeriod.Monthly : LimitPeriod.None;
+        var limit = featureCode switch
+        {
+            PremiumFeatureCodes.EventCreateMonthlyLimit => 1000,
+            PremiumFeatureCodes.EventBulkInviteMonthlyLimit => 1000,
+            PremiumFeatureCodes.EventBulkAnnouncementMonthlyLimit => 1000,
+            PremiumFeatureCodes.EventMaxParticipants => 1000,
+            PremiumFeatureCodes.ClubMaxMembers => 1000,
+            PremiumFeatureCodes.AiMonthlyCredits => 1000,
+            PremiumFeatureCodes.PostMonthlyLimit => 1000,
+            PremiumFeatureCodes.StoryMonthlyLimit => 1000,
+            _ => (int?)null
+        };
+        return new ResolvedFeature(true, limit, limitPeriod);
+    }
 
     private static string? GetRequiredPlanForFeature(string featureCode)
     {

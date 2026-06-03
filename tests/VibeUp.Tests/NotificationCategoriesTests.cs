@@ -24,4 +24,22 @@ public sealed class NotificationCategoriesTests
         Assert.False(NotificationCategories.IsEnabled(preference, "ChatMessage"));
         Assert.True(NotificationCategories.IsEnabled(preference, "EventReminder"));
     }
+
+    [Fact]
+    public void IsEnabled_UsesSpecificProductPreferences()
+    {
+        var preference = new NotificationPreference
+        {
+            PremiumEnabled = false,
+            EventReminderEnabled = false,
+            ClubAnnouncementEnabled = false,
+            VenueReservationEnabled = false
+        };
+
+        Assert.False(NotificationCategories.IsEnabled(preference, "PremiumExpiring"));
+        Assert.False(NotificationCategories.IsEnabled(preference, "EventReminder"));
+        Assert.False(NotificationCategories.IsEnabled(preference, "ClubAnnouncement"));
+        Assert.False(NotificationCategories.IsEnabled(preference, "ReservationConfirmed"));
+        Assert.True(NotificationCategories.IsEnabled(preference, "ChatMessage"));
+    }
 }

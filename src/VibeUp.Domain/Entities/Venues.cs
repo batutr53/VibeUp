@@ -15,12 +15,17 @@ public sealed class Venue : AuditableEntity
     public decimal Latitude { get; set; }
     public decimal Longitude { get; set; }
     public string? ImageUrl { get; set; }
+    public string GalleryImageUrls { get; set; } = string.Empty;
+    public string Amenities { get; set; } = string.Empty;
+    public string Rules { get; set; } = string.Empty;
     public decimal Rating { get; set; }
     public decimal PricePerHour { get; set; }
     public bool IsActive { get; set; }
     public VenueApprovalStatus ApprovalStatus { get; set; } = VenueApprovalStatus.Draft;
     public string? OwnershipProofUrl { get; set; }
     public string? OwnershipProofFileName { get; set; }
+    public string? OwnershipProofDocumentType { get; set; }
+    public DateTime? OwnershipProofExpiresAt { get; set; }
     public string? VerificationNote { get; set; }
     public DateTime? SubmittedForReviewAt { get; set; }
     public DateTime? ApprovedAt { get; set; }
@@ -46,6 +51,15 @@ public sealed class VenueSlot : AuditableEntity
     public Venue Venue { get; set; } = null!;
 }
 
+public sealed class VenueFavorite : AuditableEntity
+{
+    public Guid VenueId { get; set; }
+    public Guid UserId { get; set; }
+
+    public Venue Venue { get; set; } = null!;
+    public User User { get; set; } = null!;
+}
+
 public sealed class Reservation : AuditableEntity
 {
     public Guid VenueId { get; set; }
@@ -61,6 +75,8 @@ public sealed class Reservation : AuditableEntity
     public PaymentStatus PaymentStatus { get; set; }
     public DateTime? CancelledAt { get; set; }
     public DateTime? ConfirmedAt { get; set; }
+    public string EntryCode { get; set; } = string.Empty;
+    public DateTime? CheckedInAt { get; set; }
 
     public Venue Venue { get; set; } = null!;
     public VenueSlot Slot { get; set; } = null!;
@@ -91,6 +107,9 @@ public sealed class PaymentTransaction : AuditableEntity
     public PaymentStatus Status { get; set; }
     public string Provider { get; set; } = string.Empty;
     public string? ProviderTransactionId { get; set; }
+    public string? ProviderOrderId { get; set; }
+    public string? ProviderResponseJson { get; set; }
+    public string? FailureReason { get; set; }
 
     public Reservation Reservation { get; set; } = null!;
     public User User { get; set; } = null!;

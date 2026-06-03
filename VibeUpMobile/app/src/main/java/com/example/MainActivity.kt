@@ -54,6 +54,10 @@ import com.example.presentation.screens.premium.PremiumPlansScreen
 import com.example.presentation.screens.profile.GamificationScreen
 import com.example.presentation.screens.profile.ProfileEditScreen
 import com.example.presentation.screens.profile.ProfileScreen
+import com.example.presentation.screens.profile.ProfileSettingsScreen
+import com.example.presentation.screens.profile.FavoritesScreen
+import com.example.presentation.screens.profile.TrustCenterScreen
+import com.example.presentation.screens.profile.ClubCalendarScreen
 import com.example.presentation.screens.social.CreatePostScreen
 import com.example.presentation.screens.social.CreateStoryScreen
 import com.example.presentation.screens.social.ClubsScreen
@@ -716,11 +720,16 @@ fun AppNavigationHost(
                 onOpenBadges = {
                     navController.navigate(Screen.Gamification.route)
                 },
+                onOpenFavorites = { navController.navigate(Screen.Favorites.route) },
+                onOpenTrustCenter = { navController.navigate(Screen.TrustCenter.route) },
                 onOpenPremium = {
                     navController.navigate(Screen.Premium.route)
                 },
                 onOpenProfileEdit = {
                     navController.navigate(Screen.ProfileEdit.route)
+                },
+                onOpenSettings = {
+                    navController.navigate(Screen.ProfileSettings.route)
                 },
                 onOpenReservationDetail = { reservationId ->
                     navController.navigate(Screen.ReservationDetail.createRoute(reservationId))
@@ -736,6 +745,37 @@ fun AppNavigationHost(
                 viewModel = viewModel,
                 onBackClick = { navController.popBackStack() }
             )
+        }
+
+        composable(Screen.ProfileSettings.route) {
+            ProfileSettingsScreen(
+                viewModel = viewModel,
+                onBackClick = { navController.popBackStack() },
+                onOpenProfileEdit = { navController.navigate(Screen.ProfileEdit.route) },
+                onOpenNotifications = { navController.navigate(Screen.Notifications.route) },
+                onOpenPremium = { navController.navigate(Screen.Premium.route) },
+                onOpenBadges = { navController.navigate(Screen.Gamification.route) },
+                onOpenFavorites = { navController.navigate(Screen.Favorites.route) },
+                onOpenTrustCenter = { navController.navigate(Screen.TrustCenter.route) },
+                onOpenPrivacySettings = { navController.navigate(Screen.PrivacySettings.route) },
+                onOpenFollowRequests = { navController.navigate(Screen.FollowRequests.route) },
+                onOpenBlockedUsers = { navController.navigate(Screen.BlockedUsers.route) },
+                onOpenVenueOwnerDashboard = { navController.navigate(Screen.VenueOwnerDashboard.route) },
+                onOpenAdminVenueReview = { navController.navigate(Screen.AdminVenueReview.route) },
+                onLogoutSuccess = {
+                    navController.navigate(Screen.Login.route) {
+                        popUpTo(Screen.Home.route) { inclusive = true }
+                    }
+                }
+            )
+        }
+
+        composable(Screen.Favorites.route) {
+            FavoritesScreen(viewModel, { navController.popBackStack() }, { navController.navigate(Screen.ClubProfile.createRoute(it)) }, { navController.navigate(Screen.VenueDetail.createRoute(it)) })
+        }
+        composable(Screen.TrustCenter.route) { TrustCenterScreen(viewModel) { navController.popBackStack() } }
+        composable(route = Screen.ClubCalendar.route, arguments = listOf(navArgument("clubId"){type=NavType.StringType}, navArgument("canManage"){type=NavType.BoolType})) { entry ->
+            ClubCalendarScreen(viewModel, entry.arguments?.getString("clubId").orEmpty(), entry.arguments?.getBoolean("canManage") ?: false) { navController.popBackStack() }
         }
 
         composable(Screen.Gamification.route) {
@@ -891,6 +931,7 @@ fun AppNavigationHost(
                 onBackClick = { navController.popBackStack() },
                 onOpenChat = { chatRoomId -> navController.navigate(Screen.ChatDetail.createRoute(chatRoomId)) },
                 onOpenPremium = { navController.navigate(Screen.Premium.route) },
+                onOpenCalendar = { clubId, canManage -> navController.navigate(Screen.ClubCalendar.createRoute(clubId, canManage)) },
                 onReportClub = { clubId -> navController.navigate(Screen.Report.createRoute("Club", clubId)) }
             )
         }

@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { ApiError, api, getStoredSession } from "./api";
-import type { AdminPage, AdminCategory, AdminAuditLog, AdminMotorRideStats, AdminFootActivityStats, FootActivityLiveStatus, FootActivityParticipantProfile, FootActivityLocationPing, FootActivityGeofenceEvent, AdminPostComment, Club, Complaint, EventItem, LoadState, MotorRideGeofenceEvent, MotorRideLiveStatus, MotorRideLocationPing, MotorRideParticipantProfile, PagedResponse, Post, PostComment, PostLikeUser, PremiumPurchase, PremiumSubscription, Reservation, Review, User, VenueItem } from "./types";
+import type { AdminPage, AdminCategory, AdminAuditLog, AdminMotorRideStats, AdminFootActivityStats, FootActivityParticipantProfile, FootActivityLocationPing, FootActivityGeofenceEvent, FootActivityLiveStatus, AdminPostComment, Club, Complaint, EventItem, LoadState, MotorRideGeofenceEvent, MotorRideLiveStatus, MotorRideLocationPing, MotorRideParticipantProfile, PagedResponse, Post, PostComment, PostLikeUser, PremiumPurchase, PremiumSubscription, Reservation, Review, User, VenueItem, AdminPaymentTransaction, AdminPaymentDetail, TrustScoreAppeal } from "./types";
 import { CategoryIcon } from "./CategoryIcon";
 import { categoryIconLabel, groupCategoryIcons } from "./categoryIcons";
 
@@ -57,6 +57,11 @@ const navGroups: Array<{ title: string; keys: AdminPage[] }> = [
   { title: "Moderasyon", keys: ["social", "complaints", "audit", "clubs", "reviews"] },
   { title: "Yönetim", keys: ["catalog", "premium"] }
 ];
+navItems.splice(7, 0,
+  { key: "payments", label: "Odeme Hareketleri", description: "Tahsilat ve iadeler", icon: "payments" },
+  { key: "trust", label: "Guven Merkezi", description: "Itiraz ve puan mudahalesi", icon: "verified_user" }
+);
+navGroups[1].keys.push("payments", "trust");
 
 function getErrorMessage(error: unknown) {
   if (error instanceof ApiError) {
@@ -385,6 +390,8 @@ function App() {
           {activePage === "motorRides" ? <MotorRidesPage /> : null}
           {activePage === "footActivities" ? <FootActivitiesPage /> : null}
           {activePage === "reservations" ? <ReservationsPage /> : null}
+          {activePage === "payments" ? <PaymentsPage /> : null}
+          {activePage === "trust" ? <TrustPage /> : null}
           {activePage === "social" ? <SocialModerationPage /> : null}
           {activePage === "complaints" ? <ComplaintsPage /> : null}
           {activePage === "audit" ? <AuditLogPage /> : null}
@@ -595,6 +602,11 @@ function UsersPage() {
       setBusyId(null);
     }
   }
+  async function adjustTrust(user:User,delta:number) {
+    setBusyId(user.id); setActionMessage("");
+    try { await api.adjustTrustScore(user.id,delta,"Admin panel override"); setActionMessage("Guven puani guncellendi."); reload(); }
+    catch(err){ setActionMessage(getErrorMessage(err)); } finally { setBusyId(null); }
+  }
 
   return (
     <Panel title="Kullanıcılar" subtitle="Admin yetkisiyle tüm kullanıcıları listeleyin ve riskli hesapları bloklayın.">
@@ -641,6 +653,8 @@ function UsersPage() {
                       <button className="danger-button" disabled={busyId === item.id || item.role?.toLowerCase() === "admin"} onClick={() => blockUser(item)}>
                         {busyId === item.id ? "İşleniyor" : "Blokla"}
                       </button>
+                      <button disabled={busyId === item.id} onClick={() => void adjustTrust(item, 5)}>+5</button>
+                      <button disabled={busyId === item.id} onClick={() => void adjustTrust(item, -5)}>-5</button>
                     </td>
                   </tr>
                 ))}
@@ -736,6 +750,7 @@ function VenuesPage() {
                     <span>{Number(venue.rating ?? 0).toFixed(1)} puan</span>
                     <span>{venue.hasOwnershipProof ? "Belge var" : "Belge yok"}</span>
                   </div>
+                  {venue.hasOwnershipProof ? <p className="muted">Belge: {venue.ownershipProofDocumentType || "OwnershipProof"} · Son gecerlilik: {venue.ownershipProofExpiresAt ? formatDate(venue.ownershipProofExpiresAt) : "Belirtilmedi"}</p> : null}
                   {venue.ownershipProofUrl ? (
                     <button className="link-button" onClick={() => void api.openVenueOwnershipProof(venue.id)}>
                       Sahiplik belgesini aç
@@ -1584,6 +1599,31 @@ function FootActivitiesPage() {
       ) : null}
     </Panel>
   );
+}
+
+function PaymentsPage() {
+  const loader = useCallback((page:number) => api.paymentTransactions(page,pageSize),[]);
+  const { page,setPage,state,error,data,reload } = usePagedData<AdminPaymentTransaction>(loader);
+  const [detail,setDetail]=useState<AdminPaymentDetail|null>(null);
+  async function openDetail(id:string){setDetail(await api.paymentTransaction(id));}
+  async function refreshProvider(){if(detail)setDetail(await api.refreshPaymentTransaction(detail.transaction.id));}
+  return <Panel title="Odeme Hareketleri" subtitle="Rezervasyon tahsilatlarini, iadeleri ve saglayici referanslarini izleyin.">
+    {error ? <ErrorBanner message={error} onRetry={reload}/> : null}
+    {state==="loading" ? <div className="table-skeleton">Odemeler yukleniyor...</div> : null}
+    {data ? <><div className="table-wrap"><table><thead><tr><th>Mekan</th><th>Kullanici</th><th>Tutar</th><th>Durum</th><th>Saglayici</th><th>Tarih</th><th>Detay</th></tr></thead><tbody>{data.items.map(x=><tr key={x.id}><td>{x.venueName}</td><td>{x.userFullName}</td><td>{formatMoney(x.amount)}</td><td><StatusPill value={x.status}/></td><td>{x.provider}</td><td>{formatDate(x.createdAt)}</td><td><button onClick={()=>void openDetail(x.id)}>Ac</button></td></tr>)}</tbody></table></div><Pagination page={page} totalPages={data.totalPages} totalCount={data.totalCount} onPageChange={setPage}/></> : null}
+    {detail?<div className="detail-card"><h3>Rezervasyon odeme detayi</h3><p>Rezervasyon: {detail.transaction.reservationId}</p><p>Durum: {detail.reservationStatus} / {detail.paymentStatus}</p><p>Toplam: {formatMoney(detail.totalAmount)} · Iade: {formatMoney(detail.refundedAmount)}</p>{detail.transaction.provider==="TRPOS"?<button onClick={()=>void refreshProvider()}>TRPOS Durumunu Yenile</button>:null}<h4>Hareketler</h4>{detail.relatedTransactions.map(x=><div key={x.id}><p>{formatDate(x.createdAt)} · {x.status} · {formatMoney(x.amount)} · Islem: {x.providerTransactionId||"-"} · Siparis: {x.providerOrderId||"-"}</p>{x.failureReason?<p className="note">Hata: {x.failureReason}</p>:null}{x.providerResponseJson?<pre>{x.providerResponseJson}</pre>:null}</div>)}<h4>Rezervasyon gecmisi</h4>{detail.reservationHistory.map((x,i)=><p key={`${x.createdAt}-${i}`}>{formatDate(x.createdAt)} · {x.operationType} · {x.note}</p>)}</div>:null}
+  </Panel>;
+}
+
+function TrustPage() {
+  const [status,setStatus]=useState("Open"); const loader=useCallback((page:number)=>api.trustAppeals(page,pageSize,status),[status]);
+  const {page,setPage,state,error,data,reload}=usePagedData<TrustScoreAppeal>(loader,[status]);
+  async function resolve(id:string,next:string){await api.resolveTrustAppeal(id,next,"Admin panel incelemesi");reload();}
+  return <Panel title="Guven Merkezi" subtitle="No-show itirazlarini inceleyin ve kullanici guven puanlarini yonetin.">
+    <div className="filters"><select value={status} onChange={e=>setStatus(e.target.value)}><option value="Open">Acik</option><option value="Approved">Onaylandi</option><option value="Rejected">Reddedildi</option></select></div>
+    {error?<ErrorBanner message={error} onRetry={reload}/>:null}{state==="loading"?<div className="table-skeleton">Itirazlar yukleniyor...</div>:null}
+    {data?<><div className="table-wrap"><table><thead><tr><th>Kullanici</th><th>Aciklama</th><th>Durum</th><th>Tarih</th><th>Islem</th></tr></thead><tbody>{data.items.map(x=><tr key={x.id}><td>{x.userFullName}</td><td>{x.reason}</td><td><StatusPill value={x.status}/></td><td>{formatDate(x.createdAt)}</td><td><button onClick={()=>void resolve(x.id,"Approved")}>Onayla</button> <button className="danger-button" onClick={()=>void resolve(x.id,"Rejected")}>Reddet</button></td></tr>)}</tbody></table></div><Pagination page={page} totalPages={data.totalPages} totalCount={data.totalCount} onPageChange={setPage}/></>:null}
+  </Panel>;
 }
 
 function ReservationsPage() {

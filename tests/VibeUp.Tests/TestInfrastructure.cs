@@ -128,6 +128,8 @@ internal static class TestInfrastructure
             Repo<User>(dbContext),
             Repo<UserBlock>(dbContext),
             Repo<UserFollow>(dbContext),
+            Repo<Club>(dbContext),
+            Repo<ClubMember>(dbContext),
             dbContext,
             currentUser,
             dateTimeProvider,
@@ -163,7 +165,8 @@ internal static class TestInfrastructure
             new PlanService(Repo<SubscriptionPlan>(dbContext), Repo<PlanFeature>(dbContext)),
             new NoopUsageLimitService(),
             dateTimeProvider,
-            new NoopPremiumNotificationService());
+            new NoopPremiumNotificationService(),
+            new TestPremiumOptions());
     }
 
     internal static EventOrganizerPremiumService CreateOrganizerPremiumService(
@@ -206,8 +209,10 @@ internal static class TestInfrastructure
             subscriptionService,
             new PlanService(Repo<SubscriptionPlan>(dbContext), Repo<PlanFeature>(dbContext)),
             Repo<SubscriptionPlan>(dbContext),
+            Repo<User>(dbContext),
             Repo<PaymentProviderTransaction>(dbContext),
             new MockPaymentProvider(),
+            new NoopTrPosService(),
             new AllowAllEntitlementService(),
             new NoopUsageLimitService(),
             new NoopPremiumPurchaseService(),
@@ -653,6 +658,17 @@ internal sealed class NoopPremiumPurchaseService : IPremiumPurchaseService
 internal sealed class TestPremiumOptions : IPremiumOptions
 {
     public bool AllowMockPayments => true;
+    public bool TestPremiumAccessEnabled => false;
+}
+
+internal sealed class NoopTrPosService : ITrPosService
+{
+    public bool IsEnabled => false;
+    public string? ConfiguredReturnUrl => null;
+    public Task<string> StartPaymentAsync(TrPosStartPayment payment, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    public TrPosCallbackResult ParseAndVerifyCallback(IReadOnlyDictionary<string, string> values) => throw new NotSupportedException();
+    public Task<TrPosProviderResult> InquiryAsync(string orderId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    public Task<TrPosProviderResult> RefundAsync(string transactionNumber, string orderId, decimal amount, string userIp, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 }
 
 internal sealed class RecordingSubscriptionService : ISubscriptionService

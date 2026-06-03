@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.VibeUpApp
@@ -84,6 +85,7 @@ fun EventDetailScreen(
     var announcementText by remember(eventId) { mutableStateOf("") }
     var pinAnnouncement by remember(eventId) { mutableStateOf(true) }
     var isSendingAnnouncement by remember(eventId) { mutableStateOf(false) }
+    var isSendingClubReminder by remember(eventId) { mutableStateOf(false) }
     var showCheckInDialog by remember(eventId) { mutableStateOf(false) }
     var showQrScanner by remember(eventId) { mutableStateOf(false) }
     var checkInPayload by remember(eventId) { mutableStateOf("") }
@@ -344,12 +346,12 @@ fun EventDetailScreen(
                                 ),
                                 shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier
-                                    .width(110.dp)
+                                    .weight(1f)
                                     .height(52.dp)
                             ) {
                                 Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text(if (isOrganizer) "Organizatörsün" else "Katıldın", fontWeight = FontWeight.Bold)
+                                Text(if (isOrganizer) "Organizatörsün" else "Katıldın", fontWeight = FontWeight.Bold, maxLines = 2, textAlign = TextAlign.Center)
                             }
 
                             Button(
@@ -357,13 +359,13 @@ fun EventDetailScreen(
                                 enabled = chatRoomId != null && !isChatLoading,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = themeColor,
-                                    contentColor = Color.White,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary,
                                     disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                                     disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
                                 ),
                                 shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier
-                                    .width(110.dp)
+                                    .weight(1f)
                                     .height(52.dp)
                             ) {
                                 if (isChatLoading) {
@@ -372,7 +374,7 @@ fun EventDetailScreen(
                                     Icon(Icons.Default.ChatBubble, contentDescription = null, modifier = Modifier.size(16.dp))
                                 }
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Sohbet", fontWeight = FontWeight.Bold)
+                                Text("Sohbet", fontWeight = FontWeight.Bold, maxLines = 2, textAlign = TextAlign.Center)
                             }
                         }
                     } else {
@@ -388,7 +390,7 @@ fun EventDetailScreen(
                                     },
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = if (isInWaitlist) MaterialTheme.colorScheme.secondaryContainer else themeColor,
-                                        contentColor = if (isInWaitlist) MaterialTheme.colorScheme.onSecondaryContainer else Color.White
+                                        contentColor = if (isInWaitlist) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onPrimary
                                     ),
                                     shape = RoundedCornerShape(8.dp),
                                     modifier = Modifier
@@ -397,7 +399,9 @@ fun EventDetailScreen(
                                 ) {
                                     Text(
                                         text = if (isInWaitlist) "Sıradan Çık" else "Sıraya Gir",
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 2,
+                                        textAlign = TextAlign.Center
                                     )
                                 }
                                 Text(
@@ -413,7 +417,7 @@ fun EventDetailScreen(
                                     },
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = themeColor,
-                                        contentColor = Color.White
+                                        contentColor = MaterialTheme.colorScheme.onPrimary
                                     ),
                                     shape = RoundedCornerShape(8.dp),
                                     modifier = Modifier
@@ -422,7 +426,9 @@ fun EventDetailScreen(
                                 ) {
                                     Text(
                                         text = if (eventDetail.requiresApproval) "Katılım İsteği Gönder" else "Hemen Katıl",
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 2,
+                                        textAlign = TextAlign.Center
                                     )
                                 }
                             }
@@ -848,6 +854,20 @@ fun EventDetailScreen(
                                         NetworkResult.Loading -> Unit
                                     }
                                     isSendingAnnouncement = false
+                                }
+                            }
+                        },
+                        isSendingClubReminder = isSendingClubReminder,
+                        onSendClubReminder = {
+                            val clubId = eventDetail.clubId
+                            if (clubId != null) {
+                                isSendingClubReminder = true
+                                viewModel.sendClubEventReminder(clubId, eventDetail.id) { result ->
+                                    isSendingClubReminder = false
+                                    result.fold(
+                                        onSuccess = { count -> Toast.makeText(context, "$count katilimciya hatirlatma gonderildi.", Toast.LENGTH_SHORT).show() },
+                                        onFailure = { Toast.makeText(context, it.message ?: "Hatirlatma gonderilemedi.", Toast.LENGTH_SHORT).show() }
+                                    )
                                 }
                             }
                         },
@@ -1279,7 +1299,7 @@ fun EventDetailScreen(
                     enabled = selectedInviteUserIds.isNotEmpty() && !isSendingInvite,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = themeColor,
-                        contentColor = Color.White
+                        contentColor = MaterialTheme.colorScheme.onPrimary
                     ),
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier
@@ -1290,7 +1310,7 @@ fun EventDetailScreen(
                         CircularProgressIndicator(
                             modifier = Modifier.size(18.dp),
                             strokeWidth = 2.dp,
-                            color = Color.White
+                            color = MaterialTheme.colorScheme.onPrimary
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                     } else {
@@ -1768,6 +1788,8 @@ private fun OrganizerManagementPanel(
     onApproveParticipant: (String) -> Unit,
     onRejectParticipant: (String) -> Unit,
     onSendAnnouncement: () -> Unit,
+    isSendingClubReminder: Boolean,
+    onSendClubReminder: () -> Unit,
     onCheckInParticipant: (String) -> Unit,
     onOpenQrScanner: () -> Unit,
     onOpenManualCheckIn: () -> Unit,
@@ -1977,6 +1999,19 @@ private fun OrganizerManagementPanel(
                     enabled = canSendAnnouncement && !isSendingAnnouncement
                 )
                 Text("Sohbette sabitle", style = MaterialTheme.typography.bodySmall)
+            }
+            if (event.clubId != null) {
+                OutlinedButton(
+                    onClick = onSendClubReminder,
+                    enabled = !isSendingClubReminder,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (isSendingClubReminder) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    Text("Kulup katilimcilarina hatirlat")
+                }
             }
             Button(
                 onClick = onSendAnnouncement,

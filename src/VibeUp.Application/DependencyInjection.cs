@@ -20,8 +20,12 @@ public static class DependencyInjection
 
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IProfileService, ProfileService>();
+        services.AddScoped<IExperienceService, ExperienceService>();
+        services.AddScoped<IAdminInsightsService, AdminInsightsService>();
         services.AddScoped<ICategoryService, CategoryService>();
         services.AddScoped<IEventService, EventService>();
+        services.AddScoped<IEventReminderService, EventReminderService>();
+        services.AddScoped<IFavoriteVenueSlotReminderService, FavoriteVenueSlotReminderService>();
         services.AddScoped<IMotorRideService, MotorRideService>();
         services.AddScoped<IFootActivityService, FootActivityService>();
         services.AddScoped<ITeamService, TeamService>();

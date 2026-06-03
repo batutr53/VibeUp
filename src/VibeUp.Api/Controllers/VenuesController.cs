@@ -40,7 +40,7 @@ public sealed class VenuesController : BaseApiController
 
     [Authorize]
     [HttpPost("{id:guid}/ownership-proof")]
-    public async Task<ActionResult<ApiResponse<VenueDetailResponse>>> UploadOwnershipProof(Guid id, IFormFile file, CancellationToken cancellationToken)
+    public async Task<ActionResult<ApiResponse<VenueDetailResponse>>> UploadOwnershipProof(Guid id, IFormFile file, [FromQuery] string? documentType, [FromQuery] DateTime? expiresAt, CancellationToken cancellationToken)
     {
         var error = await UploadValidation.ValidateAsync(file, 10 * 1024 * 1024, UploadValidation.OwnershipProofContentTypes, cancellationToken);
         if (error is not null)
@@ -48,7 +48,7 @@ public sealed class VenuesController : BaseApiController
             return BadRequest(ApiResponse<VenueDetailResponse>.Fail(error));
         }
         await using var stream = file.OpenReadStream();
-        return OkResponse(await _venueService.UploadOwnershipProofAsync(id, stream, file.FileName, file.ContentType, cancellationToken), "Mekan sahiplik kaniti yuklendi");
+        return OkResponse(await _venueService.UploadOwnershipProofAsync(id, stream, file.FileName, file.ContentType, documentType, expiresAt, cancellationToken), "Mekan sahiplik kaniti yuklendi");
     }
 
     [Authorize]
@@ -81,6 +81,11 @@ public sealed class VenuesController : BaseApiController
     [HttpPost("{id:guid}/slots")]
     public async Task<ActionResult<ApiResponse<IReadOnlyCollection<VenueSlotResponse>>>> CreateSlot(Guid id, [FromBody] CreateVenueSlotRequest request, CancellationToken cancellationToken)
         => OkResponse(await _venueService.CreateSlotAsync(id, request, cancellationToken), "Slot olusturuldu");
+
+    [Authorize]
+    [HttpPut("{id:guid}/favorite")]
+    public async Task<ActionResult<ApiResponse<VenueDetailResponse>>> Favorite(Guid id, [FromQuery] bool enabled = true, CancellationToken cancellationToken = default)
+        => OkResponse(await _venueService.SetFavoriteAsync(id, enabled, cancellationToken), enabled ? "Mekan favorilere eklendi" : "Mekan favorilerden cikarildi");
 
     private static string GetProofContentType(string path)
         => Path.GetExtension(path).ToLowerInvariant() switch

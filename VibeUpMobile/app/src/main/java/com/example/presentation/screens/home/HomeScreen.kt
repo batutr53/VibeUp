@@ -148,10 +148,9 @@ fun HomeScreen(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(Modifier.weight(1f)) {
+                Column(Modifier.fillMaxWidth()) {
                     AppSectionTitle(text = "$greetingTime, $userName")
                     if (isRefreshing) {
                         Spacer(modifier = Modifier.height(MaterialTheme.spacing.xs))
@@ -166,24 +165,6 @@ fun HomeScreen(
                     AppCaptionText(
                         text = "Bugün yeni insanlar ve etkinlikler keşfet",
                         modifier = Modifier.padding(top = MaterialTheme.spacing.xs)
-                    )
-                }
-                
-                // Pull-to-refresh tap interaction
-                IconButton(
-                    onClick = {
-                        scope.launch {
-                            isRefreshing = true
-                            viewModel.refreshAll()
-                            kotlinx.coroutines.delay(800)
-                            isRefreshing = false
-                        }
-                    }
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = "Yenile",
-                        tint = MaterialTheme.colorScheme.primary
                     )
                 }
             }

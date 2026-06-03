@@ -143,8 +143,15 @@ public sealed class SocialService : ServiceBase, ISocialService
     private readonly IRepository<StoryReaction> _storyReactions;
     private readonly IRepository<Club> _clubs;
     private readonly IRepository<ClubFollow> _clubFollows;
+    private readonly IRepository<ClubFavorite> _clubFavorites;
     private readonly IRepository<ClubMember> _clubMembers;
     private readonly IRepository<ClubJoinRequest> _clubJoinRequests;
+    private readonly IRepository<ClubPoll> _clubPolls;
+    private readonly IRepository<ClubPollOption> _clubPollOptions;
+    private readonly IRepository<ClubPollVote> _clubPollVotes;
+    private readonly IRepository<Event> _events;
+    private readonly IRepository<EventParticipant> _eventParticipants;
+    private readonly IRepository<EventWaitlistEntry> _eventWaitlistEntries;
     private readonly IRepository<ChatRoom> _chatRooms;
     private readonly IRepository<ChatMember> _chatMembers;
     private readonly IRepository<Notification> _notifications;
@@ -174,8 +181,15 @@ public sealed class SocialService : ServiceBase, ISocialService
         IRepository<StoryReaction> storyReactions,
         IRepository<Club> clubs,
         IRepository<ClubFollow> clubFollows,
+        IRepository<ClubFavorite> clubFavorites,
         IRepository<ClubMember> clubMembers,
         IRepository<ClubJoinRequest> clubJoinRequests,
+        IRepository<ClubPoll> clubPolls,
+        IRepository<ClubPollOption> clubPollOptions,
+        IRepository<ClubPollVote> clubPollVotes,
+        IRepository<Event> events,
+        IRepository<EventParticipant> eventParticipants,
+        IRepository<EventWaitlistEntry> eventWaitlistEntries,
         IRepository<ChatRoom> chatRooms,
         IRepository<ChatMember> chatMembers,
         IRepository<Notification> notifications,
@@ -204,8 +218,15 @@ public sealed class SocialService : ServiceBase, ISocialService
         _storyReactions = storyReactions;
         _clubs = clubs;
         _clubFollows = clubFollows;
+        _clubFavorites = clubFavorites;
         _clubMembers = clubMembers;
         _clubJoinRequests = clubJoinRequests;
+        _clubPolls = clubPolls;
+        _clubPollOptions = clubPollOptions;
+        _clubPollVotes = clubPollVotes;
+        _events = events;
+        _eventParticipants = eventParticipants;
+        _eventWaitlistEntries = eventWaitlistEntries;
         _chatRooms = chatRooms;
         _chatMembers = chatMembers;
         _notifications = notifications;
@@ -436,6 +457,101 @@ public sealed class SocialService : ServiceBase, ISocialService
             PageSize = pageSize,
             TotalCount = totalCount
         };
+    }
+
+    public async Task<IReadOnlyCollection<ConnectionSuggestionResponse>> GetConnectionSuggestionsAsync(int limit = 12, CancellationToken cancellationToken = default)
+    {
+        var currentUserId = RequireUserId(_currentUserService);
+        var safeLimit = Math.Clamp(limit, 1, 30);
+        var follows = await _follows.Query().AsNoTracking()
+            .Where(x => x.Status == FollowStatus.Accepted)
+            .Select(x => new { x.FollowerUserId, x.FollowingUserId })
+            .ToListAsync(cancellationToken);
+        var myFollowing = follows.Where(x => x.FollowerUserId == currentUserId).Select(x => x.FollowingUserId).ToHashSet();
+        var myFriends = myFollowing.Where(id => follows.Any(x => x.FollowerUserId == id && x.FollowingUserId == currentUserId)).ToHashSet();
+        var blocked = (await BlockedIds(currentUserId).ToListAsync(cancellationToken)).ToHashSet();
+        var myEventIds = await _eventParticipants.Query().AsNoTracking()
+            .Where(x => x.UserId == currentUserId && x.Status == EventParticipantStatus.Approved)
+            .Select(x => x.EventId)
+            .ToListAsync(cancellationToken);
+        var sharedEventCounts = await _eventParticipants.Query().AsNoTracking()
+            .Where(x => x.UserId != currentUserId && x.Status == EventParticipantStatus.Approved && myEventIds.Contains(x.EventId))
+            .GroupBy(x => x.UserId)
+            .Select(x => new { UserId = x.Key, Count = x.Select(p => p.EventId).Distinct().Count() })
+            .ToDictionaryAsync(x => x.UserId, x => x.Count, cancellationToken);
+        var candidates = await _users.Query().AsNoTracking()
+            .Where(x => x.IsActive && x.Id != currentUserId && !myFollowing.Contains(x.Id) && !blocked.Contains(x.Id))
+            .Take(150)
+            .ToListAsync(cancellationToken);
+
+        return candidates
+            .Select(user =>
+            {
+                var theirFollowing = follows.Where(x => x.FollowerUserId == user.Id).Select(x => x.FollowingUserId).ToHashSet();
+                var theirFriends = theirFollowing.Where(id => follows.Any(x => x.FollowerUserId == id && x.FollowingUserId == user.Id));
+                var mutual = theirFriends.Count(myFriends.Contains);
+                var sharedEvents = sharedEventCounts.GetValueOrDefault(user.Id);
+                var reason = mutual > 0
+                    ? $"{mutual} ortak arkadas"
+                    : sharedEvents > 0
+                        ? $"{sharedEvents} ortak etkinlik"
+                        : "VibeUp toplulugundan yeni baglanti";
+                return new { User = user, Mutual = mutual, SharedEvents = sharedEvents, Reason = reason };
+            })
+            .OrderByDescending(x => x.Mutual * 4 + x.SharedEvents * 3)
+            .ThenByDescending(x => x.User.Rating)
+            .ThenBy(x => x.User.FullName)
+            .Take(safeLimit)
+            .Select(x => new ConnectionSuggestionResponse
+            {
+                UserId = x.User.Id,
+                FullName = x.User.FullName,
+                Username = x.User.Username,
+                AvatarUrl = x.User.AvatarUrl,
+                MutualFriendCount = x.Mutual,
+                SharedEventCount = x.SharedEvents,
+                Reason = x.Reason
+            })
+            .ToList();
+    }
+
+    public async Task<IReadOnlyCollection<ConnectionSuggestionResponse>> GetPostEventConnectionsAsync(Guid? eventId = null, int limit = 12, CancellationToken cancellationToken = default)
+    {
+        var currentUserId = RequireUserId(_currentUserService);
+        var safeLimit = Math.Clamp(limit, 1, 30);
+        var completedEventIds = _events.Query().AsNoTracking()
+            .Where(x => x.Status == EventStatus.Completed || x.EndDate <= _dateTimeProvider.UtcNow)
+            .Select(x => x.Id);
+        var myCompletedEvents = _eventParticipants.Query().AsNoTracking()
+            .Where(x => x.UserId == currentUserId && x.Status == EventParticipantStatus.Approved && completedEventIds.Contains(x.EventId));
+        if (eventId.HasValue)
+        {
+            myCompletedEvents = myCompletedEvents.Where(x => x.EventId == eventId.Value);
+        }
+        var myEventIds = await myCompletedEvents.Select(x => x.EventId).ToListAsync(cancellationToken);
+        if (myEventIds.Count == 0) return Array.Empty<ConnectionSuggestionResponse>();
+        var blockedIds = BlockedIds(currentUserId);
+        var existingFollowingIds = _follows.Query().Where(x => x.FollowerUserId == currentUserId && x.Status == FollowStatus.Accepted).Select(x => x.FollowingUserId);
+        return await _eventParticipants.Query().AsNoTracking()
+            .Where(x => x.UserId != currentUserId &&
+                        x.Status == EventParticipantStatus.Approved &&
+                        myEventIds.Contains(x.EventId) &&
+                        !blockedIds.Contains(x.UserId) &&
+                        !existingFollowingIds.Contains(x.UserId))
+            .GroupBy(x => new { x.UserId, x.User.FullName, x.User.Username, x.User.AvatarUrl })
+            .Select(x => new ConnectionSuggestionResponse
+            {
+                UserId = x.Key.UserId,
+                FullName = x.Key.FullName,
+                Username = x.Key.Username,
+                AvatarUrl = x.Key.AvatarUrl,
+                SharedEventCount = x.Select(p => p.EventId).Distinct().Count(),
+                Reason = x.Select(p => p.EventId).Distinct().Count() + " tamamlanan ortak etkinlik"
+            })
+            .OrderByDescending(x => x.SharedEventCount)
+            .ThenBy(x => x.FullName)
+            .Take(safeLimit)
+            .ToListAsync(cancellationToken);
     }
 
     public async Task<RelationshipResponse> BlockAsync(Guid userId, BlockUserRequest request, CancellationToken cancellationToken = default)
@@ -884,7 +1000,17 @@ public sealed class SocialService : ServiceBase, ISocialService
             MemberCount = 1
         };
         await _clubs.AddAsync(club, cancellationToken);
-        await _clubMembers.AddAsync(new ClubMember { ClubId = club.Id, UserId = currentUserId, Role = ClubMemberRole.Owner, JoinedAt = _dateTimeProvider.UtcNow }, cancellationToken);
+        await _clubMembers.AddAsync(new ClubMember
+        {
+            ClubId = club.Id,
+            UserId = currentUserId,
+            Role = ClubMemberRole.Owner,
+            CanManageMembers = true,
+            CanManageEvents = true,
+            CanSendAnnouncements = true,
+            CanViewAnalytics = true,
+            JoinedAt = _dateTimeProvider.UtcNow
+        }, cancellationToken);
         ChatRoom? room = null;
         if (request.CreateChatRoom)
         {
@@ -1048,6 +1174,240 @@ public sealed class SocialService : ServiceBase, ISocialService
         return await MapClubAsync(club, currentUserId, cancellationToken);
     }
 
+    public async Task<ClubResponse> SetClubFavoriteAsync(Guid clubId, bool isFavorite, CancellationToken cancellationToken = default)
+    {
+        var currentUserId = RequireUserId(_currentUserService);
+        var club = await GetClubAsync(clubId, cancellationToken);
+        var existing = await _clubFavorites.Query().FirstOrDefaultAsync(x => x.ClubId == clubId && x.UserId == currentUserId, cancellationToken);
+        if (isFavorite && existing is null)
+        {
+            await _clubFavorites.AddAsync(new ClubFavorite { ClubId = clubId, UserId = currentUserId }, cancellationToken);
+        }
+        else if (!isFavorite && existing is not null)
+        {
+            _clubFavorites.Delete(existing);
+        }
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return await MapClubAsync(club, currentUserId, cancellationToken);
+    }
+
+    public async Task<ClubResponse> UpdateClubMemberRoleAsync(Guid clubId, Guid userId, UpdateClubMemberRoleRequest request, CancellationToken cancellationToken = default)
+    {
+        var currentUserId = RequireUserId(_currentUserService);
+        var club = await GetClubAsync(clubId, cancellationToken);
+        if (club.OwnerUserId != currentUserId)
+        {
+            throw new ForbiddenException("Kulup rollerini yalnizca kulup sahibi degistirebilir.");
+        }
+        if (userId == club.OwnerUserId)
+        {
+            throw new BusinessException("Kulup sahibinin rolu degistirilemez.");
+        }
+        if (!Enum.TryParse<ClubMemberRole>(request.Role, true, out var role) || role == ClubMemberRole.Owner)
+        {
+            throw new BusinessException("Uye rolu Member veya Moderator olmalidir.");
+        }
+
+        var member = await _clubMembers.Query().FirstOrDefaultAsync(x => x.ClubId == clubId && x.UserId == userId, cancellationToken)
+            ?? throw new NotFoundException("Kulup uyesi bulunamadi.");
+        member.Role = role;
+        var moderatorDefaults = role == ClubMemberRole.Moderator;
+        member.CanManageMembers = request.CanManageMembers ?? moderatorDefaults;
+        member.CanManageEvents = request.CanManageEvents ?? moderatorDefaults;
+        member.CanSendAnnouncements = request.CanSendAnnouncements ?? moderatorDefaults;
+        member.CanViewAnalytics = request.CanViewAnalytics ?? moderatorDefaults;
+        _clubMembers.Update(member);
+
+        if (club.ChatRoomId.HasValue)
+        {
+            var chatMember = await _chatMembers.Query().FirstOrDefaultAsync(x => x.ChatRoomId == club.ChatRoomId.Value && x.UserId == userId, cancellationToken);
+            if (chatMember is not null)
+            {
+                chatMember.Role = role == ClubMemberRole.Moderator ? ChatMemberRole.Moderator : ChatMemberRole.Member;
+                _chatMembers.Update(chatMember);
+            }
+        }
+
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await NotifyAsync(
+            userId,
+            "Kulup rolun guncellendi",
+            $"{club.Name} kulubundeki rolun {role} olarak guncellendi.",
+            "ClubMemberRoleUpdated",
+            new Dictionary<string, string> { ["clubId"] = club.Id.ToString(), ["role"] = role.ToString() },
+            cancellationToken);
+        return await MapClubAsync(club, currentUserId, cancellationToken);
+    }
+
+    public async Task<ClubEventReminderResponse> SendClubEventReminderAsync(Guid clubId, Guid eventId, SendClubEventReminderRequest request, CancellationToken cancellationToken = default)
+    {
+        var currentUserId = RequireUserId(_currentUserService);
+        var club = await GetClubAsync(clubId, cancellationToken);
+        await EnsureClubPermissionAsync(club, currentUserId, x => x.CanManageEvents, "Bu kulup icin etkinlik yonetimi yetkiniz yok.", cancellationToken);
+
+        var evt = await _events.Query().AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == eventId && x.ClubId == clubId, cancellationToken)
+            ?? throw new NotFoundException("Kulube ait etkinlik bulunamadi.");
+        if (evt.Status is EventStatus.Cancelled or EventStatus.Completed)
+        {
+            throw new BusinessException("Tamamlanmis veya iptal edilmis etkinlik icin hatirlatma gonderilemez.");
+        }
+
+        var participantIds = await _eventParticipants.Query().AsNoTracking()
+            .Where(x => x.EventId == eventId && x.Status == EventParticipantStatus.Approved)
+            .Select(x => x.UserId)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+        var body = string.IsNullOrWhiteSpace(request.Message)
+            ? $"{evt.Title} etkinligi yaklasiyor. Detaylari kontrol etmeyi unutmayin."
+            : request.Message.Trim();
+        foreach (var participantId in participantIds)
+        {
+            await NotifyAsync(
+                participantId,
+                $"{club.Name} etkinlik hatirlatmasi",
+                body,
+                "EventReminder",
+                new Dictionary<string, string> { ["clubId"] = club.Id.ToString(), ["eventId"] = evt.Id.ToString() },
+                cancellationToken);
+        }
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return new ClubEventReminderResponse { ClubId = clubId, EventId = eventId, NotifiedParticipantCount = participantIds.Count };
+    }
+
+    public async Task<IReadOnlyCollection<ClubPollResponse>> GetClubPollsAsync(Guid clubId, CancellationToken cancellationToken = default)
+    {
+        await GetClubAsync(clubId, cancellationToken);
+        var currentUserId = _currentUserService.UserId;
+        var polls = await _clubPolls.Query().AsNoTracking()
+            .Include(x => x.Options)
+            .ThenInclude(x => x.Votes)
+            .Where(x => x.ClubId == clubId)
+            .OrderByDescending(x => x.CreatedAt)
+            .Take(12)
+            .ToListAsync(cancellationToken);
+        return polls.Select(x => MapClubPoll(x, currentUserId)).ToList();
+    }
+
+    public async Task<ClubPollResponse> CreateClubPollAsync(Guid clubId, CreateClubPollRequest request, CancellationToken cancellationToken = default)
+    {
+        var userId = RequireUserId(_currentUserService);
+        var club = await GetClubAsync(clubId, cancellationToken);
+        await EnsureClubPermissionAsync(club, userId, x => x.CanManageEvents, "Bu kulup icin anket olusturma yetkiniz yok.", cancellationToken);
+        await _entitlementService.EnsureCanUseClubFeatureAsync(clubId, PremiumFeatureCodes.ClubPolls, cancellationToken);
+        var options = request.Options.Select(x => x.Trim()).Where(x => x.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (string.IsNullOrWhiteSpace(request.Question) || request.Question.Trim().Length > 500 || options.Count is < 2 or > 6 || options.Any(x => x.Length > 250))
+        {
+            throw new BusinessException("Anket sorusu ve 2-6 arasinda gecerli secenek gerekli.");
+        }
+        if (request.ClosesAt.HasValue && request.ClosesAt.Value <= _dateTimeProvider.UtcNow)
+        {
+            throw new BusinessException("Anket kapanis zamani gelecekte olmalidir.");
+        }
+        var poll = new ClubPoll { ClubId = clubId, CreatorUserId = userId, Question = request.Question.Trim(), ClosesAt = request.ClosesAt?.ToUniversalTime() };
+        await _clubPolls.AddAsync(poll, cancellationToken);
+        for (var index = 0; index < options.Count; index++)
+        {
+            await _clubPollOptions.AddAsync(new ClubPollOption { ClubPollId = poll.Id, Text = options[index], DisplayOrder = index }, cancellationToken);
+        }
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return (await GetClubPollsAsync(clubId, cancellationToken)).First(x => x.Id == poll.Id);
+    }
+
+    public async Task<ClubPollResponse> VoteClubPollAsync(Guid clubId, Guid pollId, VoteClubPollRequest request, CancellationToken cancellationToken = default)
+    {
+        var userId = RequireUserId(_currentUserService);
+        await EnsureClubMemberAsync(clubId, userId, cancellationToken);
+        var poll = await _clubPolls.Query().Include(x => x.Options).ThenInclude(x => x.Votes)
+            .FirstOrDefaultAsync(x => x.Id == pollId && x.ClubId == clubId, cancellationToken)
+            ?? throw new NotFoundException("Anket bulunamadi.");
+        if (poll.ClosesAt.HasValue && poll.ClosesAt <= _dateTimeProvider.UtcNow) throw new BusinessException("Anket kapandi.");
+        if (!poll.Options.Any(x => x.Id == request.OptionId)) throw new BusinessException("Anket secenegi bulunamadi.");
+        var existing = await _clubPollVotes.Query().FirstOrDefaultAsync(x => x.ClubPollId == poll.Id && x.UserId == userId, cancellationToken);
+        if (existing is null)
+        {
+            await _clubPollVotes.AddAsync(new ClubPollVote { ClubPollId = poll.Id, ClubPollOptionId = request.OptionId, UserId = userId }, cancellationToken);
+        }
+        else
+        {
+            existing.ClubPollOptionId = request.OptionId;
+            _clubPollVotes.Update(existing);
+        }
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return (await GetClubPollsAsync(clubId, cancellationToken)).First(x => x.Id == poll.Id);
+    }
+
+    public async Task<IReadOnlyCollection<ClubAlbumItemResponse>> GetClubAlbumAsync(Guid clubId, CancellationToken cancellationToken = default)
+    {
+        await GetClubAsync(clubId, cancellationToken);
+        return await _postMedia.Query().AsNoTracking()
+            .Where(x => x.Post.ClubId == clubId && x.Type == SocialMediaType.Image)
+            .OrderByDescending(x => x.CreatedAt)
+            .Take(36)
+            .Select(x => new ClubAlbumItemResponse { PostId = x.PostId, MediaId = x.Id, Url = x.Url, ThumbnailUrl = x.ThumbnailUrl, Caption = x.Post.Text, CreatedAt = x.CreatedAt })
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<ClubAlbumItemResponse> AddClubAlbumItemAsync(Guid clubId, CreateClubAlbumItemRequest request, CancellationToken cancellationToken = default)
+    {
+        var userId = RequireUserId(_currentUserService);
+        var club = await GetClubAsync(clubId, cancellationToken);
+        await EnsureClubPermissionAsync(club, userId, x => x.CanSendAnnouncements, "Bu kulup icin album yonetme yetkiniz yok.", cancellationToken);
+        await _entitlementService.EnsureCanUseClubFeatureAsync(clubId, PremiumFeatureCodes.ClubAlbum, cancellationToken);
+        if (!Uri.TryCreate(request.Url, UriKind.RelativeOrAbsolute, out _) || string.IsNullOrWhiteSpace(request.Url) || request.Url.Length > 500)
+        {
+            throw new BusinessException("Gecerli bir album gorseli gerekli.");
+        }
+        var caption = request.Caption?.Trim() ?? string.Empty;
+        if (caption.Length > 1000) throw new BusinessException("Album aciklamasi en fazla 1000 karakter olabilir.");
+        var post = new Post { AuthorUserId = userId, ClubId = clubId, Text = caption, Visibility = SocialVisibility.Public };
+        await _posts.AddAsync(post, cancellationToken);
+        var media = new PostMedia { PostId = post.Id, Type = SocialMediaType.Image, Url = request.Url.Trim(), ThumbnailUrl = request.ThumbnailUrl?.Trim(), DisplayOrder = 0 };
+        await _postMedia.AddAsync(media, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _gamificationEventHandler.OnPostCreatedAsync(userId, post.Id, cancellationToken);
+        return new ClubAlbumItemResponse { PostId = post.Id, MediaId = media.Id, Url = media.Url, ThumbnailUrl = media.ThumbnailUrl, Caption = post.Text, CreatedAt = media.CreatedAt };
+    }
+
+    public async Task<ClubResponse> RemoveClubMemberAsync(Guid clubId, Guid userId, CancellationToken cancellationToken = default)
+    {
+        var currentUserId = RequireUserId(_currentUserService);
+        var club = await GetClubAsync(clubId, cancellationToken);
+        await EnsureCanManageClubAsync(club, currentUserId, cancellationToken);
+        if (userId == club.OwnerUserId)
+        {
+            throw new BusinessException("Kulup sahibi uyelikten cikarilamaz.");
+        }
+
+        var member = await _clubMembers.Query().FirstOrDefaultAsync(x => x.ClubId == clubId && x.UserId == userId, cancellationToken)
+            ?? throw new NotFoundException("Kulup uyesi bulunamadi.");
+        if (member.Role == ClubMemberRole.Moderator && club.OwnerUserId != currentUserId)
+        {
+            throw new ForbiddenException("Moderatoru yalnizca kulup sahibi uyelikten cikarabilir.");
+        }
+
+        _clubMembers.Delete(member);
+        club.MemberCount = Math.Max(1, club.MemberCount - 1);
+        if (club.ChatRoomId.HasValue)
+        {
+            var chatMember = await _chatMembers.Query().FirstOrDefaultAsync(x => x.ChatRoomId == club.ChatRoomId.Value && x.UserId == userId, cancellationToken);
+            if (chatMember is not null)
+            {
+                _chatMembers.Delete(chatMember);
+            }
+        }
+
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await NotifyAsync(
+            userId,
+            "Kulup uyeligin sonlandirildi",
+            $"{club.Name} kulubundeki uyeligin sonlandirildi.",
+            "ClubMemberRemoved",
+            new Dictionary<string, string> { ["clubId"] = club.Id.ToString() },
+            cancellationToken);
+        return await MapClubAsync(club, currentUserId, cancellationToken);
+    }
+
     private async Task AddClubMemberAsync(Club club, Guid userId, CancellationToken cancellationToken)
     {
         if (await _clubMembers.Query().AnyAsync(x => x.ClubId == club.Id && x.UserId == userId, cancellationToken))
@@ -1077,13 +1437,31 @@ public sealed class SocialService : ServiceBase, ISocialService
             return;
         }
 
-        var canManage = await _clubMembers.Query().AnyAsync(x =>
-            x.ClubId == club.Id &&
-            x.UserId == userId &&
-            (x.Role == ClubMemberRole.Owner || x.Role == ClubMemberRole.Moderator), cancellationToken);
-        if (!canManage)
+        await EnsureClubPermissionAsync(club, userId, x => x.CanManageMembers, "Bu kulup icin uyelik yonetimi yetkiniz yok.", cancellationToken);
+    }
+
+    private async Task EnsureClubMemberAsync(Guid clubId, Guid userId, CancellationToken cancellationToken)
+    {
+        var club = await GetClubAsync(clubId, cancellationToken);
+        if (club.OwnerUserId == userId) return;
+        if (!await _clubMembers.Query().AnyAsync(x => x.ClubId == clubId && x.UserId == userId, cancellationToken))
         {
-            throw new ForbiddenException("Bu kulup icin uyelik yonetimi yetkiniz yok.");
+            throw new ForbiddenException("Bu islem icin kulup uyesi olmalisiniz.");
+        }
+    }
+
+    private async Task EnsureClubPermissionAsync(Club club, Guid userId, Func<ClubMember, bool> permission, string error, CancellationToken cancellationToken)
+    {
+        if (club.OwnerUserId == userId)
+        {
+            return;
+        }
+
+        var member = await _clubMembers.Query().AsNoTracking()
+            .FirstOrDefaultAsync(x => x.ClubId == club.Id && x.UserId == userId, cancellationToken);
+        if (member is null || member.Role != ClubMemberRole.Moderator || !permission(member))
+        {
+            throw new ForbiddenException(error);
         }
     }
 
@@ -1254,11 +1632,16 @@ public sealed class SocialService : ServiceBase, ISocialService
                 Username = x.User.Username,
                 AvatarUrl = x.User.AvatarUrl,
                 Role = x.Role.ToString(),
+                CanManageMembers = x.CanManageMembers,
+                CanManageEvents = x.CanManageEvents,
+                CanSendAnnouncements = x.CanSendAnnouncements,
+                CanViewAnalytics = x.CanViewAnalytics,
                 JoinedAt = x.JoinedAt
             })
             .ToListAsync(cancellationToken);
 
         var isFollowed = currentUserId.HasValue && await _clubFollows.Query().AnyAsync(x => x.ClubId == club.Id && x.UserId == currentUserId.Value, cancellationToken);
+        var isFavorite = currentUserId.HasValue && await _clubFavorites.Query().AnyAsync(x => x.ClubId == club.Id && x.UserId == currentUserId.Value, cancellationToken);
         var currentMembership = currentUserId.HasValue
             ? await _clubMembers.Query().AsNoTracking().FirstOrDefaultAsync(x => x.ClubId == club.Id && x.UserId == currentUserId.Value, cancellationToken)
             : null;
@@ -1266,9 +1649,31 @@ public sealed class SocialService : ServiceBase, ISocialService
             x.ClubId == club.Id &&
             x.UserId == currentUserId.Value &&
             x.Status == ClubJoinRequestStatus.Pending, cancellationToken);
-        var canManageMembers = currentUserId.HasValue &&
-            (club.OwnerUserId == currentUserId.Value ||
-             currentMembership?.Role is ClubMemberRole.Owner or ClubMemberRole.Moderator);
+        var isOwner = currentUserId.HasValue && club.OwnerUserId == currentUserId.Value;
+        var canManageMembers = isOwner || currentMembership is { Role: ClubMemberRole.Moderator, CanManageMembers: true };
+        var canManageEvents = isOwner || currentMembership is { Role: ClubMemberRole.Moderator, CanManageEvents: true };
+        var canSendAnnouncements = isOwner || currentMembership is { Role: ClubMemberRole.Moderator, CanSendAnnouncements: true };
+        var canViewAnalytics = isOwner || currentMembership is { Role: ClubMemberRole.Moderator, CanViewAnalytics: true };
+
+        ClubOperationalStatsResponse? operationalStats = null;
+        if (canViewAnalytics)
+        {
+            var eventIds = await _events.Query().AsNoTracking()
+                .Where(x => x.ClubId == club.Id)
+                .Select(x => x.Id)
+                .ToListAsync(cancellationToken);
+            operationalStats = new ClubOperationalStatsResponse
+            {
+                PendingJoinRequestCount = await _clubJoinRequests.Query().CountAsync(x => x.ClubId == club.Id && x.Status == ClubJoinRequestStatus.Pending, cancellationToken),
+                ModeratorCount = members.Count(x => x.Role == ClubMemberRole.Moderator.ToString()),
+                NewMemberCountLast30Days = await _clubMembers.Query().CountAsync(x => x.ClubId == club.Id && x.JoinedAt >= _dateTimeProvider.UtcNow.AddDays(-30), cancellationToken),
+                EventCount = eventIds.Count,
+                UpcomingEventCount = await _events.Query().CountAsync(x => x.ClubId == club.Id && x.Status == EventStatus.Published && x.StartDate >= _dateTimeProvider.UtcNow, cancellationToken),
+                TotalApprovedParticipantCount = await _eventParticipants.Query().CountAsync(x => eventIds.Contains(x.EventId) && x.Status == EventParticipantStatus.Approved, cancellationToken),
+                ActiveWaitlistCount = await _eventWaitlistEntries.Query().CountAsync(x => eventIds.Contains(x.EventId) && x.IsActive, cancellationToken),
+                CheckedInParticipantCount = await _eventParticipants.Query().CountAsync(x => eventIds.Contains(x.EventId) && x.CheckedInAt.HasValue, cancellationToken)
+            };
+        }
 
         List<ClubJoinRequestResponse> pendingJoinRequests = canManageMembers
             ? await _clubJoinRequests.Query()
@@ -1291,6 +1696,24 @@ public sealed class SocialService : ServiceBase, ISocialService
                 })
                 .ToListAsync(cancellationToken)
             : new List<ClubJoinRequestResponse>();
+        var upcomingEvents = await _events.Query().AsNoTracking()
+            .Where(x => x.ClubId == club.Id && x.Status == EventStatus.Published && x.StartDate >= _dateTimeProvider.UtcNow)
+            .OrderBy(x => x.StartDate)
+            .Take(12)
+            .Select(x => new ClubCalendarEventResponse
+            {
+                Id = x.Id,
+                Title = x.Title,
+                StartDate = x.StartDate,
+                EndDate = x.EndDate,
+                CurrentParticipants = x.CurrentParticipants,
+                MaxParticipants = x.MaxParticipants,
+                RecurrenceGroupId = x.RecurrenceGroupId,
+                RecurrenceIndex = x.RecurrenceIndex
+            })
+            .ToListAsync(cancellationToken);
+        var polls = await GetClubPollsAsync(club.Id, cancellationToken);
+        var albumPreview = (await GetClubAlbumAsync(club.Id, cancellationToken)).Take(6).ToList();
 
         return new ClubResponse
         {
@@ -1306,12 +1729,35 @@ public sealed class SocialService : ServiceBase, ISocialService
             MemberCount = club.MemberCount,
             ChatRoomId = club.ChatRoomId,
             IsFollowedByCurrentUser = isFollowed,
+            IsFavoriteByCurrentUser = isFavorite,
             IsMember = currentMembership is not null || currentUserId == club.OwnerUserId,
             HasPendingJoinRequest = hasPendingJoinRequest,
             CanManageMembers = canManageMembers,
+            CanManageEvents = canManageEvents,
+            CanSendAnnouncements = canSendAnnouncements,
+            CanViewAnalytics = canViewAnalytics,
             CurrentUserMembershipRole = currentMembership?.Role.ToString() ?? (currentUserId == club.OwnerUserId ? ClubMemberRole.Owner.ToString() : null),
+            OperationalStats = operationalStats,
+            UpcomingEvents = upcomingEvents,
             Members = members,
-            PendingJoinRequests = pendingJoinRequests
+            PendingJoinRequests = pendingJoinRequests,
+            Polls = polls,
+            AlbumPreview = albumPreview
+        };
+    }
+
+    private ClubPollResponse MapClubPoll(ClubPoll poll, Guid? currentUserId)
+    {
+        var votes = poll.Options.SelectMany(x => x.Votes).ToList();
+        return new ClubPollResponse
+        {
+            Id = poll.Id,
+            Question = poll.Question,
+            ClosesAt = poll.ClosesAt,
+            IsClosed = poll.ClosesAt.HasValue && poll.ClosesAt <= _dateTimeProvider.UtcNow,
+            TotalVoteCount = votes.Count,
+            SelectedOptionId = currentUserId.HasValue ? votes.FirstOrDefault(x => x.UserId == currentUserId.Value)?.ClubPollOptionId : null,
+            Options = poll.Options.OrderBy(x => x.DisplayOrder).Select(x => new ClubPollOptionResponse { Id = x.Id, Text = x.Text, VoteCount = x.Votes.Count }).ToList()
         };
     }
 

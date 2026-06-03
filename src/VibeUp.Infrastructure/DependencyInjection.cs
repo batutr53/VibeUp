@@ -24,10 +24,12 @@ public static class DependencyInjection
         services.Configure<LiveKitOptions>(configuration.GetSection(LiveKitOptions.SectionName));
         services.Configure<PushNotificationOptions>(configuration.GetSection(PushNotificationOptions.SectionName));
         services.Configure<VerificationCodeSenderOptions>(configuration.GetSection(VerificationCodeSenderOptions.SectionName));
+        services.Configure<TrPosOptions>(configuration.GetSection(TrPosOptions.SectionName));
         var jwtOptions = jwtSection.Get<JwtOptions>() ?? new JwtOptions();
 
         services.AddHttpContextAccessor();
         services.AddHttpClient(nameof(NotificationSender));
+        services.AddHttpClient(nameof(TrPosService));
         services.AddScoped<ICurrentUserService, CurrentUserService>();
         services.AddScoped<IDateTimeProvider, DateTimeProvider>();
         services.AddScoped<IPasswordHasher, BcryptPasswordHasher>();
@@ -35,6 +37,7 @@ public static class DependencyInjection
         services.AddScoped<IFileStorageService, LocalPlaceholderFileStorageService>();
         services.AddScoped<IVerificationCodeSender, VerificationCodeSender>();
         services.AddScoped<INotificationSender, NotificationSender>();
+        services.AddScoped<ITrPosService, TrPosService>();
         services.AddScoped<IChatRealtimeNotifier, ChatRealtimeNotifier>();
         services.AddScoped<ILiveKitTokenService, LiveKitTokenService>();
         services.AddScoped<IMotorRideLiveNotifier, MotorRideLiveNotifier>();

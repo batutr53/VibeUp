@@ -9,6 +9,7 @@ public sealed class Review : AuditableEntity
     public Guid? ReviewedUserId { get; set; }
     public Guid? VenueId { get; set; }
     public Guid? EventId { get; set; }
+    public Guid? ReservationId { get; set; }
     public int Rating { get; set; }
     public string Comment { get; set; } = string.Empty;
 
@@ -16,6 +17,7 @@ public sealed class Review : AuditableEntity
     public User? ReviewedUser { get; set; }
     public Venue? Venue { get; set; }
     public Event? Event { get; set; }
+    public Reservation? Reservation { get; set; }
 }
 
 public sealed class Complaint : AuditableEntity
@@ -58,6 +60,29 @@ public sealed class AdminAuditLog : AuditableEntity
     public User AdminUser { get; set; } = null!;
 }
 
+public sealed class TrustScoreAdjustment : AuditableEntity
+{
+    public Guid UserId { get; set; }
+    public int Delta { get; set; }
+    public int ScoreAfter { get; set; }
+    public string Reason { get; set; } = string.Empty;
+    public string SourceType { get; set; } = string.Empty;
+    public Guid? SourceId { get; set; }
+    public User User { get; set; } = null!;
+}
+
+public sealed class TrustScoreAppeal : AuditableEntity
+{
+    public Guid UserId { get; set; }
+    public string Reason { get; set; } = string.Empty;
+    public string Status { get; set; } = "Open";
+    public string? AdminNote { get; set; }
+    public Guid? ReviewedByUserId { get; set; }
+    public DateTime? ReviewedAt { get; set; }
+    public User User { get; set; } = null!;
+    public User? ReviewedByUser { get; set; }
+}
+
 public sealed class Notification : AuditableEntity
 {
     public Guid UserId { get; set; }
@@ -78,6 +103,10 @@ public sealed class NotificationPreference : AuditableEntity
     public bool EventEnabled { get; set; } = true;
     public bool ReservationEnabled { get; set; } = true;
     public bool SystemEnabled { get; set; } = true;
+    public bool PremiumEnabled { get; set; } = true;
+    public bool EventReminderEnabled { get; set; } = true;
+    public bool ClubAnnouncementEnabled { get; set; } = true;
+    public bool VenueReservationEnabled { get; set; } = true;
 
     public User User { get; set; } = null!;
 }

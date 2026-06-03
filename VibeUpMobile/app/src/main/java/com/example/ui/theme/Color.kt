@@ -34,6 +34,8 @@ val OutlineVariantLight = Color(0xFFEEEEEE)
 
 val ErrorLight = Color(0xFFDC2626)
 val OnErrorLight = Color(0xFFFFFFFF)
+val ErrorContainerLight = Color(0xFFFDECEC)
+val OnErrorContainerLight = Color(0xFFC62828)
 
 val PremiumGoldLight = Color(0xFFD99100)
 val PremiumGoldContainerLight = Color(0xFFFFF7E0)
@@ -84,6 +86,8 @@ val OutlineVariantDark = Color(0xFF262626)
 
 val ErrorDark = Color(0xFFEF4444)
 val OnErrorDark = Color(0xFF18181B)
+val ErrorContainerDark = Color(0xFF481919)
+val OnErrorContainerDark = Color(0xFFFFD6D6)
 
 val PremiumGoldDark = Color(0xFFFFC44D)
 val PremiumGoldContainerDark = Color(0xFF493500)

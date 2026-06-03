@@ -12,7 +12,7 @@ public sealed class RouteEventAccessTests
     [Fact]
     public async Task GetRouteEventAccess_ClubMember_AllowsMapRoute()
     {
-        var utcNow = new DateTime(2026, 6, 1, 12, 0, 0, DateTimeKind.Utc);
+        var utcNow = DateTime.UtcNow;
         var userId = Guid.NewGuid();
         var currentUser = new MutableTestCurrentUserService(userId, nameof(UserRole.User));
         var dbContext = TestInfrastructure.CreateDbContext(currentUser, utcNow);
@@ -52,7 +52,7 @@ public sealed class RouteEventAccessTests
     [Fact]
     public async Task CreateEvent_WithMotorDetails_WithoutAccess_ThrowsPremiumException()
     {
-        var utcNow = new DateTime(2026, 6, 1, 12, 0, 0, DateTimeKind.Utc);
+        var utcNow = DateTime.UtcNow;
         var userId = Guid.NewGuid();
         var currentUser = new MutableTestCurrentUserService(userId, nameof(UserRole.User));
         var dbContext = TestInfrastructure.CreateDbContext(currentUser, utcNow);

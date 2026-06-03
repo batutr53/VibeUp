@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,7 +24,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.ChatBubbleOutline
@@ -33,18 +31,15 @@ import androidx.compose.material.icons.filled.DynamicFeed
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -126,7 +121,6 @@ fun SocialFeedScreen(
     var error by remember(filterKey) { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    val compact = isCompactWidth()
     val horizontalPadding = responsiveHorizontalPadding()
 
     fun load(reset: Boolean) {
@@ -192,19 +186,6 @@ fun SocialFeedScreen(
                         AppScreenTitle(text = "Sosyal Akış")
                         AppCaptionText(text = selectedScope.description)
                     }
-                    if (!compact) {
-                        FeedActionButtons(onCreateStory = onCreateStory, onCreatePost = onCreatePost)
-                    }
-                }
-                if (compact) {
-                    Spacer(Modifier.height(10.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        FeedActionButtons(onCreateStory = onCreateStory, onCreatePost = onCreatePost)
-                    }
                 }
                 Spacer(Modifier.height(12.dp))
                 FeedScopeTabs(selected = selectedScope, onSelected = { selectedScope = it })
@@ -226,15 +207,6 @@ fun SocialFeedScreen(
                         FilterChip(selected = selectedCategory == category.name, onClick = { selectedCategory = category.name }, label = { Text(category.name) })
                     }
                 }
-                Text(
-                    text = when (selectedSort) {
-                        "popular" -> "Sıralama nedeni: beğeni, yorum, paylaşım ve kaydetme etkileşimleri."
-                        "new" -> "Sıralama nedeni: en yeni gönderiler önce gösteriliyor."
-                        else -> "Sıralama nedeni: takiplerin, ilgi alanların, şehrin ve etkileşimler."
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         }
     ) { padding ->
@@ -322,24 +294,6 @@ fun SocialFeedScreen(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun FeedActionButtons(
-    onCreateStory: () -> Unit,
-    onCreatePost: () -> Unit
-) {
-    FilledTonalButton(onClick = onCreateStory, shape = RoundedCornerShape(8.dp)) {
-        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(5.dp))
-        Text("Hikaye", maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-    Spacer(Modifier.width(8.dp))
-    Button(onClick = onCreatePost, shape = RoundedCornerShape(8.dp)) {
-        Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(5.dp))
-        Text("Post", maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

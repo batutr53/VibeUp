@@ -14,17 +14,20 @@ public sealed class PremiumController : BaseApiController
     private readonly IPremiumFacadeService _premiumFacade;
     private readonly IEntitlementService _entitlementService;
     private readonly ICurrentUserService _currentUserService;
+    private readonly ITrPosService _trPosService;
 
     public PremiumController(
         IPlanService planService,
         IPremiumFacadeService premiumFacade,
         IEntitlementService entitlementService,
-        ICurrentUserService currentUserService)
+        ICurrentUserService currentUserService,
+        ITrPosService trPosService)
     {
         _planService = planService;
         _premiumFacade = premiumFacade;
         _entitlementService = entitlementService;
         _currentUserService = currentUserService;
+        _trPosService = trPosService;
     }
 
     [HttpGet("plans")]
@@ -65,6 +68,25 @@ public sealed class PremiumController : BaseApiController
     [HttpPost("checkout/complete")]
     public async Task<ActionResult<ApiResponse<PremiumCheckoutResponse>>> CompleteCheckout([FromBody] CompletePremiumCheckoutRequest request, CancellationToken cancellationToken)
         => OkResponse(await _premiumFacade.CompleteCheckoutAsync(request, cancellationToken), "Odeme tamamlandi");
+
+    [Authorize]
+    [HttpPost("trpos-payment")]
+    public async Task<ActionResult<ApiResponse<TrPosPremiumPaymentSessionResponse>>> StartTrPosPayment([FromBody] StartTrPosPremiumPaymentRequest request, CancellationToken cancellationToken)
+    {
+        var returnUrl = _trPosService.ConfiguredReturnUrl ?? $"{Request.Scheme}://{Request.Host}/api/premium/trpos/callback";
+        var userIp = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
+        return OkResponse(await _premiumFacade.StartTrPosPaymentAsync(request, returnUrl, userIp, cancellationToken), "TRPOS 3D premium odeme sayfasi olusturuldu");
+    }
+
+    [AllowAnonymous]
+    [HttpPost("trpos/callback")]
+    public async Task<IActionResult> TrPosCallback(CancellationToken cancellationToken)
+    {
+        var form = await Request.ReadFormAsync(cancellationToken);
+        var values = form.ToDictionary(x => x.Key, x => x.Value.ToString(), StringComparer.OrdinalIgnoreCase);
+        var success = await _premiumFacade.CompleteTrPosPaymentAsync(values, cancellationToken);
+        return Content($"<html><body><h2>{(success ? "Premium odemeniz basarili" : "Premium odemeniz tamamlanamadi")}</h2><p>VibeUp uygulamasina donebilirsiniz.</p></body></html>", "text/html");
+    }
 
     [Authorize]
     [HttpPost("mock/subscribe")]

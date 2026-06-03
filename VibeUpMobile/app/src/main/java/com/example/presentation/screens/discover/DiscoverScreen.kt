@@ -29,7 +29,6 @@ import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.ViewAgenda
@@ -285,22 +284,6 @@ fun DiscoverScreen(
                     modifier = Modifier.padding(start = 4.dp)
                 )
             }
-            IconButton(
-                onClick = {
-                    scope.launch {
-                        isRefreshing = true
-                        refreshDiscoverContent()
-                        delay(800)
-                        isRefreshing = false
-                    }
-                }
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Refresh,
-                    contentDescription = "Yenile",
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            }
         }
 
         Box(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
@@ -394,7 +377,7 @@ fun DiscoverScreen(
             text = "${filteredEvents.size} etkinlik • ${filteredVenues.size} mekan",
             style = MaterialTheme.typography.labelMedium.copy(
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f)
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             ),
             modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
         )
@@ -565,7 +548,7 @@ private fun NearbyMapContent(
                 Surface(
                     shape = RoundedCornerShape(8.dp),
                     color = MaterialTheme.colorScheme.primary,
-                    contentColor = Color.White,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
                     tonalElevation = 8.dp,
                     modifier = Modifier.clickable(onClick = onSearchArea)
                 ) {
@@ -900,7 +883,7 @@ fun ElevatedEventCard(
             Text(
                 text = event.description,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(vertical = 8.dp)
@@ -921,14 +904,14 @@ fun ElevatedEventCard(
                         Icon(
                             Icons.Default.CalendarToday,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(modifier = Modifier.size(6.dp))
                         Text(
                             text = event.startDate,
                             style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
@@ -936,7 +919,7 @@ fun ElevatedEventCard(
                         Icon(
                             Icons.Default.Place,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(modifier = Modifier.size(6.dp))
@@ -946,7 +929,7 @@ fun ElevatedEventCard(
                                 event.distanceKm?.let { append(" • ${String.format(Locale.US, "%.1f km", it)}") }
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -966,7 +949,7 @@ fun ElevatedEventCard(
                     Text(
                         text = "Düzenleyen: ${event.organizerName}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }

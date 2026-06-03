@@ -59,6 +59,14 @@ public sealed class SocialController : BaseApiController
     public async Task<ActionResult<ApiResponse<PagedResult<SocialConnectionResponse>>>> Following(Guid userId, [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken cancellationToken = default)
         => OkResponse(await _socialService.GetFollowingAsync(userId, page, pageSize, cancellationToken), "Takip edilenler getirildi");
 
+    [HttpGet("suggestions")]
+    public async Task<ActionResult<ApiResponse<IReadOnlyCollection<ConnectionSuggestionResponse>>>> Suggestions([FromQuery] int limit = 12, CancellationToken cancellationToken = default)
+        => OkResponse(await _socialService.GetConnectionSuggestionsAsync(limit, cancellationToken), "Baglanti onerileri getirildi");
+
+    [HttpGet("post-event-connections")]
+    public async Task<ActionResult<ApiResponse<IReadOnlyCollection<ConnectionSuggestionResponse>>>> PostEventConnections([FromQuery] Guid? eventId = null, [FromQuery] int limit = 12, CancellationToken cancellationToken = default)
+        => OkResponse(await _socialService.GetPostEventConnectionsAsync(eventId, limit, cancellationToken), "Etkinlik sonrasi baglantilar getirildi");
+
     [HttpPost("follow-requests/{requestId:guid}/accept")]
     public async Task<ActionResult<ApiResponse<RelationshipResponse>>> AcceptFollow(Guid requestId, CancellationToken cancellationToken)
         => OkResponse(await _socialService.AcceptFollowRequestAsync(requestId, cancellationToken), "Takip istegi kabul edildi");
@@ -218,6 +226,10 @@ public sealed class SocialController : BaseApiController
     public async Task<ActionResult<ApiResponse<ClubResponse>>> UnfollowClub(Guid clubId, CancellationToken cancellationToken)
         => OkResponse(await _socialService.UnfollowClubAsync(clubId, cancellationToken), "Kulup takibi birakildi");
 
+    [HttpPut("clubs/{clubId:guid}/favorite")]
+    public async Task<ActionResult<ApiResponse<ClubResponse>>> FavoriteClub(Guid clubId, [FromQuery] bool enabled = true, CancellationToken cancellationToken = default)
+        => OkResponse(await _socialService.SetClubFavoriteAsync(clubId, enabled, cancellationToken), enabled ? "Kulup favorilere eklendi" : "Kulup favorilerden cikarildi");
+
     [HttpPost("clubs/{clubId:guid}/join-request")]
     public async Task<ActionResult<ApiResponse<ClubResponse>>> JoinClub(Guid clubId, [FromBody] CreateClubJoinRequest request, CancellationToken cancellationToken)
         => OkResponse(await _socialService.RequestClubMembershipAsync(clubId, request, cancellationToken), "Kulup uyelik islemi tamamlandi");
@@ -233,4 +245,38 @@ public sealed class SocialController : BaseApiController
     [HttpPost("clubs/{clubId:guid}/join-requests/{requestId:guid}/reject")]
     public async Task<ActionResult<ApiResponse<ClubResponse>>> RejectClubJoinRequest(Guid clubId, Guid requestId, CancellationToken cancellationToken)
         => OkResponse(await _socialService.RejectClubJoinRequestAsync(clubId, requestId, cancellationToken), "Kulup uyelik istegi reddedildi");
+
+    [HttpPut("clubs/{clubId:guid}/members/{userId:guid}/role")]
+    public async Task<ActionResult<ApiResponse<ClubResponse>>> UpdateClubMemberRole(Guid clubId, Guid userId, [FromBody] UpdateClubMemberRoleRequest request, CancellationToken cancellationToken)
+        => OkResponse(await _socialService.UpdateClubMemberRoleAsync(clubId, userId, request, cancellationToken), "Kulup uye rolu guncellendi");
+
+    [HttpDelete("clubs/{clubId:guid}/members/{userId:guid}")]
+    public async Task<ActionResult<ApiResponse<ClubResponse>>> RemoveClubMember(Guid clubId, Guid userId, CancellationToken cancellationToken)
+        => OkResponse(await _socialService.RemoveClubMemberAsync(clubId, userId, cancellationToken), "Kulup uyesi cikarildi");
+
+    [HttpPost("clubs/{clubId:guid}/events/{eventId:guid}/reminder")]
+    public async Task<ActionResult<ApiResponse<ClubEventReminderResponse>>> SendClubEventReminder(Guid clubId, Guid eventId, [FromBody] SendClubEventReminderRequest request, CancellationToken cancellationToken)
+        => OkResponse(await _socialService.SendClubEventReminderAsync(clubId, eventId, request, cancellationToken), "Etkinlik hatirlatmasi gonderildi");
+
+    [HttpGet("clubs/{clubId:guid}/polls")]
+    [AllowAnonymous]
+    public async Task<ActionResult<ApiResponse<IReadOnlyCollection<ClubPollResponse>>>> ClubPolls(Guid clubId, CancellationToken cancellationToken)
+        => OkResponse(await _socialService.GetClubPollsAsync(clubId, cancellationToken), "Kulup anketleri getirildi");
+
+    [HttpPost("clubs/{clubId:guid}/polls")]
+    public async Task<ActionResult<ApiResponse<ClubPollResponse>>> CreateClubPoll(Guid clubId, [FromBody] CreateClubPollRequest request, CancellationToken cancellationToken)
+        => CreatedResponse(await _socialService.CreateClubPollAsync(clubId, request, cancellationToken), "Kulup anketi olusturuldu");
+
+    [HttpPut("clubs/{clubId:guid}/polls/{pollId:guid}/vote")]
+    public async Task<ActionResult<ApiResponse<ClubPollResponse>>> VoteClubPoll(Guid clubId, Guid pollId, [FromBody] VoteClubPollRequest request, CancellationToken cancellationToken)
+        => OkResponse(await _socialService.VoteClubPollAsync(clubId, pollId, request, cancellationToken), "Anket oyunuz kaydedildi");
+
+    [HttpGet("clubs/{clubId:guid}/album")]
+    [AllowAnonymous]
+    public async Task<ActionResult<ApiResponse<IReadOnlyCollection<ClubAlbumItemResponse>>>> ClubAlbum(Guid clubId, CancellationToken cancellationToken)
+        => OkResponse(await _socialService.GetClubAlbumAsync(clubId, cancellationToken), "Kulup albumu getirildi");
+
+    [HttpPost("clubs/{clubId:guid}/album")]
+    public async Task<ActionResult<ApiResponse<ClubAlbumItemResponse>>> AddClubAlbumItem(Guid clubId, [FromBody] CreateClubAlbumItemRequest request, CancellationToken cancellationToken)
+        => CreatedResponse(await _socialService.AddClubAlbumItemAsync(clubId, request, cancellationToken), "Kulup albumune gorsel eklendi");
 }

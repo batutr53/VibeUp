@@ -89,7 +89,7 @@ private fun TeamMemberBadge(name: String, role: String) {
         Spacer(modifier = Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(name, fontWeight = FontWeight.SemiBold)
-            Text(role, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+            Text(role, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (role.equals("Captain", ignoreCase = true) || role.equals("Owner", ignoreCase = true)) {
             Badge(containerColor = MaterialTheme.colorScheme.primaryContainer) {
@@ -204,8 +204,8 @@ fun TeamDetailScreen(
                         },
                         enabled = joinEnabled || (isPart && chatRoomId != null),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (joinEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
-                            contentColor = if (joinEnabled) Color.White else MaterialTheme.colorScheme.primary
+                            containerColor = if (joinEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = if (joinEnabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                         ),
                         modifier = Modifier.weight(1f).height(50.dp),
                         shape = RoundedCornerShape(12.dp)
@@ -264,7 +264,7 @@ fun TeamDetailScreen(
                 Text(
                     text = "${teamDetail.district}, ${teamDetail.city} • ${teamDetail.sportType}",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -292,7 +292,7 @@ fun TeamDetailScreen(
                     Text(
                         text = teamDetail.description,
                         style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
@@ -307,7 +307,7 @@ fun TeamDetailScreen(
                             Icon(Icons.Default.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                             Spacer(modifier = Modifier.width(10.dp))
                             Column {
-                                Text("Takım Kaptanı", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                                Text("Takım Kaptanı", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(teamDetail.captainName, fontWeight = FontWeight.SemiBold)
                             }
                         }
@@ -316,7 +316,7 @@ fun TeamDetailScreen(
                             Icon(Icons.Default.Groups, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                             Spacer(modifier = Modifier.width(10.dp))
                             Column {
-                                Text("Kadrodaki Oyuncu", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                                Text("Kadrodaki Oyuncu", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text("${teamDetail.playerCount} / ${teamDetail.maxPlayerCount}", fontWeight = FontWeight.SemiBold)
                             }
                         }
@@ -325,7 +325,7 @@ fun TeamDetailScreen(
                             Icon(Icons.Default.MilitaryTech, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                             Spacer(modifier = Modifier.width(10.dp))
                             Column {
-                                Text("Takım Seviyesi", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                                Text("Takım Seviyesi", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(teamDetail.level, fontWeight = FontWeight.SemiBold)
                             }
                         }

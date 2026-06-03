@@ -21,6 +21,7 @@ public sealed class EventQueryRequest : PagedRequest
 public sealed class CreateEventRequest
 {
     public Guid CategoryId { get; set; }
+    public Guid? ClubId { get; set; }
     public string Title { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
     public string City { get; set; } = string.Empty;
@@ -33,6 +34,7 @@ public sealed class CreateEventRequest
     public int MaxParticipants { get; set; }
     public decimal PricePerPerson { get; set; }
     public bool RequiresApproval { get; set; }
+    public int RepeatWeeks { get; set; }
     public string Level { get; set; } = string.Empty;
     public CreateEventSportDetailsRequest? SportDetails { get; set; }
     public CreateMotorRideDetailRequest? MotorRideDetails { get; set; }

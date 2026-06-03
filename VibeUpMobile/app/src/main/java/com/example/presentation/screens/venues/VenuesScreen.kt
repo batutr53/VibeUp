@@ -9,13 +9,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.domain.model.Venue
@@ -36,6 +34,8 @@ fun VenuesScreen(
     var searchQuery by remember { mutableStateOf("") }
     var selectedTypeFilter by remember { mutableStateOf("Hepsi") }
     var sortOrder by remember { mutableStateOf("Önerilen") }
+    var maxPrice by remember { mutableStateOf<Double?>(null) }
+    var onlyAvailable by remember { mutableStateOf(false) }
     var isRefreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
@@ -43,7 +43,7 @@ fun VenuesScreen(
     val sortFilters = listOf("Önerilen", "En Yakın", "En Uygun Fiyat", "En Yüksek Puan", "Müsait Olanlar")
 
     // Dynamic filtering and sorting calculations
-    val processedVenues = remember(venues, searchQuery, selectedTypeFilter, sortOrder) {
+    val processedVenues = remember(venues, searchQuery, selectedTypeFilter, sortOrder, maxPrice, onlyAvailable) {
         var filtered = venues.filter { venue ->
             val matchesQuery = venue.name.contains(searchQuery, ignoreCase = true) ||
                     venue.district.contains(searchQuery, ignoreCase = true) ||
@@ -55,7 +55,10 @@ fun VenuesScreen(
                 venue.type.lowercase().trim() == selectedTypeFilter.lowercase().trim()
             }
 
-            matchesQuery && matchesType
+            matchesQuery &&
+                    matchesType &&
+                    (maxPrice == null || venue.pricePerHour <= maxPrice!!) &&
+                    (!onlyAvailable || venue.hasAvailableSlotToday || venue.availableSlots.any { it.isAvailable })
         }
 
         // Apply sorting
@@ -95,24 +98,6 @@ fun VenuesScreen(
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
                 )
-            },
-            actions = {
-                IconButton(
-                    onClick = {
-                        scope.launch {
-                            isRefreshing = true
-                            viewModel.refreshAll()
-                            delay(800)
-                            isRefreshing = false
-                        }
-                    }
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = "Yenile",
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
             },
             colors = TopAppBarDefaults.topAppBarColors(
                 containerColor = MaterialTheme.colorScheme.background
@@ -154,7 +139,7 @@ fun VenuesScreen(
                     shape = RoundedCornerShape(8.dp),
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = MaterialTheme.colorScheme.primary,
-                        selectedLabelColor = Color.White
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                     )
                 )
             }
@@ -175,9 +160,22 @@ fun VenuesScreen(
                     shape = RoundedCornerShape(8.dp),
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = MaterialTheme.colorScheme.secondary,
-                        selectedLabelColor = Color.White
+                        selectedLabelColor = MaterialTheme.colorScheme.onSecondary
                     )
                 )
+            }
+        }
+
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            item {
+                FilterChip(selected = onlyAvailable, onClick = { onlyAvailable = !onlyAvailable }, label = { Text("Bugun musait") })
+            }
+            items(listOf(null to "Tum fiyatlar", 750.0 to "750 TL alti", 1500.0 to "1500 TL alti", 2500.0 to "2500 TL alti")) { (value, label) ->
+                FilterChip(selected = maxPrice == value, onClick = { maxPrice = value }, label = { Text(label) })
             }
         }
 
@@ -186,7 +184,7 @@ fun VenuesScreen(
             text = "${processedVenues.size} Tesis Listeleniyor",
             style = MaterialTheme.typography.labelMedium.copy(
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f)
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             ),
             modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 12.dp)
         )

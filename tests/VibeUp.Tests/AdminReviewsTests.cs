@@ -111,6 +111,41 @@ public sealed class AdminReviewsTests
         Assert.Contains("Hello from the post", item.PostTextPreview);
     }
 
+    [Fact]
+    public async Task ApproveVenueAsync_PromotesRegularOwnerToVenueOwner()
+    {
+        var adminId = Guid.NewGuid();
+        var currentUser = new MutableTestCurrentUserService(adminId, nameof(UserRole.Admin));
+        var dbContext = TestInfrastructure.CreateDbContext(currentUser);
+        var admin = TestInfrastructure.SeedUser(dbContext, nameof(UserRole.Admin));
+        admin.Id = adminId;
+        var owner = TestInfrastructure.SeedUser(dbContext);
+        var venue = new Venue
+        {
+            Id = Guid.NewGuid(),
+            OwnerUserId = owner.Id,
+            Name = "Pending Arena",
+            Type = VenueType.FootballField,
+            Description = "Pending venue ownership verification.",
+            City = "Istanbul",
+            District = "Kadikoy",
+            Address = "Test Address",
+            Latitude = 41,
+            Longitude = 29,
+            PricePerHour = 1000,
+            ApprovalStatus = VenueApprovalStatus.PendingReview,
+            OwnershipProofUrl = "/uploads/venue-proofs/proof.pdf",
+            OwnershipProofFileName = "proof.pdf"
+        };
+        dbContext.Venues.Add(venue);
+        await dbContext.SaveChangesAsync();
+
+        await CreateAdminService(dbContext, currentUser).ApproveVenueAsync(venue.Id);
+
+        Assert.Equal(UserRole.VenueOwner, (await dbContext.Users.FindAsync(owner.Id))!.Role);
+        Assert.Equal(VenueApprovalStatus.Approved, (await dbContext.Venues.FindAsync(venue.Id))!.ApprovalStatus);
+    }
+
     private static AdminService CreateAdminService(VibeUp.Persistence.VibeUpDbContext dbContext, MutableTestCurrentUserService currentUser)
     {
         return new AdminService(

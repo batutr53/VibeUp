@@ -342,7 +342,8 @@ public enum PaymentProvider
     Iyzico = 4,
     PayTR = 5,
     AppStore = 6,
-    GooglePlay = 7
+    GooglePlay = 7,
+    TrPos = 8
 }
 
 public enum LimitPeriod

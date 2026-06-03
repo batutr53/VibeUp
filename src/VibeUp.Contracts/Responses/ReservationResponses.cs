@@ -14,6 +14,9 @@ public class ReservationResponse
     public decimal RemainingAmount { get; set; }
     public string Status { get; set; } = string.Empty;
     public string PaymentStatus { get; set; } = string.Empty;
+    public string? EntryCode { get; set; }
+    public string? CheckInQrPayload { get; set; }
+    public DateTime? CheckedInAt { get; set; }
 }
 
 public sealed class ReservationDetailResponse : ReservationResponse
@@ -25,6 +28,8 @@ public sealed class ReservationDetailResponse : ReservationResponse
     public bool CanComplete { get; set; }
     public bool CanMarkNoShow { get; set; }
     public bool CanManualRefund { get; set; }
+    public bool CanCheckIn { get; set; }
+    public bool CanReview { get; set; }
     public IReadOnlyCollection<ReservationPaymentResponse> Payments { get; set; } = Array.Empty<ReservationPaymentResponse>();
     public IReadOnlyCollection<ReservationHistoryResponse> History { get; set; } = Array.Empty<ReservationHistoryResponse>();
 }

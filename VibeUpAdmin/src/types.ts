@@ -118,6 +118,8 @@ export type VenueItem = {
   isVerified: boolean;
   hasOwnershipProof: boolean;
   ownershipProofUrl?: string | null;
+  ownershipProofDocumentType?: string | null;
+  ownershipProofExpiresAt?: string | null;
   verificationNote?: string | null;
 };
 
@@ -452,7 +454,11 @@ export type MotorRideGeofenceEvent = {
   occurredAt: string;
 };
 
-export type AdminPage = "dashboard" | "users" | "venues" | "events" | "motorRides" | "footActivities" | "reservations" | "social" | "complaints" | "audit" | "clubs" | "reviews" | "premium" | "catalog";
+export type AdminPage = "dashboard" | "users" | "venues" | "events" | "motorRides" | "footActivities" | "reservations" | "payments" | "trust" | "social" | "complaints" | "audit" | "clubs" | "reviews" | "premium" | "catalog";
+
+export type AdminPaymentTransaction = { id:string; reservationId:string; venueName:string; userFullName:string; amount:number; status:string; provider:string; providerTransactionId?:string|null; providerOrderId?:string|null; providerResponseJson?:string|null; failureReason?:string|null; createdAt:string };
+export type AdminPaymentDetail = { transaction:AdminPaymentTransaction; reservationStatus:string; paymentStatus:string; totalAmount:number; refundedAmount:number; relatedTransactions:AdminPaymentTransaction[]; reservationHistory:{operationType:string;note:string;previousStatus?:string|null;newStatus?:string|null;createdAt:string}[] };
+export type TrustScoreAppeal = { id:string; userId:string; userFullName:string; reason:string; status:string; adminNote?:string|null; createdAt:string; reviewedAt?:string|null };
 
 export type AdminCategory = {
   id: string;

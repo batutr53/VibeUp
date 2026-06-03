@@ -24,7 +24,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -129,7 +128,7 @@ fun ReservationScreen(
                         Text(
                             text = "${venue.type} • ${venue.district}",
                             fontSize = 12.sp,
-                            color = Color.Gray
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
                             Icon(Icons.Default.CreditCard, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
@@ -178,7 +177,7 @@ fun ReservationScreen(
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Column {
                                 Text("Sahada Kalacak Ödeme:", style = MaterialTheme.typography.bodyMedium)
-                                Text("Tesis sahibine elden veya kartla iletilir.", fontSize = 11.sp, color = Color.Gray)
+                                Text("Tesis sahibine elden veya kartla iletilir.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Text("${remainingAmount.toInt()} ₺", fontWeight = FontWeight.Bold)
                         }
@@ -197,7 +196,7 @@ fun ReservationScreen(
                             Spacer(modifier = Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("Ödemeyi Arkadaşlarınla Bölüş", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                Text("Kişi başı düşen payı hemen hesapla.", fontSize = 11.sp, color = Color.Gray)
+                                Text("Kişi başı düşen payı hemen hesapla.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Switch(checked = divideBill, onCheckedChange = { divideBill = it })
                         }
@@ -251,7 +250,7 @@ fun ReservationScreen(
                         text = "Güvenli Halı Saha & Mekan Protokolü devrede. Kapora tutarı tesis sahibine yalnızca maç günü onayınız ile aktarılır.",
                         fontSize = 11.sp,
                         lineHeight = 15.sp,
-                        color = Color.Gray
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
@@ -345,7 +344,7 @@ fun SuccessOverlay(
             
             Text(
                 text = "Dijital biletiniz ve giriş şifreniz profilinize eklendi.",
-                style = MaterialTheme.typography.bodyMedium.copy(color = Color.Gray),
+                style = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 24.dp)
             )
@@ -366,7 +365,7 @@ fun SuccessOverlay(
                         Icon(Icons.Default.ReceiptLong, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
-                            Text("Rezervasyon ID", fontSize = 10.sp, color = Color.Gray)
+                            Text("Rezervasyon ID", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(reservationId.take(12).uppercase(), fontWeight = FontWeight.Bold)
                         }
                     }
@@ -374,7 +373,7 @@ fun SuccessOverlay(
                         Icon(Icons.Default.CreditCard, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
-                            Text("Tesis / İşletme", fontSize = 10.sp, color = Color.Gray)
+                            Text("Tesis / İşletme", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(venueName, fontWeight = FontWeight.Bold)
                         }
                     }
@@ -382,7 +381,7 @@ fun SuccessOverlay(
                         Icon(Icons.Default.CreditCard, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
-                            Text("Zaman Aralığı", fontSize = 10.sp, color = Color.Gray)
+                            Text("Zaman Aralığı", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text("$startTime - $endTime", fontWeight = FontWeight.Bold)
                         }
                     }

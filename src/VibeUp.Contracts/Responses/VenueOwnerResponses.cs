@@ -33,6 +33,8 @@ public sealed class VenueOwnerVenueResponse
     public string ApprovalStatus { get; set; } = string.Empty;
     public bool IsVerified { get; set; }
     public bool HasOwnershipProof { get; set; }
+    public string? OwnershipProofDocumentType { get; set; }
+    public DateTime? OwnershipProofExpiresAt { get; set; }
     public string? VerificationNote { get; set; }
 }
 
