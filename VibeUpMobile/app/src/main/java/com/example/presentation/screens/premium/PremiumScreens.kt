@@ -15,7 +15,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
@@ -30,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -40,6 +45,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -111,6 +117,7 @@ fun PremiumPlansScreen(
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     CurrentPlanCard(data)
+                    PremiumValueCenter(summary = data)
                     Text("Kullanım", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     data.usage.forEach { usage ->
                         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
@@ -240,6 +247,115 @@ private fun CurrentPlanCard(summary: PremiumSummary) {
             }
         }
     }
+}
+
+@Composable
+private fun PremiumValueCenter(summary: PremiumSummary) {
+    val values = listOf(
+        PremiumValueItem("Haritali etkinlik", "event.map_route", "Rota, mola ve canli takip akislari", Icons.Default.Map),
+        PremiumValueItem("QR check-in", "event.qr_checkin", "Katilimci girisini hizli dogrula", Icons.Default.QrCodeScanner),
+        PremiumValueItem("AI asistan", "ai.event_assistant", "Duyuru ve etkinlik metni uret", Icons.Default.Star),
+        PremiumValueItem("Toplu davet", "event.bulk_invite.monthly_limit", "Takim ve takipci kitlesini hizli cagir", Icons.Default.Groups),
+        PremiumValueItem("Icerik limiti", "post.monthly_limit", "Daha fazla gonderi ve hikaye alani", Icons.Default.CheckCircle)
+    )
+
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Premium Deger Merkezi", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
+            Text(
+                "Planin sahada hangi gucleri actigini tek bakista gor.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            PremiumRealizedValue(summary = summary)
+            values.chunked(2).forEach { rowItems ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    rowItems.forEach { item ->
+                        PremiumValueTile(
+                            item = item,
+                            unlocked = summary.entitlementEnabled(item.featureCode),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (rowItems.size == 1) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+private data class PremiumValueItem(
+    val title: String,
+    val featureCode: String,
+    val description: String,
+    val icon: ImageVector
+)
+
+@Composable
+private fun PremiumRealizedValue(summary: PremiumSummary) {
+    val unlockedCount = summary.entitlements.values.count { value ->
+        when (value) {
+            is Boolean -> value
+            is Number -> value.toInt() > 0
+            else -> false
+        }
+    }
+    val totalLimit = summary.usage.mapNotNull { it.limit }.sum()
+    val totalUsed = summary.usage.sumOf { it.used }
+    val remaining = summary.usage.mapNotNull { it.remaining }.sum()
+
+    Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Bu ayki Premium kazanimi", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PremiumValueMetric("Acik guc", unlockedCount.toString(), Modifier.weight(1f))
+                PremiumValueMetric("Kullanim", totalUsed.toString(), Modifier.weight(1f))
+                PremiumValueMetric("Kalan", if (totalLimit > 0) remaining.toString() else "Limitsiz", Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PremiumValueMetric(label: String, value: String, modifier: Modifier = Modifier) {
+    Surface(modifier = modifier, shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(value, fontWeight = FontWeight.ExtraBold)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun PremiumValueTile(
+    item: PremiumValueItem,
+    unlocked: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val tone = if (unlocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    Card(
+        modifier = modifier,
+        colors = CardDefaults.cardColors(
+            containerColor = if (unlocked) MaterialTheme.colorScheme.primary.copy(alpha = 0.1f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+        )
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(item.icon, contentDescription = null, tint = tone)
+            Text(item.title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+            Text(item.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (unlocked) "Acik" else "Premium ile acilir", style = MaterialTheme.typography.labelSmall, color = tone, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+private fun PremiumSummary.entitlementEnabled(featureCode: String): Boolean {
+    val direct = entitlements[featureCode]
+    if (direct is Boolean) return direct
+    if (direct is Number) return direct.toInt() > 0
+    val usageItem = usage.firstOrNull { it.featureCode == featureCode }
+    return usageItem?.let { (it.limit ?: 0) > it.used || it.limit == null } ?: false
 }
 
 @Composable

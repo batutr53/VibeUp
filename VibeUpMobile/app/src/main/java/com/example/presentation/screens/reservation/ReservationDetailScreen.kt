@@ -7,11 +7,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -22,7 +28,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -117,6 +125,7 @@ private fun ReservationDetailContent(
             DetailRow("Kapora", "${reservation.depositAmount} TL")
             DetailRow("Kalan", "${detail.remainingAmount} TL")
         }
+        MatchRoomCard(detail = detail)
         DetailCard("İptal Politikası") {
             Text(
                 if (detail.canCancel) {
@@ -226,6 +235,82 @@ private fun ReservationDetailContent(
                 }) { Text("Onayla") }
             }
         )
+    }
+}
+
+@Composable
+private fun MatchRoomCard(detail: ReservationDetail) {
+    val reservation = detail.reservation
+    val paymentProgress = if (reservation.totalAmount > 0) {
+        ((reservation.totalAmount - detail.remainingAmount) / reservation.totalAmount).toFloat().coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    val roomSteps = listOf(
+        "Rezervasyon" to true,
+        "Kapora" to (reservation.depositAmount > 0 || detail.payments.isNotEmpty()),
+        "Kadro" to false,
+        "Giris" to (reservation.checkedInAt != null),
+        "Degerlendirme" to detail.canReview
+    )
+
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f))) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Icon(Icons.Default.SportsSoccer, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Column(Modifier.padding(start = 10.dp).weight(1f)) {
+                    Text("Mac Odasi", fontWeight = FontWeight.ExtraBold)
+                    Text("${reservation.venueName} - ${reservation.startTime} / ${reservation.endTime}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                roomSteps.forEach { (label, done) ->
+                    Surface(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (done) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.65f)
+                    ) {
+                        Column(Modifier.padding(vertical = 8.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                            Icon(
+                                if (done) Icons.Default.CheckCircle else Icons.Default.Groups,
+                                contentDescription = null,
+                                tint = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.height(18.dp)
+                            )
+                            Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        }
+                    }
+                }
+            }
+            LinearProgressIndicator(
+                progress = { paymentProgress },
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+            )
+            Text(
+                "Odeme ilerlemesi: ${(paymentProgress * 100).toInt()}%. Kalan tutar saha operasyon merkezinde takip edilir.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Surface(Modifier.weight(1f), shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text("Kadro", fontWeight = FontWeight.Bold)
+                        Text("Oyuncu daveti ve rakip takibi burada toplanir.", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                Surface(Modifier.weight(1f), shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)) {
+                    Column(Modifier.padding(12.dp)) {
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Icon(Icons.Default.QrCodeScanner, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Text("Giris", Modifier.padding(start = 6.dp), fontWeight = FontWeight.Bold)
+                        }
+                        Text(reservation.entryCode ?: "Kod olusunca burada gorunur.", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
     }
 }
 

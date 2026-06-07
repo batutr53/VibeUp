@@ -119,6 +119,7 @@ fun AdminVenueReviewScreen(
                     }
                 }
             }
+            AdminReviewInboxSummary(venues = venues)
 
             if (venues.isEmpty()) {
                 Box(modifier = Modifier.fillMaxWidth().padding(30.dp), contentAlignment = Alignment.Center) {
@@ -157,6 +158,27 @@ fun AdminVenueReviewScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(venue.name)
+                    val quickReasons = listOf(
+                        "Kanit okunmuyor",
+                        "Adres ve konum uyusmuyor",
+                        "Belge yetkiyi kanitlamiyor",
+                        "Belge tarihi gecersiz"
+                    )
+                    quickReasons.chunked(2).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEach { reason ->
+                                OutlinedButton(
+                                    onClick = { setRejectReason(reason) },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(reason, style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                            if (row.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
                     OutlinedTextField(
                         value = rejectReason,
                         onValueChange = setRejectReason,
@@ -186,6 +208,65 @@ fun AdminVenueReviewScreen(
 }
 
 @Composable
+private fun AdminReviewInboxSummary(venues: List<Venue>) {
+    val readyCount = venues.count { it.hasOwnershipProof }
+    val missingProofCount = venues.count { !it.hasOwnershipProof }
+    val averageScore = venues.takeIf { it.isNotEmpty() }?.map { adminReviewScore(it) }?.average()?.toInt() ?: 0
+
+    Card(
+        shape = RoundedCornerShape(8.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Storefront, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(modifier = Modifier.padding(horizontal = 6.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Admin Onay Inbox'i", fontWeight = FontWeight.ExtraBold)
+                    Text("Basvurular kanit, adres ve skor sinyalleriyle siralanmaya hazir.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f))
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AdminInboxMetric("Toplam", venues.size, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+                AdminInboxMetric("Kanitli", readyCount, MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
+                AdminInboxMetric("Eksik", missingProofCount, MaterialTheme.colorScheme.error, Modifier.weight(1f))
+                AdminInboxMetric("Skor", averageScore, MaterialTheme.colorScheme.secondary, Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdminInboxMetric(label: String, value: Int, tone: Color, modifier: Modifier = Modifier) {
+    Surface(modifier = modifier, shape = RoundedCornerShape(8.dp), color = tone.copy(alpha = 0.1f)) {
+        Column(modifier = Modifier.padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(value.toString(), color = tone, fontWeight = FontWeight.ExtraBold)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = tone)
+        }
+    }
+}
+
+private fun adminReviewScore(venue: Venue): Int {
+    var score = 20
+    if (venue.hasOwnershipProof) score += 30
+    if (venue.address.isNotBlank()) score += 15
+    if (venue.description.length >= 30) score += 10
+    if (venue.pricePerHour > 0) score += 10
+    if (!venue.ownershipProofDocumentType.isNullOrBlank()) score += 10
+    if (!venue.ownershipProofExpiresAt.isNullOrBlank()) score += 5
+    return score.coerceIn(0, 100)
+}
+
+private fun adminRiskLabel(venue: Venue): String = when {
+    !venue.hasOwnershipProof -> "Yuksek risk: kanit eksik"
+    venue.address.isBlank() || venue.latitude == 0.0 || venue.longitude == 0.0 -> "Konum kontrolu gerekli"
+    venue.description.length < 30 -> "Aciklama zayif"
+    venue.pricePerHour <= 0 -> "Fiyat bilgisi eksik"
+    venue.ownershipProofDocumentType.isNullOrBlank() -> "Belge turu eksik"
+    else -> "Onaya yakin"
+}
+
+@Composable
 private fun AdminVenueReviewCard(
     venue: Venue,
     onOpenVenue: () -> Unit,
@@ -193,6 +274,13 @@ private fun AdminVenueReviewCard(
     onApprove: () -> Unit,
     onReject: () -> Unit
 ) {
+    val reviewScore = remember(venue) { adminReviewScore(venue) }
+    val scoreTone = when {
+        reviewScore >= 80 -> MaterialTheme.colorScheme.primary
+        reviewScore >= 60 -> MaterialTheme.colorScheme.tertiary
+        else -> MaterialTheme.colorScheme.error
+    }
+    val riskLabel = remember(venue) { adminRiskLabel(venue) }
     Card(
         shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -210,6 +298,19 @@ private fun AdminVenueReviewCard(
             }
             Text(venue.address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
             Text(venue.description, style = MaterialTheme.typography.bodySmall)
+            Surface(shape = RoundedCornerShape(8.dp), color = scoreTone.copy(alpha = 0.1f)) {
+                Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Inceleme skoru", fontWeight = FontWeight.Bold, color = scoreTone)
+                        Text("$reviewScore/100", fontWeight = FontWeight.ExtraBold, color = scoreTone)
+                    }
+                    Text(riskLabel, style = MaterialTheme.typography.bodySmall, color = scoreTone)
+                }
+            }
             HorizontalDivider()
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(

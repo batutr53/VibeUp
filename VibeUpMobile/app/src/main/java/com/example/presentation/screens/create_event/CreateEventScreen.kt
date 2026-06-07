@@ -278,6 +278,7 @@ fun CreateEventScreen(
                             categories.forEach { cat ->
                                 val isChosen = category == cat.name
                                 val color = getCategoryColor(cat.name)
+                                val onColor = getCategoryOnColor(cat.name)
                                 OutlinedCard(
                                     onClick = { category = cat.name },
                                     border = BorderStroke(
@@ -295,10 +296,10 @@ fun CreateEventScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Box(
-                                            modifier = Modifier.size(36.dp).background(color.copy(alpha = 0.15f), CircleShape),
+                                            modifier = Modifier.size(36.dp).background(color, CircleShape),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            CategoryIcon(category = cat.name, iconName = cat.iconName, tint = color, modifier = Modifier.size(20.dp))
+                                            CategoryIcon(category = cat.name, iconName = cat.iconName, tint = onColor, modifier = Modifier.size(20.dp))
                                         }
                                         Spacer(modifier = Modifier.width(16.dp))
                                         Text(

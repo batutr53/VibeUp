@@ -49,6 +49,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -85,6 +86,13 @@ import com.example.domain.model.VenueSlot
 import com.example.domain.model.Venue
 import com.example.presentation.components.ErrorState
 import com.example.presentation.viewmodel.AppViewModel
+import com.google.android.gms.maps.CameraUpdateFactory
+import com.google.android.gms.maps.model.LatLng
+import com.google.maps.android.compose.GoogleMap
+import com.google.maps.android.compose.MapUiSettings
+import com.google.maps.android.compose.Marker
+import com.google.maps.android.compose.MarkerState
+import com.google.maps.android.compose.rememberCameraPositionState
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.ZoneId
@@ -201,6 +209,88 @@ fun VenueOwnerDashboardScreen(
             }
         }
     }
+}
+
+private fun venueApprovalLabel(status: String, isActive: Boolean): String = when (status) {
+    "Taslak", "Draft" -> "Taslak"
+    "Onay Bekliyor", "PendingReview" -> "Onay bekliyor"
+    "Onaylandı", "Approved" -> "Yayında"
+    "Reddedildi", "Rejected" -> "Reddedildi"
+    "Askıya Alındı", "Suspended" -> "Askıda"
+    else -> status.ifBlank { if (isActive) "Aktif" else "Pasif" }
+}
+
+private fun venueApprovalHint(venue: VenueOwnerVenue): String = when (venueApprovalLabel(venue.approvalStatus, venue.isActive)) {
+    "Taslak" -> "Başvuruyu onaya göndermek için sahiplik kanıtı yükle."
+    "Onay bekliyor" -> "Kanıt admin incelemesinde. Onaylanınca saha rezervasyona açılacak."
+    "Yayında" -> "Saha yayında; slot ve rezervasyon operasyonlarını yönetebilirsin."
+    "Reddedildi" -> venue.verificationNote ?: "Başvuru reddedildi. Güncel kanıt yükleyerek tekrar incelemeye gönderebilirsin."
+    "Askıda" -> venue.verificationNote ?: "Saha geçici olarak askıda. Admin incelemesi gerekiyor."
+    else -> venue.verificationNote ?: if (venue.hasOwnershipProof) "Kanıt admin onayında." else "Yayına almak için sahiplik kanıtı gerekli."
+}
+
+private data class VenueQualityScore(
+    val score: Int,
+    val label: String,
+    val missing: List<String>,
+    val strengths: List<String>
+)
+
+private fun calculateVenueQualityScore(venue: VenueOwnerVenue): VenueQualityScore {
+    var score = 10
+    val missing = mutableListOf<String>()
+    val strengths = mutableListOf<String>()
+
+    if (venue.hasOwnershipProof) {
+        score += 20
+        strengths += "Kanit dosyasi hazir"
+    } else {
+        missing += "Sahiplik kaniti"
+    }
+
+    if (venue.isVerified) {
+        score += 20
+        strengths += "Admin onayli"
+    } else {
+        missing += "Admin onayi"
+    }
+
+    if (venue.totalSlots > 0) {
+        score += 15
+        strengths += "Slot takvimi var"
+    } else {
+        missing += "Satisa acik slot"
+    }
+
+    if (venue.pricePerHour > 0) {
+        score += 10
+        strengths += "Saatlik fiyat net"
+    } else {
+        missing += "Fiyat bilgisi"
+    }
+
+    if (venue.occupancyRate >= 35.0) {
+        score += 15
+        strengths += "Saglikli doluluk"
+    } else {
+        missing += "Doluluk artirma"
+    }
+
+    if (venue.upcomingReservationCount > 0) {
+        score += 10
+        strengths += "Yaklasan rezervasyon"
+    } else {
+        missing += "Ilk rezervasyon"
+    }
+
+    val finalScore = score.coerceIn(0, 100)
+    val label = when {
+        finalScore >= 85 -> "Guclu"
+        finalScore >= 65 -> "Yayina hazir"
+        finalScore >= 45 -> "Tamamlanmali"
+        else -> "Riskli"
+    }
+    return VenueQualityScore(finalScore, label, missing.take(3), strengths.take(3))
 }
 
 @Composable
@@ -396,6 +486,7 @@ private fun VenueOwnerDashboardContent(
             }
 
             InsightStrip(dashboard = dashboard)
+            OwnerOperationsCenterCard(dashboard = dashboard)
             TopVenueHighlight(dashboard = dashboard, onVenueClick = onVenueClick)
             RevenueTrendCard(dashboard = dashboard)
             ReservationStatusOverview(dashboard = dashboard)
@@ -452,6 +543,10 @@ private fun VenueOwnerDashboardContent(
                     onPriceChange = setVenuePrice,
                     onLatitudeChange = setVenueLatitude,
                     onLongitudeChange = setVenueLongitude,
+                    onCoordinatesChange = { lat, lng ->
+                        setVenueLatitude(String.format(java.util.Locale.US, "%.6f", lat))
+                        setVenueLongitude(String.format(java.util.Locale.US, "%.6f", lng))
+                    },
                     onProofDocumentTypeChange = setProofDocumentType,
                     onProofExpiresAtChange = setProofExpiresAt,
                     onPickProof = { proofPicker.launch("*/*") },
@@ -733,16 +828,31 @@ private fun CreateVenueVerificationCard(
     onPriceChange: (String) -> Unit,
     onLatitudeChange: (String) -> Unit,
     onLongitudeChange: (String) -> Unit,
+    onCoordinatesChange: (Double, Double) -> Unit,
     onProofDocumentTypeChange: (String) -> Unit,
     onProofExpiresAtChange: (String) -> Unit,
     onPickProof: () -> Unit,
     onSubmit: () -> Unit
 ) {
+    val hasBasics = name.isNotBlank() && description.trim().length >= 20 && price.toDoubleOrNull()?.let { it > 0 } == true
+    val hasAddress = city.isNotBlank() && district.isNotBlank() && address.trim().length >= 10
+    val hasCoordinates = latitude.replace(',', '.').toDoubleOrNull()?.let { it in -90.0..90.0 } == true &&
+        longitude.replace(',', '.').toDoubleOrNull()?.let { it in -180.0..180.0 } == true
+    val hasProof = !proofFileName.isNullOrBlank() && proofDocumentType.isNotBlank()
+    val readinessItems = listOf(
+        "Temel bilgiler" to hasBasics,
+        "Adres" to hasAddress,
+        "Harita konumu" to hasCoordinates,
+        "Sahiplik kanıtı" to hasProof
+    )
+    val completedCount = readinessItems.count { it.second }
+    val isReady = completedCount == readinessItems.size
+
     Card(
         shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
-        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Storefront, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(modifier = Modifier.width(10.dp))
@@ -755,33 +865,215 @@ private fun CreateVenueVerificationCard(
                     )
                 }
             }
-            OutlinedTextField(value = name, onValueChange = onNameChange, label = { Text("Mekan adı") }, modifier = Modifier.fillMaxWidth())
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(value = type, onValueChange = onTypeChange, label = { Text("Tür") }, modifier = Modifier.weight(1f))
-                OutlinedTextField(value = price, onValueChange = onPriceChange, label = { Text("Saatlik TL") }, modifier = Modifier.weight(1f))
+
+            VenueApplicationReadiness(
+                completedCount = completedCount,
+                totalCount = readinessItems.size,
+                items = readinessItems
+            )
+
+            VenueFormSection(
+                title = "1. Temel bilgiler",
+                description = "Kullanıcının listede göreceği ad, saha türü ve kısa açıklama."
+            ) {
+                OutlinedTextField(value = name, onValueChange = onNameChange, label = { Text("Mekan adı") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(value = type, onValueChange = onTypeChange, label = { Text("Tür") }, modifier = Modifier.weight(1f), singleLine = true)
+                    OutlinedTextField(value = price, onValueChange = onPriceChange, label = { Text("Saatlik TL") }, modifier = Modifier.weight(1f), singleLine = true)
+                }
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = onDescriptionChange,
+                    label = { Text("Açıklama") },
+                    supportingText = { Text("${description.length}/20 minimum") },
+                    minLines = 3,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
-            OutlinedTextField(value = description, onValueChange = onDescriptionChange, label = { Text("Açıklama") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(value = city, onValueChange = onCityChange, label = { Text("Şehir") }, modifier = Modifier.weight(1f))
-                OutlinedTextField(value = district, onValueChange = onDistrictChange, label = { Text("İlçe") }, modifier = Modifier.weight(1f))
+
+            VenueFormSection(
+                title = "2. Konum",
+                description = "Haritada pin seç; koordinatlar otomatik dolar. Adres kullanıcıya gösterilir."
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(value = city, onValueChange = onCityChange, label = { Text("Şehir") }, modifier = Modifier.weight(1f), singleLine = true)
+                    OutlinedTextField(value = district, onValueChange = onDistrictChange, label = { Text("İlçe") }, modifier = Modifier.weight(1f), singleLine = true)
+                }
+                OutlinedTextField(value = address, onValueChange = onAddressChange, label = { Text("Açık adres") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(value = latitude, onValueChange = onLatitudeChange, label = { Text("Enlem") }, modifier = Modifier.weight(1f), singleLine = true)
+                    OutlinedTextField(value = longitude, onValueChange = onLongitudeChange, label = { Text("Boylam") }, modifier = Modifier.weight(1f), singleLine = true)
+                }
+                VenueLocationPicker(
+                    latitude = latitude,
+                    longitude = longitude,
+                    onCoordinatesChange = onCoordinatesChange
+                )
             }
-            OutlinedTextField(value = address, onValueChange = onAddressChange, label = { Text("Adres") }, modifier = Modifier.fillMaxWidth())
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(value = latitude, onValueChange = onLatitudeChange, label = { Text("Enlem") }, modifier = Modifier.weight(1f))
-                OutlinedTextField(value = longitude, onValueChange = onLongitudeChange, label = { Text("Boylam") }, modifier = Modifier.weight(1f))
+
+            VenueFormSection(
+                title = "3. Sahiplik kanıtı",
+                description = "Başvuru admin onayına düşer; onaylanınca saha rezervasyona açılır."
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(value = proofDocumentType, onValueChange = onProofDocumentTypeChange, label = { Text("Belge türü") }, modifier = Modifier.weight(1f), singleLine = true)
+                    OutlinedTextField(value = proofExpiresAt, onValueChange = onProofExpiresAtChange, label = { Text("Bitiş YYYY-MM-DD") }, modifier = Modifier.weight(1f), singleLine = true)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(onClick = onPickProof, modifier = Modifier.weight(1f)) {
+                        Text(proofFileName ?: "Kanıt yükle", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Button(onClick = onSubmit, enabled = isReady, modifier = Modifier.weight(1f)) {
+                        Text("Onaya Gönder")
+                    }
+                }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(value = proofDocumentType, onValueChange = onProofDocumentTypeChange, label = { Text("Belge türü") }, modifier = Modifier.weight(1f))
-                OutlinedTextField(value = proofExpiresAt, onValueChange = onProofExpiresAtChange, label = { Text("Bitiş YYYY-MM-DD") }, modifier = Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun VenueApplicationReadiness(
+    completedCount: Int,
+    totalCount: Int,
+    items: List<Pair<String, Boolean>>
+) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                Text("Başvuru hazırlığı", fontWeight = FontWeight.Bold)
+                Text("$completedCount/$totalCount", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             }
+            LinearProgressIndicator(
+                progress = { completedCount.toFloat() / totalCount.toFloat() },
+                modifier = Modifier.fillMaxWidth()
+            )
+            FlowLikeRow {
+                items.forEach { (label, done) ->
+                    ReadinessChip(label = label, done = done)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VenueFormSection(
+    title: String,
+    description: String,
+    content: @Composable () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
+        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold)
+        Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        content()
+    }
+}
+
+@Composable
+private fun VenueLocationPicker(
+    latitude: String,
+    longitude: String,
+    onCoordinatesChange: (Double, Double) -> Unit
+) {
+    val selectedLat = latitude.replace(',', '.').toDoubleOrNull()
+    val selectedLng = longitude.replace(',', '.').toDoubleOrNull()
+    val selectedPosition = remember(selectedLat, selectedLng) {
+        if (selectedLat != null && selectedLat in -90.0..90.0 && selectedLng != null && selectedLng in -180.0..180.0) {
+            LatLng(selectedLat, selectedLng)
+        } else {
+            null
+        }
+    }
+    val fallbackPosition = remember { LatLng(41.0082, 28.9784) }
+    val cameraPositionState = rememberCameraPositionState()
+
+    LaunchedEffect(selectedPosition) {
+        cameraPositionState.animate(
+            CameraUpdateFactory.newLatLngZoom(selectedPosition ?: fallbackPosition, if (selectedPosition == null) 10f else 15f)
+        )
+    }
+
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(10.dp)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(220.dp)
+                    .clip(RoundedCornerShape(8.dp))
+            ) {
+                GoogleMap(
+                    modifier = Modifier.fillMaxSize(),
+                    cameraPositionState = cameraPositionState,
+                    uiSettings = MapUiSettings(
+                        compassEnabled = true,
+                        zoomControlsEnabled = false,
+                        myLocationButtonEnabled = false
+                    ),
+                    onMapClick = { point ->
+                        onCoordinatesChange(point.latitude, point.longitude)
+                    }
+                ) {
+                    selectedPosition?.let { point ->
+                        Marker(
+                            state = MarkerState(position = point),
+                            title = "Seçilen mekan konumu",
+                            snippet = "Haritaya dokunarak pini taşı"
+                        )
+                    }
+                }
+            }
+
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton(onClick = onPickProof, modifier = Modifier.weight(1f)) {
-                    Text(proofFileName ?: "Kanıt yükle")
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (selectedPosition == null) "Haritadan bir nokta seç" else "Konum seçildi",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = selectedPosition?.let {
+                            "${String.format(java.util.Locale.US, "%.6f", it.latitude)}, ${String.format(java.util.Locale.US, "%.6f", it.longitude)}"
+                        } ?: "Yakın saha araması ve harita görünümü için zorunlu.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
-                Button(onClick = onSubmit, modifier = Modifier.weight(1f)) {
-                    Text("Onaya Gönder")
+                OutlinedButton(onClick = { onCoordinatesChange(fallbackPosition.latitude, fallbackPosition.longitude) }) {
+                    Text("İstanbul")
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ReadinessChip(label: String, done: Boolean) {
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = if (done) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = if (done) Icons.Default.CheckCircle else Icons.Default.WarningAmber,
+                contentDescription = null,
+                tint = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(15.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -1081,6 +1373,104 @@ private fun InsightStrip(dashboard: VenueOwnerDashboard) {
 }
 
 @Composable
+private fun OwnerOperationsCenterCard(dashboard: VenueOwnerDashboard) {
+    val proofBacklog = dashboard.venues.count { !it.hasOwnershipProof || !it.isVerified }
+    val priorityLabel = when {
+        dashboard.pendingPaymentCount > 0 -> "Tahsilat takibi"
+        dashboard.todayReservationCount > 0 -> "Bugunun akisi"
+        proofBacklog > 0 -> "Onay hazirligi"
+        else -> "Dengeli operasyon"
+    }
+    val priorityHint = when {
+        dashboard.pendingPaymentCount > 0 -> "${dashboard.pendingPaymentCount} rezervasyonda odeme aksiyonu bekliyor."
+        dashboard.todayReservationCount > 0 -> "${dashboard.todayReservationCount} bugun baslayacak rezervasyon var."
+        proofBacklog > 0 -> "$proofBacklog mekan kanit veya onay tamamlamali."
+        else -> "Kritik bekleyen is yok; slot ve fiyatlari izlemeye devam et."
+    }
+    val alarms = buildList {
+        if (dashboard.pendingPaymentCount > 0) add("Kalan odeme tahsilatlarini kontrol et")
+        if (dashboard.todayReservationCount > 0) add("Bugunku giris ve saha hazirligini dogrula")
+        if (proofBacklog > 0) add("Eksik kanit veya onay bekleyen mekanlari tamamla")
+        if (dashboard.averageOccupancyRate < 30.0 && dashboard.activeSlotCount > 0) add("Dusuk doluluk icin fiyat veya kampanya dusun")
+        if (dashboard.upcomingReservationCount == 0 && dashboard.venueCount > 0) add("Yaklasan rezervasyon yok; yeni slot ac")
+    }.ifEmpty { listOf("Operasyon dengede; performans ve yorumlari izlemeye devam et") }
+
+    Card(
+        shape = RoundedCornerShape(8.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.12f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.EventAvailable, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Rezervasyon Operasyon Merkezi", fontWeight = FontWeight.ExtraBold)
+                    Text(
+                        priorityLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+            Text(
+                priorityHint,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.68f)
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OperationPulseChip("Bugun", dashboard.todayReservationCount, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+                OperationPulseChip("Yaklasan", dashboard.upcomingReservationCount, MaterialTheme.colorScheme.secondary, Modifier.weight(1f))
+                OperationPulseChip("Odeme", dashboard.pendingPaymentCount, MaterialTheme.colorScheme.error, Modifier.weight(1f))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OperationPulseChip("Onay", proofBacklog, MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
+                OperationPulseChip("Doluluk", dashboard.averageOccupancyRate.toInt(), MaterialTheme.colorScheme.primary, Modifier.weight(1f), suffix = "%")
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Alarm Merkezi", fontWeight = FontWeight.Bold)
+                alarms.take(3).forEach { alarm ->
+                    Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)) {
+                        Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.WarningAmber, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(18.dp))
+                            Text(alarm, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OperationPulseChip(
+    label: String,
+    value: Int,
+    tone: Color,
+    modifier: Modifier = Modifier,
+    suffix: String = ""
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(8.dp),
+        color = tone.copy(alpha = 0.1f)
+    ) {
+        Column(modifier = Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("$value$suffix", color = tone, fontWeight = FontWeight.ExtraBold)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = tone)
+        }
+    }
+}
+
+@Composable
 private fun TopVenueHighlight(
     dashboard: VenueOwnerDashboard,
     onVenueClick: (String) -> Unit
@@ -1242,6 +1632,14 @@ private fun VenuePerformanceCard(
     onUploadProof: () -> Unit
 ) {
     val occupancyPercent = venue.occupancyRate.toInt()
+    val quality = remember(venue) { calculateVenueQualityScore(venue) }
+    val approvalLabel = venueApprovalLabel(venue.approvalStatus, venue.isActive)
+    val approvalTone = when (approvalLabel) {
+        "Yayında" -> MaterialTheme.colorScheme.primary
+        "Onay bekliyor" -> MaterialTheme.colorScheme.tertiary
+        "Taslak" -> MaterialTheme.colorScheme.secondary
+        else -> MaterialTheme.colorScheme.error
+    }
 
     Card(
         shape = RoundedCornerShape(8.dp),
@@ -1272,25 +1670,25 @@ private fun VenuePerformanceCard(
                 }
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = when {
-                        venue.isVerified -> MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                        venue.approvalStatus == "Onay Bekliyor" -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.12f)
-                        else -> MaterialTheme.colorScheme.errorContainer
-                    }
+                    color = approvalTone.copy(alpha = 0.12f)
                 ) {
                     Text(
-                        text = venue.approvalStatus.ifBlank { if (venue.isActive) "Aktif" else "Pasif" },
+                        text = approvalLabel,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = if (venue.isVerified) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                        color = approvalTone
                     )
                 }
             }
+            Spacer(modifier = Modifier.height(10.dp))
+            VenueApprovalTimeline(approvalLabel = approvalLabel, hasProof = venue.hasOwnershipProof)
+            Spacer(modifier = Modifier.height(12.dp))
+            VenueQualityScoreCard(quality = quality)
             if (!venue.isVerified) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = venue.verificationNote ?: if (venue.hasOwnershipProof) "Kanıt admin onayında." else "Yayına almak için sahiplik kanıtı gerekli.",
+                    text = venueApprovalHint(venue),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.64f)
                 )
@@ -1345,6 +1743,44 @@ private fun VenuePerformanceCard(
                     modifier = Modifier.weight(1f)
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun VenueQualityScoreCard(quality: VenueQualityScore) {
+    val tone = when {
+        quality.score >= 85 -> MaterialTheme.colorScheme.primary
+        quality.score >= 65 -> MaterialTheme.colorScheme.tertiary
+        quality.score >= 45 -> MaterialTheme.colorScheme.secondary
+        else -> MaterialTheme.colorScheme.error
+    }
+
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = tone.copy(alpha = 0.1f),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Mekan Kalite Skoru", style = MaterialTheme.typography.labelMedium, color = tone, fontWeight = FontWeight.Bold)
+                    Text(quality.label, fontWeight = FontWeight.ExtraBold)
+                }
+                Text("${quality.score}/100", style = MaterialTheme.typography.titleMedium, color = tone, fontWeight = FontWeight.ExtraBold)
+            }
+            LinearProgressIndicator(
+                progress = { quality.score / 100f },
+                modifier = Modifier.fillMaxWidth(),
+                color = tone,
+                trackColor = tone.copy(alpha = 0.18f)
+            )
+            val helper = when {
+                quality.missing.isNotEmpty() -> "Tamamla: ${quality.missing.joinToString(", ")}"
+                quality.strengths.isNotEmpty() -> "Guclu alanlar: ${quality.strengths.joinToString(", ")}"
+                else -> "Kalite sinyalleri takip ediliyor."
+            }
+            Text(helper, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.68f))
         }
     }
 }
@@ -1415,6 +1851,32 @@ private fun RecentReservationCard(reservation: VenueOwnerReservation) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 ReservationBadge(label = reservation.status, tone = MaterialTheme.colorScheme.primary)
                 ReservationBadge(label = reservation.paymentStatus, tone = MaterialTheme.colorScheme.secondary)
+            }
+        }
+    }
+}
+
+@Composable
+private fun VenueApprovalTimeline(approvalLabel: String, hasProof: Boolean) {
+    val steps = listOf(
+        "Bilgiler" to true,
+        "Kanıt" to hasProof,
+        "İnceleme" to (approvalLabel == "Onay bekliyor" || approvalLabel == "Yayında"),
+        "Yayın" to (approvalLabel == "Yayında")
+    )
+    FlowLikeRow {
+        steps.forEach { (label, done) ->
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = if (done) MaterialTheme.colorScheme.primary.copy(alpha = 0.1f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+            ) {
+                Text(
+                    text = label,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
         }
     }

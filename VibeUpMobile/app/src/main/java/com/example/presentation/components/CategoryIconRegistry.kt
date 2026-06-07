@@ -4,6 +4,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.ui.graphics.vector.ImageVector
+import java.text.Normalizer
 import java.util.Locale
 
 private val categoryIconByKey: Map<String, ImageVector> = mapOf(
@@ -174,15 +175,30 @@ private val categoryNameToIconKey: Map<String, String> = mapOf(
     "ücretsiz" to "money_off"
 )
 
-private fun normalizeCategoryKey(value: String): String =
-    value.trim().lowercase(Locale("tr", "TR"))
+private fun normalizeCategoryKey(value: String): String {
+    val lower = value.trim().lowercase(Locale.forLanguageTag("tr-TR"))
+    val ascii = Normalizer.normalize(lower, Normalizer.Form.NFD)
+        .replace("\\p{Mn}+".toRegex(), "")
         .replace('ı', 'i')
         .replace('ğ', 'g')
         .replace('ü', 'u')
         .replace('ş', 's')
         .replace('ö', 'o')
         .replace('ç', 'c')
+    return ascii
         .replace('-', ' ')
+        .replace('_', ' ')
+        .replace("\\s+".toRegex(), " ")
+}
+
+private fun normalizeIconKey(value: String): String {
+    val snake = value.trim()
+        .replace(Regex("([a-z0-9])([A-Z])"), "$1_$2")
+        .replace('-', '_')
+        .replace(' ', '_')
+        .lowercase(Locale.ROOT)
+    return normalizeCategoryKey(snake).replace(' ', '_')
+}
 
 private fun iconForNormalizedName(normalizedName: String): ImageVector? {
     categoryNameToIconKey[normalizedName]?.let { key ->
@@ -208,7 +224,7 @@ private fun iconForNormalizedName(normalizedName: String): ImageVector? {
 }
 
 fun resolveCategoryIcon(iconName: String?, categoryName: String? = null): ImageVector {
-    val normalizedIcon = iconName?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
+    val normalizedIcon = iconName?.let(::normalizeIconKey)?.takeIf { it.isNotBlank() }
     if (normalizedIcon != null) {
         categoryIconByKey[normalizedIcon]?.let { return it }
         iconForNormalizedName(normalizeCategoryKey(normalizedIcon))?.let { return it }

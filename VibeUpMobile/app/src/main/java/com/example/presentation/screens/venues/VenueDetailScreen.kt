@@ -46,7 +46,8 @@ fun VenueDetailScreen(
     venueId: String,
     onBackClick: () -> Unit,
     onReserveClick: (venueId: String, slotId: String, startTime: String, endTime: String, price: Double) -> Unit,
-    onReportVenue: (String) -> Unit = {}
+    onReportVenue: (String) -> Unit = {},
+    onOpenTeams: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var venue by remember(venueId) { mutableStateOf<Venue?>(null) }
@@ -190,6 +191,7 @@ fun VenueDetailScreen(
                 if (venueDetail.isVerified) {
                     Text("Dogrulanmis Isletme", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 }
+                VenueTrustBadges(venue = venueDetail)
                 Spacer(modifier = Modifier.height(16.dp))
 
                 // 3. Description detail
@@ -204,6 +206,18 @@ fun VenueDetailScreen(
                     style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+
+                Spacer(modifier = Modifier.height(18.dp))
+                TeamMatchBridgeCard(
+                    venue = venueDetail,
+                    onOpenTeams = onOpenTeams,
+                    onFindOpponent = {
+                        Toast.makeText(context, "Rakip bulma akisi icin takimlar ekranina yonlendiriliyorsun.", Toast.LENGTH_SHORT).show()
+                        onOpenTeams()
+                    }
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                SmartVenueValueCard(venue = venueDetail)
 
                 if (venueDetail.galleryImageUrls.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(18.dp))
@@ -389,6 +403,132 @@ fun VenueDetailScreen(
                     }
                 }
                 Spacer(modifier = Modifier.height(40.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun VenueTrustBadges(venue: Venue) {
+    val badges = buildList {
+        if (venue.isVerified) add("Dogrulanmis")
+        if (venue.rating >= 4.5) add("Yuksek puan")
+        if (venue.hasAvailableSlotToday) add("Bugun musait")
+        if (venue.pricePerHour <= 1200.0) add("Iyi fiyat")
+        if (venue.availableSlots.count { it.isAvailable } >= 3) add("Bol slot")
+    }.ifEmpty { listOf("Yeni mekan") }
+
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        badges.take(3).forEach { badge ->
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
+            ) {
+                Text(
+                    badge,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SmartVenueValueCard(venue: Venue) {
+    val availableCount = venue.availableSlots.count { it.isAvailable }
+    val suggestedPrice = when {
+        availableCount <= 1 -> venue.pricePerHour * 1.08
+        availableCount >= 5 -> venue.pricePerHour * 0.92
+        else -> venue.pricePerHour
+    }
+    val priceHint = when {
+        suggestedPrice > venue.pricePerHour -> "Talep yuksek gorunuyor; son slotlarda fiyat guclu kalabilir."
+        suggestedPrice < venue.pricePerHour -> "Bos slot fazla; erken rezervasyon icin firsatli saat yakalanabilir."
+        else -> "Fiyat ve musaitlik dengeli gorunuyor."
+    }
+
+    Card(
+        shape = RoundedCornerShape(8.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Insights, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Akilli Saha Degeri", fontWeight = FontWeight.ExtraBold)
+                    Text(priceHint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ValueMiniTile("Musait", availableCount.toString(), Modifier.weight(1f))
+                ValueMiniTile("Oneri", "${suggestedPrice.toInt()} TL", Modifier.weight(1f))
+                ValueMiniTile("Sadakat", if (venue.isFavoriteByCurrentUser) "Takipte" else "Rozet kazan", Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ValueMiniTile(label: String, value: String, modifier: Modifier = Modifier) {
+    Surface(modifier = modifier, shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(value, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun TeamMatchBridgeCard(
+    venue: Venue,
+    onOpenTeams: () -> Unit,
+    onFindOpponent: () -> Unit
+) {
+    Card(
+        shape = RoundedCornerShape(8.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.Groups, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Takim / Eslesme Baglantisi", fontWeight = FontWeight.ExtraBold)
+                    Text(
+                        "${venue.name} icin takim kur, kadronu cagir veya rakip bul.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(onClick = onOpenTeams, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Default.Groups, contentDescription = null)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Takimlar")
+                }
+                Button(onClick = onFindOpponent, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Default.SportsSoccer, contentDescription = null)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Rakip Bul")
+                }
             }
         }
     }

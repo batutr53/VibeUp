@@ -120,6 +120,7 @@ fun MainAppContainer(viewModel: AppViewModel) {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route ?: Screen.Splash.route
+    val currentRouteKey = currentRoute.substringBefore("?")
     val currentUser by viewModel.currentUser.collectAsState()
     val pendingNotificationTarget by NotificationNavigationManager.pendingTarget.collectAsState()
     val context = LocalContext.current
@@ -192,14 +193,14 @@ fun MainAppContainer(viewModel: AppViewModel) {
     )
 
     // Only show bottom navigation on core layout screens
-    val showBottomBar = remember(currentRoute) {
-                currentRoute == Screen.Home.route ||
-                currentRoute.startsWith(Screen.Discover.route) ||
-                currentRoute == Screen.SocialFeed.route ||
-                currentRoute == Screen.Teams.route ||
-                currentRoute == Screen.Venues.route ||
-                currentRoute == Screen.Profile.route ||
-                currentRoute == Screen.Chats.route
+    val showBottomBar = remember(currentRouteKey) {
+                currentRouteKey == Screen.Home.route ||
+                currentRouteKey == Screen.Discover.route ||
+                currentRouteKey == Screen.SocialFeed.route ||
+                currentRouteKey == Screen.Teams.route ||
+                currentRouteKey == Screen.Venues.route ||
+                currentRouteKey == Screen.Profile.route ||
+                currentRouteKey == Screen.Chats.route
     }
 
     val compactNav = isCompactWidth()
@@ -208,34 +209,31 @@ fun MainAppContainer(viewModel: AppViewModel) {
         modifier = Modifier.fillMaxSize(),
         floatingActionButton = {
             if (showBottomBar && currentRoute != Screen.CreateEvent.route) {
-                val fabLabel = if (currentRoute == Screen.SocialFeed.route) "Paylaş" else "Oluştur"
-                val fabAction = {
-                    navController.navigate(
-                        if (currentRoute == Screen.SocialFeed.route) Screen.CreatePost.route else Screen.CreateEvent.route
-                    )
-                }
-                if (compactNav) {
-                    FloatingActionButton(
-                        onClick = fabAction,
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                        shape = MaterialTheme.shapes.large
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = fabLabel)
+                val fabActionConfig = contextualFabAction(currentRoute)
+                if (fabActionConfig != null) {
+                    val fabLabel = fabActionConfig.label
+                    val fabAction = {
+                        if (fabActionConfig.route == Screen.Teams.route) {
+                            navController.navigate("${Screen.Teams.route}?create=true") {
+                                launchSingleTop = true
+                            }
+                        } else {
+                            navController.navigate(fabActionConfig.route)
+                        }
                     }
-                } else {
                     ExtendedFloatingActionButton(
                         onClick = fabAction,
                         icon = {
                             Icon(
-                                Icons.Default.Add,
+                                fabActionConfig.icon,
                                 contentDescription = fabLabel
                             )
                         },
-                        text = { Text(fabLabel, style = MaterialTheme.typography.labelLarge) },
+                        text = { Text(fabLabel, style = MaterialTheme.typography.labelLarge, maxLines = 1) },
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
-                        shape = MaterialTheme.shapes.large
+                        shape = MaterialTheme.shapes.large,
+                        expanded = !compactNav || fabActionConfig.alwaysShowLabel
                     )
                 }
             }
@@ -571,9 +569,16 @@ fun AppNavigationHost(
         }
 
         // 7. Teams Screen
-        composable(Screen.Teams.route) {
+        composable(
+            route = Screen.Teams.route + "?create={create}",
+            arguments = listOf(navArgument("create") {
+                type = NavType.BoolType
+                defaultValue = false
+            })
+        ) { backStackEntry ->
             TeamsScreen(
                 viewModel = viewModel,
+                openCreateOnLaunch = backStackEntry.arguments?.getBoolean("create") == true,
                 onTeamClick = { teamId ->
                     navController.navigate(Screen.TeamDetail.createRoute(teamId))
                 }
@@ -632,6 +637,9 @@ fun AppNavigationHost(
                 },
                 onReportVenue = { venueId ->
                     navController.navigate(Screen.Report.createRoute("Venue", venueId))
+                },
+                onOpenTeams = {
+                    navController.navigate(Screen.Teams.route)
                 }
             )
         }
@@ -1047,3 +1055,23 @@ data class BottomNavItem(
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector
 )
+
+data class ContextualFabAction(
+    val label: String,
+    val route: String,
+    val icon: ImageVector,
+    val alwaysShowLabel: Boolean = true
+)
+
+fun contextualFabAction(route: String): ContextualFabAction? {
+    val routeKey = route.substringBefore("?")
+    return when (routeKey) {
+        Screen.Home.route -> ContextualFabAction("Etkinlik oluştur", Screen.CreateEvent.route, Icons.Default.Event)
+        Screen.Discover.route -> ContextualFabAction("Etkinlik oluştur", Screen.CreateEvent.route, Icons.Default.Event)
+        Screen.SocialFeed.route -> ContextualFabAction("Gönderi paylaş", Screen.CreatePost.route, Icons.Default.Edit)
+        Screen.Teams.route -> ContextualFabAction("Takım oluştur", Screen.Teams.route, Icons.Default.Groups)
+        Screen.Venues.route -> ContextualFabAction("Saha oluştur", Screen.VenueOwnerDashboard.route, Icons.Default.Storefront)
+        Screen.Profile.route -> ContextualFabAction("Profili düzenle", Screen.ProfileEdit.route, Icons.Default.Edit)
+        else -> null
+    }
+}

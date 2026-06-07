@@ -39,6 +39,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun TeamsScreen(
     viewModel: AppViewModel,
+    openCreateOnLaunch: Boolean = false,
     onTeamClick: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -56,6 +57,12 @@ fun TeamsScreen(
     var districtInput by remember { mutableStateOf("Beşiktaş") }
     var levelInput by remember { mutableStateOf("Orta") }
     var descInput by remember { mutableStateOf("") }
+
+    LaunchedEffect(openCreateOnLaunch) {
+        if (openCreateOnLaunch) {
+            showCreateTeamDialog = true
+        }
+    }
 
     // Roster checks
     val myJoinedTeams = remember(teams, currentUser) {
@@ -115,6 +122,14 @@ fun TeamsScreen(
                     FormTeamPromotionCard {
                         showCreateTeamDialog = true
                     }
+                }
+
+                item {
+                    SmartMatchmakingCard(
+                        myTeams = myJoinedTeams,
+                        candidateTeams = nearbyTeams,
+                        onTeamClick = onTeamClick
+                    )
                 }
 
                 // Section 2: User's Teams ("Takımlarım")
@@ -281,6 +296,88 @@ fun TeamsScreen(
         }
         }
     }
+}
+
+@Composable
+private fun SmartMatchmakingCard(
+    myTeams: List<Team>,
+    candidateTeams: List<Team>,
+    onTeamClick: (String) -> Unit
+) {
+    val primaryTeam = myTeams.firstOrNull()
+    val matches = remember(primaryTeam, candidateTeams) {
+        candidateTeams
+            .map { team -> team to calculateMatchScore(primaryTeam, team) }
+            .sortedByDescending { it.second }
+            .take(3)
+    }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)),
+        shape = RoundedCornerShape(8.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.SportsSoccer, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Akilli Rakip Eslesmesi", fontWeight = FontWeight.ExtraBold)
+                    Text(
+                        primaryTeam?.let { "${it.name} icin en yakin rakipler" } ?: "Once takim kur veya oyuncu arayan ekiplere katil",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            if (matches.isEmpty()) {
+                Text("Uygun aday henuz yok. Takim olusturunca sehir, spor ve seviyeye gore eslesme onerileri burada gorunur.", style = MaterialTheme.typography.bodySmall)
+            } else {
+                matches.forEach { (team, score) ->
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
+                        modifier = Modifier.fillMaxWidth().clickable { onTeamClick(team.id) }
+                    ) {
+                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(team.name, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${team.sportType} - ${team.district} - ${team.level}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Text("%$score", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.ExtraBold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun calculateMatchScore(myTeam: Team?, candidate: Team): Int {
+    if (myTeam == null) {
+        var joinScore = 35
+        if (candidate.isRecruiting) joinScore += 30
+        if (candidate.playerCount < candidate.maxPlayerCount) joinScore += 20
+        if (candidate.openPositions.isNotEmpty()) joinScore += 15
+        return joinScore.coerceIn(0, 100)
+    }
+
+    var score = 30
+    if (myTeam.sportType.equals(candidate.sportType, ignoreCase = true)) score += 25
+    if (myTeam.city.equals(candidate.city, ignoreCase = true)) score += 15
+    if (myTeam.district.equals(candidate.district, ignoreCase = true)) score += 15
+    if (myTeam.level.equals(candidate.level, ignoreCase = true)) score += 10
+    if (candidate.isRecruiting || candidate.playerCount < candidate.maxPlayerCount) score += 10
+    return score.coerceIn(0, 100)
 }
 
 @Composable
