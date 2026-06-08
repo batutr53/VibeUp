@@ -6,6 +6,7 @@ on:
       - main
       - master
       - develop
+      - test2
       - "codex/**"
     paths:
       - ".github/workflows/mobile-ios-ci.yml"
