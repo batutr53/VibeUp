@@ -44,6 +44,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.aistudio.vibeup.shared.ReservationOperationsPolicy
+import com.aistudio.vibeup.shared.SharedReservationActionDecision
+import com.example.domain.mapper.toSharedModel
 import com.example.domain.model.ReservationDetail
 import com.example.presentation.components.LoadingState
 import com.example.presentation.viewmodel.AppViewModel
@@ -109,6 +112,7 @@ private fun ReservationDetailContent(
     var reviewRating by remember { mutableStateOf(5) }
     val parsedRefundAmount = refundAmount.toDoubleOrNull()
     val refundError = refundAmount.isNotBlank() && (parsedRefundAmount == null || parsedRefundAmount <= 0.0)
+    val operationActions = remember(detail) { ReservationOperationsPolicy.actions(detail.toSharedModel()) }
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -169,6 +173,18 @@ private fun ReservationDetailContent(
             OutlinedButton(onClick = { pendingAction = "customerCancel" }, modifier = Modifier.fillMaxWidth()) { Text("Rezervasyonu iptal et") }
         }
         if (detail.isVenueOwner) {
+            OwnerOperationCenter(
+                actions = operationActions,
+                entryCode = entryCode,
+                onEntryCodeChange = { entryCode = it.uppercase().take(12) },
+                refundAmount = refundAmount,
+                onRefundAmountChange = { refundAmount = it },
+                refundError = refundError,
+                canSubmitRefund = parsedRefundAmount != null && parsedRefundAmount > 0.0,
+                onCheckIn = { onCheckIn(entryCode) },
+                onAction = { pendingAction = it.toOwnerActionKey() }
+            )
+            if (operationActions.isEmpty()) {
             if (detail.canCheckIn) {
                 OutlinedTextField(
                     value = entryCode,
@@ -198,6 +214,7 @@ private fun ReservationDetailContent(
                     enabled = parsedRefundAmount != null && parsedRefundAmount > 0.0,
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Manuel iade kaydet") }
+            }
             }
         }
         if (detail.canReview) {
@@ -236,6 +253,87 @@ private fun ReservationDetailContent(
             }
         )
     }
+}
+
+@Composable
+private fun OwnerOperationCenter(
+    actions: List<SharedReservationActionDecision>,
+    entryCode: String,
+    onEntryCodeChange: (String) -> Unit,
+    refundAmount: String,
+    onRefundAmountChange: (String) -> Unit,
+    refundError: Boolean,
+    canSubmitRefund: Boolean,
+    onCheckIn: () -> Unit,
+    onAction: (String) -> Unit
+) {
+    val ownerActions = actions.filter { it.action != "review" }
+    val checkInAction = ownerActions.firstOrNull { it.action == "check_in" && it.isAllowed }
+    val refundAction = ownerActions.firstOrNull { it.action == "refund" && it.isAllowed }
+    val buttonActions = ownerActions.filter {
+        it.isAllowed && it.action != "check_in" && it.action != "refund"
+    }
+
+    DetailCard("Operasyon Merkezi") {
+        Text(
+            "Rezervasyon icin uygulanabilir islemler burada toplanir.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (checkInAction != null) {
+            OutlinedTextField(
+                value = entryCode,
+                onValueChange = onEntryCodeChange,
+                label = { Text("Musteri giris kodu") },
+                modifier = Modifier.fillMaxWidth()
+            )
+            Button(onClick = onCheckIn, enabled = entryCode.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                Text(checkInAction.label)
+            }
+        }
+        buttonActions.forEach { action ->
+            val buttonAction = { onAction(action.action) }
+            if (action.isPrimary) {
+                Button(onClick = buttonAction, modifier = Modifier.fillMaxWidth()) {
+                    Text(action.label)
+                }
+            } else {
+                OutlinedButton(onClick = buttonAction, modifier = Modifier.fillMaxWidth()) {
+                    Text(action.label)
+                }
+            }
+        }
+        if (refundAction != null) {
+            OutlinedTextField(
+                value = refundAmount,
+                onValueChange = onRefundAmountChange,
+                label = { Text("Iade tutari") },
+                isError = refundError,
+                supportingText = { if (refundError) Text("Sifirdan buyuk gecerli bir tutar girin.") },
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedButton(
+                onClick = { onAction(refundAction.action) },
+                enabled = canSubmitRefund,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(refundAction.label)
+            }
+        }
+        if (ownerActions.none { it.isAllowed }) {
+            Text(
+                "Bu rezervasyon icin su an uygulanabilir mekan islemi yok.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+private fun String.toOwnerActionKey(): String = when (this) {
+    "collect_remaining" -> "collect"
+    "no_show" -> "noshow"
+    else -> this
 }
 
 @Composable

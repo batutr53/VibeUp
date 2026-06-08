@@ -1,0 +1,76 @@
+name: Mobile iOS CI
+
+on:
+  push:
+    branches:
+      - main
+      - master
+      - develop
+      - "codex/**"
+    paths:
+      - ".github/workflows/mobile-ios-ci.yml"
+      - "VibeUpMobile/**"
+  pull_request:
+    paths:
+      - ".github/workflows/mobile-ios-ci.yml"
+      - "VibeUpMobile/**"
+  workflow_dispatch:
+
+concurrency:
+  group: mobile-ios-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios-simulator-build:
+    name: iOS simulator build
+    runs-on: macos-15
+    timeout-minutes: 45
+
+    defaults:
+      run:
+        shell: bash
+        working-directory: VibeUpMobile
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s /Applications/Xcode.app
+          xcodebuild -version
+          xcrun simctl list runtimes
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make Gradle executable
+        run: chmod +x ./gradlew
+
+      - name: Shared Android host tests
+        run: ./gradlew :shared:testAndroidHostTest --console=plain
+
+      - name: Build iOS simulator app
+        run: |
+          xcodebuild \
+            -project iosApp/VibeUpIOS.xcodeproj \
+            -target VibeUpIOS \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination "generic/platform=iOS Simulator" \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Upload iOS build logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-ci-derived-data
+          path: ~/Library/Developer/Xcode/DerivedData
+          retention-days: 3

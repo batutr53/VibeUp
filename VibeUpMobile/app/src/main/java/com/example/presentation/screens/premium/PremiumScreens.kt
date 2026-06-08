@@ -51,6 +51,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.aistudio.vibeup.shared.PremiumAccessPolicy
+import com.aistudio.vibeup.shared.SharedFeatureAccessDecision
+import com.example.domain.mapper.toSharedModel
 import com.example.domain.model.PaywallInfo
 import com.example.domain.model.PremiumPlan
 import com.example.domain.model.PremiumSummary
@@ -271,9 +274,10 @@ private fun PremiumValueCenter(summary: PremiumSummary) {
             values.chunked(2).forEach { rowItems ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     rowItems.forEach { item ->
+                        val decision = summary.featureAccess(item.featureCode)
                         PremiumValueTile(
                             item = item,
-                            unlocked = summary.entitlementEnabled(item.featureCode),
+                            decision = decision,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -295,13 +299,7 @@ private data class PremiumValueItem(
 
 @Composable
 private fun PremiumRealizedValue(summary: PremiumSummary) {
-    val unlockedCount = summary.entitlements.values.count { value ->
-        when (value) {
-            is Boolean -> value
-            is Number -> value.toInt() > 0
-            else -> false
-        }
-    }
+    val unlockedCount = PremiumAccessPolicy.unlockedFeatureCount(summary.toSharedModel())
     val totalLimit = summary.usage.mapNotNull { it.limit }.sum()
     val totalUsed = summary.usage.sumOf { it.used }
     val remaining = summary.usage.mapNotNull { it.remaining }.sum()
@@ -331,9 +329,10 @@ private fun PremiumValueMetric(label: String, value: String, modifier: Modifier 
 @Composable
 private fun PremiumValueTile(
     item: PremiumValueItem,
-    unlocked: Boolean,
+    decision: SharedFeatureAccessDecision,
     modifier: Modifier = Modifier
 ) {
+    val unlocked = decision.isUnlocked
     val tone = if (unlocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
     Card(
         modifier = modifier,
@@ -345,18 +344,13 @@ private fun PremiumValueTile(
             Icon(item.icon, contentDescription = null, tint = tone)
             Text(item.title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
             Text(item.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(if (unlocked) "Acik" else "Premium ile acilir", style = MaterialTheme.typography.labelSmall, color = tone, fontWeight = FontWeight.Bold)
+            Text(decision.reason, style = MaterialTheme.typography.labelSmall, color = tone, fontWeight = FontWeight.Bold)
         }
     }
 }
 
-private fun PremiumSummary.entitlementEnabled(featureCode: String): Boolean {
-    val direct = entitlements[featureCode]
-    if (direct is Boolean) return direct
-    if (direct is Number) return direct.toInt() > 0
-    val usageItem = usage.firstOrNull { it.featureCode == featureCode }
-    return usageItem?.let { (it.limit ?: 0) > it.used || it.limit == null } ?: false
-}
+private fun PremiumSummary.featureAccess(featureCode: String): SharedFeatureAccessDecision =
+    PremiumAccessPolicy.decide(toSharedModel(), featureCode)
 
 @Composable
 private fun PlanCard(plan: PremiumPlan, onUpgrade: () -> Unit) {

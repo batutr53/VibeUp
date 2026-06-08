@@ -29,6 +29,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.aistudio.vibeup.shared.MatchmakingScorer
+import com.aistudio.vibeup.shared.SharedTeam
 import com.example.domain.model.Team
 import com.example.presentation.components.*
 import com.example.presentation.viewmodel.AppViewModel
@@ -363,22 +365,21 @@ private fun SmartMatchmakingCard(
 }
 
 private fun calculateMatchScore(myTeam: Team?, candidate: Team): Int {
-    if (myTeam == null) {
-        var joinScore = 35
-        if (candidate.isRecruiting) joinScore += 30
-        if (candidate.playerCount < candidate.maxPlayerCount) joinScore += 20
-        if (candidate.openPositions.isNotEmpty()) joinScore += 15
-        return joinScore.coerceIn(0, 100)
-    }
-
-    var score = 30
-    if (myTeam.sportType.equals(candidate.sportType, ignoreCase = true)) score += 25
-    if (myTeam.city.equals(candidate.city, ignoreCase = true)) score += 15
-    if (myTeam.district.equals(candidate.district, ignoreCase = true)) score += 15
-    if (myTeam.level.equals(candidate.level, ignoreCase = true)) score += 10
-    if (candidate.isRecruiting || candidate.playerCount < candidate.maxPlayerCount) score += 10
-    return score.coerceIn(0, 100)
+    return MatchmakingScorer.score(myTeam?.toSharedTeam(), candidate.toSharedTeam())
 }
+
+private fun Team.toSharedTeam(): SharedTeam = SharedTeam(
+    id = id,
+    name = name,
+    sportType = sportType,
+    city = city,
+    district = district,
+    level = level,
+    playerCount = playerCount,
+    maxPlayerCount = maxPlayerCount,
+    openPositions = openPositions,
+    isRecruiting = isRecruiting
+)
 
 @Composable
 fun FormTeamPromotionCard(

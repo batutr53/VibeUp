@@ -283,10 +283,10 @@ fun CreateEventScreen(
                                     onClick = { category = cat.name },
                                     border = BorderStroke(
                                         width = if (isChosen) 2.dp else 1.dp,
-                                        color = if (isChosen) color else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                                        color = if (isChosen) onColor else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
                                     ),
                                     colors = CardDefaults.outlinedCardColors(
-                                        containerColor = if (isChosen) color.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surface
+                                        containerColor = if (isChosen) color else MaterialTheme.colorScheme.surface
                                     ),
                                     shape = RoundedCornerShape(8.dp),
                                     modifier = Modifier.fillMaxWidth()
@@ -311,7 +311,7 @@ fun CreateEventScreen(
                                             modifier = Modifier.weight(1f)
                                         )
                                         if (isChosen) {
-                                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = color)
+                                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = onColor)
                                         }
                                     }
                                 }

@@ -1,5 +1,6 @@
 package com.example.domain.validation
 
+import com.aistudio.vibeup.shared.VibeUpFormValidator
 import com.example.domain.model.Venue
 import com.example.domain.model.VenueSlot
 import java.text.SimpleDateFormat
@@ -122,63 +123,25 @@ object FullNameValidator : ValidationRule<String> {
 
 object TitleValidator : ValidationRule<String> {
     override fun validate(value: String): ValidationResult {
-        val trimmed = value.trim()
-        if (trimmed.isEmpty()) {
-            return ValidationResult(false, "Başlık zorunludur.")
-        }
-        if (trimmed.length < 3) {
-            return ValidationResult(false, "Başlık en az 3 karakter olmalıdır.")
-        }
-        if (trimmed.length > 80) {
-            return ValidationResult(false, "Başlık en fazla 80 karakter olabilir.")
-        }
-        return ValidationResult(true)
+        return VibeUpFormValidator.title(value).toAndroidValidationResult()
     }
 }
 
 object DescriptionValidator : ValidationRule<String> {
     override fun validate(value: String): ValidationResult {
-        val trimmed = value.trim()
-        if (trimmed.isNotEmpty() && trimmed.length < 10) {
-            return ValidationResult(false, "Lütfen en az 10 karakterlik bir açıklama girin.")
-        }
-        if (trimmed.length > 500) {
-            return ValidationResult(false, "Açıklama en fazla 500 karakter olabilir.")
-        }
-        return ValidationResult(true)
+        return VibeUpFormValidator.description(value).toAndroidValidationResult()
     }
 }
 
 object PriceValidator : ValidationRule<String> {
     override fun validate(value: String): ValidationResult {
-        val trimmed = value.trim()
-        if (trimmed.isEmpty()) {
-            return ValidationResult(true) // Free by default
-        }
-        val price = PriceInputFormatter.parseToDouble(trimmed)
-            ?: return ValidationResult(false, "Geçerli bir sayı değeri girin.")
-        if (price < 0.0) {
-            return ValidationResult(false, "Ücret negatif olamaz.")
-        }
-        if (price > 100000.0) {
-            return ValidationResult(false, "Maksimum ücret 100.000 TL olabilir.")
-        }
-        return ValidationResult(true)
+        return VibeUpFormValidator.price(value).toAndroidValidationResult()
     }
 }
 
 object ParticipantCountValidator : ValidationRule<String> {
     override fun validate(value: String): ValidationResult {
-        val trimmed = value.trim()
-        if (trimmed.isEmpty()) {
-            return ValidationResult(false, "Kontenjan zorunludur.")
-        }
-        val count = trimmed.toIntOrNull()
-            ?: return ValidationResult(false, "Sadece tam sayı giriniz.")
-        if (count < 2 || count > 100) {
-            return ValidationResult(false, "Kontenjan 2 ile 100 arasında olmalıdır.")
-        }
-        return ValidationResult(true)
+        return VibeUpFormValidator.participantCount(value).toAndroidValidationResult()
     }
 }
 
@@ -280,3 +243,6 @@ object ReservationValidator {
         return ValidationResult(true)
     }
 }
+
+private fun com.aistudio.vibeup.shared.ValidationResult.toAndroidValidationResult(): ValidationResult =
+    ValidationResult(isValid = isValid, errorMessage = message)

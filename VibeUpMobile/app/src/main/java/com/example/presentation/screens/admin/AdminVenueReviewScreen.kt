@@ -53,6 +53,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.aistudio.vibeup.shared.AdminInboxPolicy
+import com.aistudio.vibeup.shared.AdminVenueReviewScorer
+import com.aistudio.vibeup.shared.SharedAdminInboxItem
+import com.aistudio.vibeup.shared.SharedAdminVenueReview
 import com.example.data.api.ApiConfig
 import com.example.domain.model.Venue
 import com.example.presentation.viewmodel.AppViewModel
@@ -71,6 +75,8 @@ fun AdminVenueReviewScreen(
     val (selectedStatus, setSelectedStatus) = remember { mutableStateOf("PendingReview") }
     val (rejectVenue, setRejectVenue) = remember { mutableStateOf<Venue?>(null) }
     val (rejectReason, setRejectReason) = remember { mutableStateOf("") }
+    val inboxItems = remember(venues) { AdminInboxPolicy.sort(venues.map { it.toAdminInboxItem() }) }
+    val venuesById = remember(venues) { venues.associateBy { it.id } }
 
     LaunchedEffect(selectedStatus) {
         viewModel.loadAdminVenueReviews(selectedStatus)
@@ -126,9 +132,11 @@ fun AdminVenueReviewScreen(
                     Text("Bu filtrede incelenecek saha yok.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f))
                 }
             } else {
-                venues.forEach { venue ->
+                inboxItems.forEach { item ->
+                    val venue = venuesById[item.venueId] ?: return@forEach
                     AdminVenueReviewCard(
                         venue = venue,
+                        inboxItem = item,
                         onOpenVenue = { onOpenVenue(venue.id) },
                         onOpenProof = {
                             viewModel.downloadVenueOwnershipProof(venue.id) { result ->
@@ -247,40 +255,46 @@ private fun AdminInboxMetric(label: String, value: Int, tone: Color, modifier: M
 }
 
 private fun adminReviewScore(venue: Venue): Int {
-    var score = 20
-    if (venue.hasOwnershipProof) score += 30
-    if (venue.address.isNotBlank()) score += 15
-    if (venue.description.length >= 30) score += 10
-    if (venue.pricePerHour > 0) score += 10
-    if (!venue.ownershipProofDocumentType.isNullOrBlank()) score += 10
-    if (!venue.ownershipProofExpiresAt.isNullOrBlank()) score += 5
-    return score.coerceIn(0, 100)
+    return AdminVenueReviewScorer.score(venue.toSharedAdminVenueReview())
 }
 
-private fun adminRiskLabel(venue: Venue): String = when {
-    !venue.hasOwnershipProof -> "Yuksek risk: kanit eksik"
-    venue.address.isBlank() || venue.latitude == 0.0 || venue.longitude == 0.0 -> "Konum kontrolu gerekli"
-    venue.description.length < 30 -> "Aciklama zayif"
-    venue.pricePerHour <= 0 -> "Fiyat bilgisi eksik"
-    venue.ownershipProofDocumentType.isNullOrBlank() -> "Belge turu eksik"
-    else -> "Onaya yakin"
-}
+private fun adminRiskLabel(venue: Venue): String =
+    AdminVenueReviewScorer.riskLabel(venue.toSharedAdminVenueReview())
+
+private fun Venue.toAdminInboxItem(): SharedAdminInboxItem =
+    AdminInboxPolicy.item(
+        venue = toSharedAdminVenueReview(),
+        venueId = id,
+        venueName = name
+    )
+
+private fun Venue.toSharedAdminVenueReview(): SharedAdminVenueReview = SharedAdminVenueReview(
+    hasOwnershipProof = hasOwnershipProof,
+    address = address,
+    latitude = latitude,
+    longitude = longitude,
+    description = description,
+    pricePerHour = pricePerHour,
+    ownershipProofDocumentType = ownershipProofDocumentType,
+    ownershipProofExpiresAt = ownershipProofExpiresAt
+)
 
 @Composable
 private fun AdminVenueReviewCard(
     venue: Venue,
+    inboxItem: SharedAdminInboxItem,
     onOpenVenue: () -> Unit,
     onOpenProof: () -> Unit,
     onApprove: () -> Unit,
     onReject: () -> Unit
 ) {
-    val reviewScore = remember(venue) { adminReviewScore(venue) }
+    val reviewScore = inboxItem.score
     val scoreTone = when {
         reviewScore >= 80 -> MaterialTheme.colorScheme.primary
         reviewScore >= 60 -> MaterialTheme.colorScheme.tertiary
         else -> MaterialTheme.colorScheme.error
     }
-    val riskLabel = remember(venue) { adminRiskLabel(venue) }
+    val riskLabel = inboxItem.riskLabel
     Card(
         shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -309,6 +323,11 @@ private fun AdminVenueReviewCard(
                         Text("$reviewScore/100", fontWeight = FontWeight.ExtraBold, color = scoreTone)
                     }
                     Text(riskLabel, style = MaterialTheme.typography.bodySmall, color = scoreTone)
+                    Text(
+                        "Sonraki aksiyon: ${inboxItem.nextAction}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scoreTone
+                    )
                 }
             }
             HorizontalDivider()

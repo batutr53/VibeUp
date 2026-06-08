@@ -74,6 +74,7 @@ import com.example.presentation.components.CategoryIcon
 import com.example.presentation.components.EmptyState
 import com.example.presentation.components.FilterChipRow
 import com.example.presentation.components.getCategoryColor
+import com.example.presentation.components.getCategoryOnColor
 import com.example.presentation.viewmodel.AppViewModel
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.maps.CameraUpdateFactory
@@ -652,16 +653,18 @@ private fun SelectedEventMapCard(
     ) {
         Column(modifier = Modifier.padding(18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                val catBackground = getCategoryColor(event.category)
+                val catForeground = getCategoryOnColor(event.category)
                 Box(
                     modifier = Modifier
                         .size(42.dp)
-                        .background(getCategoryColor(event.category).copy(alpha = 0.14f), CircleShape),
+                        .background(catBackground, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     CategoryIcon(
                         category = event.category,
                         iconName = event.categoryIconName,
-                        tint = getCategoryColor(event.category),
+                        tint = catForeground,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -849,25 +852,26 @@ fun ElevatedEventCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val catColor = getCategoryColor(event.category)
+                val catBackground = getCategoryColor(event.category)
+                val catForeground = getCategoryOnColor(event.category)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
                             .size(28.dp)
-                            .background(catColor.copy(alpha = 0.15f), CircleShape),
+                            .background(catBackground, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         CategoryIcon(
                             category = event.category,
                             iconName = event.categoryIconName,
-                            tint = catColor,
+                            tint = catForeground,
                             modifier = Modifier.size(16.dp)
                         )
                     }
                     Spacer(modifier = Modifier.size(8.dp))
                     Text(
                         text = event.category,
-                        style = MaterialTheme.typography.labelMedium.copy(color = catColor)
+                        style = MaterialTheme.typography.labelMedium.copy(color = catForeground)
                     )
                 }
 

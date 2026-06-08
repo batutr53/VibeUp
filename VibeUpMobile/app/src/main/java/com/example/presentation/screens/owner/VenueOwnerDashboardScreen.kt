@@ -77,6 +77,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
+import com.aistudio.vibeup.shared.ReservationOperationsPolicy
+import com.aistudio.vibeup.shared.SharedReservationActionDecision
+import com.aistudio.vibeup.shared.SharedVenue
+import com.aistudio.vibeup.shared.VenueQualityScorer
+import com.example.domain.mapper.toSharedModel
 import com.example.domain.model.VenueOwnerDashboard
 import com.example.domain.model.VenueOwnerCalendarDay
 import com.example.domain.model.VenueOwnerReservationOperation
@@ -237,61 +242,26 @@ private data class VenueQualityScore(
 )
 
 private fun calculateVenueQualityScore(venue: VenueOwnerVenue): VenueQualityScore {
-    var score = 10
-    val missing = mutableListOf<String>()
-    val strengths = mutableListOf<String>()
-
-    if (venue.hasOwnershipProof) {
-        score += 20
-        strengths += "Kanit dosyasi hazir"
-    } else {
-        missing += "Sahiplik kaniti"
-    }
-
-    if (venue.isVerified) {
-        score += 20
-        strengths += "Admin onayli"
-    } else {
-        missing += "Admin onayi"
-    }
-
-    if (venue.totalSlots > 0) {
-        score += 15
-        strengths += "Slot takvimi var"
-    } else {
-        missing += "Satisa acik slot"
-    }
-
-    if (venue.pricePerHour > 0) {
-        score += 10
-        strengths += "Saatlik fiyat net"
-    } else {
-        missing += "Fiyat bilgisi"
-    }
-
-    if (venue.occupancyRate >= 35.0) {
-        score += 15
-        strengths += "Saglikli doluluk"
-    } else {
-        missing += "Doluluk artirma"
-    }
-
-    if (venue.upcomingReservationCount > 0) {
-        score += 10
-        strengths += "Yaklasan rezervasyon"
-    } else {
-        missing += "Ilk rezervasyon"
-    }
-
-    val finalScore = score.coerceIn(0, 100)
-    val label = when {
-        finalScore >= 85 -> "Guclu"
-        finalScore >= 65 -> "Yayina hazir"
-        finalScore >= 45 -> "Tamamlanmali"
-        else -> "Riskli"
-    }
-    return VenueQualityScore(finalScore, label, missing.take(3), strengths.take(3))
+    val sharedScore = VenueQualityScorer.score(venue.toSharedVenue())
+    return VenueQualityScore(
+        score = sharedScore.score,
+        label = sharedScore.label,
+        missing = sharedScore.missingSignals,
+        strengths = sharedScore.strongSignals
+    )
 }
+
+private fun VenueOwnerVenue.toSharedVenue(): SharedVenue = SharedVenue(
+    id = id,
+    name = name,
+    isVerified = isVerified,
+    hasOwnershipProof = hasOwnershipProof,
+    totalSlots = totalSlots,
+    reservedSlots = reservedSlots,
+    pricePerHour = pricePerHour,
+    occupancyRate = occupancyRate,
+    upcomingReservationCount = upcomingReservationCount
+)
 
 @Composable
 private fun VenueOwnerDashboardContent(
@@ -1992,6 +1962,9 @@ private fun VenueOwnerOperationCard(
     onMarkNoShow: () -> Unit,
     onManualRefund: () -> Unit
 ) {
+    val allowedActions = remember(reservation) {
+        ReservationOperationsPolicy.actions(reservation.toSharedModel()).filter { it.isAllowed }
+    }
     Card(
         modifier = Modifier.fillMaxWidth().clickable { onOpenDetail() },
         shape = RoundedCornerShape(8.dp),
@@ -2089,7 +2062,23 @@ private fun VenueOwnerOperationCard(
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.64f)
                 )
             }
-            if (reservation.canCollectRemainingPayment || reservation.canComplete || reservation.canCancel || reservation.canMarkNoShow || reservation.canManualRefund) {
+            if (allowedActions.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(14.dp))
+                OwnerReservationActionGrid(
+                    actions = allowedActions,
+                    onAction = { action ->
+                        runOwnerReservationAction(
+                            action = action,
+                            onCancelReservation = onCancelReservation,
+                            onCollectRemainingPayment = onCollectRemainingPayment,
+                            onCompleteReservation = onCompleteReservation,
+                            onMarkNoShow = onMarkNoShow,
+                            onManualRefund = onManualRefund
+                        )
+                    }
+                )
+            }
+            if (useLegacyOwnerOperationFallback() && (reservation.canCollectRemainingPayment || reservation.canComplete || reservation.canCancel || reservation.canMarkNoShow || reservation.canManualRefund)) {
                 Spacer(modifier = Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (reservation.canCollectRemainingPayment) {
@@ -2110,7 +2099,7 @@ private fun VenueOwnerOperationCard(
                     }
                 }
             }
-            if (reservation.canMarkNoShow || reservation.canManualRefund) {
+            if (useLegacyOwnerOperationFallback() && (reservation.canMarkNoShow || reservation.canManualRefund)) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (reservation.canMarkNoShow) {
@@ -2131,7 +2120,7 @@ private fun VenueOwnerOperationCard(
                     }
                 }
             }
-            if (reservation.canCancel) {
+            if (useLegacyOwnerOperationFallback() && reservation.canCancel) {
                 Spacer(modifier = Modifier.height(14.dp))
                 Button(
                     onClick = onCancelReservation,
@@ -2143,6 +2132,52 @@ private fun VenueOwnerOperationCard(
         }
     }
 }
+
+@Composable
+private fun OwnerReservationActionGrid(
+    actions: List<SharedReservationActionDecision>,
+    onAction: (SharedReservationActionDecision) -> Unit
+) {
+    actions.chunked(2).forEach { rowActions ->
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            rowActions.forEach { action ->
+                val modifier = Modifier.weight(1f)
+                if (action.isPrimary) {
+                    Button(onClick = { onAction(action) }, modifier = modifier) {
+                        Text(action.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                } else {
+                    OutlinedButton(onClick = { onAction(action) }, modifier = modifier) {
+                        Text(action.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            if (rowActions.size == 1) {
+                Spacer(modifier = Modifier.weight(1f))
+            }
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+    }
+}
+
+private fun runOwnerReservationAction(
+    action: SharedReservationActionDecision,
+    onCancelReservation: () -> Unit,
+    onCollectRemainingPayment: () -> Unit,
+    onCompleteReservation: () -> Unit,
+    onMarkNoShow: () -> Unit,
+    onManualRefund: () -> Unit
+) {
+    when (action.action) {
+        "collect_remaining" -> onCollectRemainingPayment()
+        "complete" -> onCompleteReservation()
+        "no_show" -> onMarkNoShow()
+        "refund" -> onManualRefund()
+        "cancel" -> onCancelReservation()
+    }
+}
+
+private fun useLegacyOwnerOperationFallback(): Boolean = false
 
 @Composable
 private fun EmptyOwnerState(
